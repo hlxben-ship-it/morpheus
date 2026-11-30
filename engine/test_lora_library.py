@@ -104,6 +104,26 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Strength range"):
             self.add(strength_min=1.2, strength_max=0.5)
 
+    def test_slider_range_below_zero(self):  # a negative min marks a slider LoRA (ai-toolkit sliders ship ±15)
+        for lo, hi in ((-1.5, 1.5), (-15, 15), (-20, 20)):
+            e = lib.clean_props({"name": "Size slider", "strength_min": lo, "strength_max": hi})
+            self.assertEqual((e["strength_min"], e["strength_max"]), (lo, hi))
+            self.assertTrue(lib.is_slider(e))
+            self.assertEqual(lib.strength_bounds(e), (-20, 20))
+        for lo, hi in ((-21, 1), (-1, 21), (-1, -2)):
+            with self.assertRaisesRegex(ValueError, "Slider range"):
+                lib.clean_props({"name": "x", "strength_min": lo, "strength_max": hi})
+        with self.assertRaisesRegex(ValueError, "Strength range"):  # a normal LoRA stays 0…2
+            lib.clean_props({"name": "x", "strength_min": 0.5, "strength_max": 2.5})
+        self.assertEqual(lib.strength_bounds({"strength_min": 0.6}), (0.0, 2.0))
+
+    def test_slider_range_from_file_metadata(self):  # penis_size_krea2_v2: ZImageSliderTool writes the public range
+        self.assertEqual(lib.slider_range({"__metadata__": {"slider_public_min": "-15", "slider_public_max": "15"}}), [-15.0, 15.0])
+        self.assertEqual(lib.slider_range({"__metadata__": {"slider_original_min": "-10", "slider_original_max": "10"}}), [-10.0, 10.0])
+        self.assertIsNone(lib.slider_range({"__metadata__": {"ss_network_dim": "16"}}))
+        self.assertIsNone(lib.slider_range({"__metadata__": {"slider_public_min": "-50", "slider_public_max": "50"}}))  # beyond ±20
+        self.assertIsNone(lib.slider_range({}))
+
     def test_update_and_picture(self):
         self.add()
         png = "data:image/png;base64,iVBORw0KGgo="

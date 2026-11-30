@@ -112,6 +112,12 @@ class State(unittest.TestCase):
         with self.assertRaises(ValueError):
             ip.save({"id": self.id, "loras": [{"id": "no_such_lora", "strength": 1}] + [{"id": "", "strength": 1}] * (ip.LORAS - 1)})
 
+    def test_slider_strength_below_zero(self):  # an empty slot takes up to ±20 (its value is unused); a filled one: lora_library.strength_bounds
+        empty = [{"id": "", "strength": 1}] * (ip.LORAS - 1)
+        self.assertEqual(ip.save({"id": self.id, "loras": [{"id": "", "strength": -15}] + empty})["loras"][0]["strength"], -15)
+        with self.assertRaisesRegex(ValueError, "-20 to 20"):
+            ip.save({"id": self.id, "loras": [{"id": "", "strength": -25}] + empty})
+
     def test_bad_id(self):
         with self.assertRaises(ValueError):
             ip.load("../etc")

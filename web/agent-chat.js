@@ -3,6 +3,7 @@
 //               fake                                           (no pi, no OpenRouter, no cost)
 //               model="deepseek/deepseek-v4.1-flash"          (start model; the server default otherwise)
 //               use                                            (a Use button next to Copy, see "prompt-use")
+//               greeting="…" placeholder="…"                   (the host's own first line and input hint; defaults otherwise)
 //   el.addImage(dataUrl)   hand over a picture from the host page (setImage(null) clears them)
 //   pictures are named img1, img2 … in upload order across the chat; the agent picks the flow from how you use them
 //   event "prompt-copy"    detail: {prompt} — fired when the user copies a prompt
@@ -105,7 +106,7 @@ class AgentChat extends HTMLElement {
       <div class="log"></div>
       <footer><div class="box">
         <div class="chips"></div>
-        <textarea rows="1" placeholder="Look at this, write me an LTX 2.3 prompt…"></textarea>
+        <textarea rows="1" placeholder="${(this.getAttribute("placeholder") || "Look at this, write me an LTX 2.3 prompt…").replace(/"/g, "&quot;")}"></textarea>
         <div class="row">
           <button class="icon pick" title="Add pictures — img1, img2 … (or drop / paste)">${svg("image")}</button>
           <span class="hint">Enter to send · Shift+Enter new line</span>
@@ -146,7 +147,7 @@ class AgentChat extends HTMLElement {
       this.$(".model").onclick = (e) => { e.stopPropagation(); this.toggleMenu(); };
       if (!this.menuWired) this.shadowRoot.addEventListener("click", (e) => { if (!e.target.closest(".picker")) this.toggleMenu(false); });
       this.menuWired = true;
-      this.add("agent", j.greeting);
+      this.add("agent", this.getAttribute("greeting") || j.greeting);
     } catch (e) { this.add("err", e.message); }
   }
 

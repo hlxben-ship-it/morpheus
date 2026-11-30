@@ -86,12 +86,16 @@ class Session:
         home.mkdir(exist_ok=True)
         write_models(home)
         env ={**os.environ, "OPENROUTER_API_KEY": api_key(), "PI_OFFLINE": "1", "PI_CODING_AGENT_DIR": str(home)}
+        self.tools = has_tools(model)
+        # a model whose OpenRouter endpoints take no tool calls (Cydonia: "No endpoints found that support tool use")
+        # gets no read tool; its skills go into the system prompt instead (all SKILL.md files, ~10 KB)
+        skills = (["--tools", "read",  # only to read its own skills
+                   "--no-skills", "--skill", str(HOME / "skills")] if self.tools else
+                  ["--no-tools", "--no-skills", "--append-system-prompt", str(inline_skills())])
         args = pi_command() + [
             "--mode", "rpc", "--no-session", "--offline", "--no-approve",
             "--provider", CONFIG["provider"], "--model", model, "--thinking", CONFIG.get("thinking", "off"),
-            "--system-prompt", str(HOME / "SYSTEM.md"),
-            "--tools", "read",  # only to read its own skills
-            "--no-skills", "--skill", str(HOME / "skills"),
+            "--system-prompt", str(HOME / "SYSTEM.md"), *skills,
             "--no-extensions", "--no-prompt-templates", "--no-themes", "--no-context-files",
         ]
         self.proc = subprocess.Popen(args, cwd=HOME, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -102,6 +106,8 @@ class Session:
 
     def switch(self, model: str):
         """Change the model mid-chat; pi keeps the conversation."""
+        if not self.fake and self.tools and not has_tools(model):  # the read tool is already in this chat's requests
+            raise ValueError(f"{models()[model]['label']} can't use this chat's skill reader — start a new chat (↻) on it instead")
         with self.lock:
             if not self.fake:
                 if self.proc.poll() is not None:
@@ -199,6 +205,23 @@ def pick(model) -> str:
     if model not in models():
         raise ValueError(f"unknown model {model}")
     return model
+
+
+def has_tools(model: str) -> bool:
+    """False for models whose OpenRouter endpoints refuse tool calls (config "tools": false)."""
+    return models()[model].get("tools", True)
+
+
+def inline_skills() -> Path:
+    """All skills in one file for a session without the read tool (pi's --append-system-prompt takes a file)."""
+    parts = ["Your skills are written out below; you cannot read files in this chat, and you need no tools. "
+             "For a model you have a skill for, follow that skill exactly."]
+    for f in sorted((HOME / "skills").glob("*/SKILL.md")):
+        parts.append(f"\n\n===== Skill: {f.parent.name} =====\n\n" + f.read_text(encoding="utf-8"))
+    out = morpheus.ROOT / ".pi-agent" / "inline-skills.md"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text("".join(parts), encoding="utf-8")
+    return out
 
 
 def write_models(home: Path):

@@ -190,8 +190,9 @@ def save(req: dict) -> dict:
                 s = float(x.get("strength", 1.0))
             except (TypeError, ValueError):
                 raise ValueError("LoRA strength must be a number.")
-            if not 0 <= s <= 2:
-                raise ValueError("LoRA strength: 0 to 2.")
+            lo, hi = lora_library.strength_bounds(e) if e else (-lora_library.SLIDER_MAX, lora_library.SLIDER_MAX)  # an empty slot's value is unused
+            if not lo <= s <= hi:
+                raise ValueError(f"LoRA strength: {lo:g} to {hi:g}" + (" (a slider LoRA)." if lo < 0 else "."))
         st["loras"] = [{"id": str((x or {}).get("id", "")), "strength": float((x or {}).get("strength", 1.0))} for x in loras]
     if "inputs" in req:  # only clearing / reordering stored files; new pictures go through input()
         ins = req["inputs"]

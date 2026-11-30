@@ -144,14 +144,14 @@ function openForm({ entry = null, upload = null }) {
   let picture = null;  // undefined-ish: null = unchanged, '' = remove, data URL = new
   dlg.innerHTML = `<form method="dialog" id="f">
     <h3 style="margin:0">${entry ? 'Edit ' + esc(entry.name) : 'New LoRA'}</h3>
-    ${upload ? `<p class="note" style="margin:0">${esc(upload.name)} · ${gb(upload.probe.bytes)} · ${upload.probe.tensors} tensors · ${detected ? `header says <b>${esc(lib.families[detected])}</b>` : '<span class="bad">the header does not say which model: pick one</span>'}</p>` : ''}
+    ${upload ? `<p class="note" style="margin:0">${esc(upload.name)} · ${gb(upload.probe.bytes)} · ${upload.probe.tensors} tensors · ${detected ? `header says <b>${esc(lib.families[detected])}</b>${upload.probe.slider ? ` · <b>slider</b>, made for ${upload.probe.slider[0]} … ${upload.probe.slider[1]}` : ''}` : '<span class="bad">the header does not say which model: pick one</span>'}</p>` : ''}
     <label>Name<input type="text" name="name" required maxlength="120" value="${esc(v.name ?? defName)}"></label>
     ${upload ? `<label>Model family<select name="family">${famPick ? '<option value="">Pick …</option>' : ''}${Object.entries(lib.families).map(([k, l]) => `<option value="${k}" ${k === detected ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
       <label class="check" id="force-row" hidden><input type="checkbox" name="force"> Use my pick anyway (the header says otherwise)</label>` : `<p class="note" style="margin:0">Family: ${esc(lib.families[entry.family])}</p>`}
     <label>URL (where it came from)<input type="url" name="url" maxlength="500" value="${esc(v.url ?? '')}" placeholder="https://civitai.com/models/… or huggingface.co/…"></label>
     <label>Keywords (trigger words)<input type="text" name="keywords" maxlength="300" value="${esc(v.keywords ?? '')}" placeholder="e.g. dr34ml4y style"></label>
-    <div class="two"><label>Recommended strength, min<input type="text" inputmode="decimal" name="strength_min" value="${v.strength_min ?? 0.6}" placeholder="0–2"></label>
-      <label>max<input type="text" inputmode="decimal" name="strength_max" value="${v.strength_max ?? 1.0}" placeholder="0–2"></label></div>
+    <div class="two"><label>Recommended strength, min<input type="text" inputmode="decimal" name="strength_min" value="${v.strength_min ?? upload?.probe.slider?.[0] ?? 0.6}" placeholder="0–2 · negative = slider (±20)"></label>
+      <label>max<input type="text" inputmode="decimal" name="strength_max" value="${v.strength_max ?? upload?.probe.slider?.[1] ?? 1.0}" placeholder="0–2 · slider up to 20"></label></div>
     <label>Prompt (a prompt that works with it; the Playground's +P puts it in)<textarea name="prompt" rows="3" style="min-height:0;height:auto" maxlength="4000" placeholder="e.g. kiri_8dc80, 1girl, solo, blue hair, bob cut, goggles on head …">${esc(v.prompt ?? '')}</textarea></label>
     <label>Info (recommendations, notes)<textarea name="info" maxlength="20000" placeholder="What it does, prompts that work, what to avoid …">${esc(v.info ?? '')}</textarea></label>
     ${upload?.probe.summary?.length ? `<details><summary class="note">What the file says</summary><dl>${upload.probe.summary.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></details>` : ''}

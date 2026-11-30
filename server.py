@@ -33,6 +33,7 @@ import studio
 import studio_models
 from engine import jobs as engine_jobs, wsl_runner as engine_wsl
 import yumeko
+import mansion
 import yumeko_auto
 import soulforge
 
@@ -813,7 +814,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         route = self.path.split("?")[0]
         if (route.startswith("/yumeko/") or route == "/dawnforge" or route.startswith("/dawnforge/")
-             or route == "/local" or route.startswith("/local/")) and "." not in route:  # a deep link into the Yumeko or Dawnforge tab: the outer page, which opens it there
+             or route == "/local" or route.startswith("/local/") or route.startswith("/mansion/")) and "." not in route:  # a deep link into the Yumeko or Dawnforge tab: the outer page, which opens it there
             route = "/"
         if route == "/":  # the moods and worlds go in inline, so the page's first render already has them
             page = (WEB / "index.html").read_text(encoding="utf-8")
@@ -840,6 +841,26 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes((WEB / "test.html").read_bytes(), "text/html; charset=utf-8")
         if route == "/yumeko":
             return self.send_bytes((WEB / "yumeko.html").read_bytes(), "text/html; charset=utf-8")
+        if route == "/mansion":  # the Mansion tab (Glia seed mansion): Krea 2 character LoRAs; no-store so a page edit shows on reload
+            data = (WEB / "mansion.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(data)
+        if route == "/api/mansion/state":
+            return self.send_json(mansion.state())
+        if route.startswith("/api/mansion/character/"):
+            try:
+                return self.send_json(mansion.character(urllib.parse.unquote(route.rsplit("/", 1)[1])))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 404)
+        if route.startswith("/mansion-file/"):
+            try:
+                return self.send_file(mansion.file_path(urllib.parse.unquote(route[len("/mansion-file/"):])), mansion.DIR)
+            except ValueError:
+                return self.send_error(404)
         if route == "/yumeko-head.png":
             return self.send_file(WEB / "yumeko-head.png", WEB)
         if route == "/api/video_models":
@@ -1010,6 +1031,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(action(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")))
             except ValueError as e:
                 return self.send_json({"error": str(e)}, 400)
+        if self.path.startswith("/api/mansion/") and self.path.rsplit("/", 1)[1] in mansion.ACTIONS:
+            try:
+                return self.send_json(mansion.ACTIONS[self.path.rsplit("/", 1)[1]](json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
         if self.path.startswith("/api/agentchat/"):  # open / send / close; send blocks until the agent answers
             try:
                 action = agent_chat.ACTIONS.get(self.path.rsplit("/", 1)[1])
@@ -1050,6 +1076,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/playground/stop": self.wake_stop,
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.wake_stop,
+                    "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.wake_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
                     **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}}
         if self.path not in handlers:
@@ -1058,7 +1085,7 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             handler = handlers[self.path]
             if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat", "/api/wake", "/api/board/render",
-                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render"):
+                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
                 JOBS[job_id] = {"state": "running"}
@@ -1790,6 +1817,15 @@ class Handler(BaseHTTPRequestHandler):
         metas = image_playground.add_images(play_id, files, out.get("seeds") or [], snap,
                                              seconds=out.get("seconds") if work is not None and not snap.get("persona") else round(time.time() - t0))
         return {"images": metas, "state": image_playground.load(play_id)}
+
+    def mansion_render(self, req):
+        """Mansion render (Glia seed mansion): Krea 2 t2i with one character LoRA in the WSL warm worker, the picture lands in
+        that character's gallery with a sidecar."""
+        snap = mansion.snapshot(req)
+        work = mansion.worker_job(snap)
+        out = self.engine_job(req.get("_job", {}), work, snap["total_steps"], engine=str(req.get("engine") or "wsl10"))
+        files, seeds = out.get("files") or [out["file"]], out.get("seeds") or []
+        return {"picture": mansion.add_result(snap, Path(files[0]), seeds[0] if seeds else None, out.get("seconds"))}
 
     def playground_upscale(self, req):
         """Upscale a shelf clip (G4/G13): RelayVSR (quick) or SeedVR2 3B (best), x1.5 to x4 in 0.5 steps. The result is

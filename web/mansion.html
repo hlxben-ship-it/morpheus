@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mansion · Morpheus</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.png">
+<!-- Mansion (Glia seed mansion): prebuilt Krea 2 character LoRAs. Start page = shelf, #import, #c/<id> = Use + gallery,
+     #edit/<id>. The look follows yumeko.html (same tokens, shelf / peek tiles, Use layout). -->
+<style>
+  :root { --bg:#0a0614; --panel:#120b24; --raised:#1d1238; --line:#3a2470; --text:#eae6ff; --muted:#9a8fd0; --accent:#b14dff;
+    --pink:#ff2a6d; --cyan:#2de2e6; --glow:rgba(177,77,255,.4); --px:'Silkscreen',monospace; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--text); font:400 14.5px/1.55 Inter,system-ui,sans-serif;
+    background:radial-gradient(900px 500px at 85% -10%, rgba(177,77,255,.28), transparent 60%), radial-gradient(700px 420px at 0% 100%, rgba(255,42,109,.12), transparent 60%), var(--bg); background-attachment:fixed; }
+  body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:50; opacity:.3; mix-blend-mode:overlay; background:repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px); }
+  h2, h1 { font-family:var(--px); font-weight:400; letter-spacing:.05em; }
+  button, input, textarea, select { font:inherit; color:inherit; }
+  button { background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 13px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); } button:disabled { opacity:.45; cursor:default; }
+  button.go { background:linear-gradient(90deg, var(--accent), var(--pink)); color:#fff; border:0; font-family:var(--px); letter-spacing:.06em; box-shadow:0 0 18px var(--glow); }
+  button.danger { color:#ff9aa8; }
+  input, textarea, select { width:100%; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  textarea { resize:vertical; } input:focus, textarea:focus, select:focus { outline:none; border-color:var(--accent); }
+  label, .lbl { display:block; font-size:12.5px; color:var(--muted); margin:0 0 3px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .wrap { padding:22px 26px 40px; max-width:1500px; margin:0 auto; }
+  .bar { display:flex; align-items:center; gap:12px; margin:0 0 20px; }
+  .bar h1 { margin:0; font-size:20px; color:var(--accent); text-shadow:0 0 14px var(--glow); letter-spacing:.12em; }
+  .bar a { color:var(--muted); text-decoration:none; } .bar .acts { margin-left:auto; display:flex; gap:8px; }
+  .bar h1 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  /* the prompt takes all the height the form does not need; no scrollbar (it still scrolls with wheel / keys) */
+  .promptbox { flex:1 1 auto; display:flex; flex-direction:column; min-height:200px; }
+  #p { flex:1; resize:none; scrollbar-width:none; } #p::-webkit-scrollbar { display:none; }
+  .big .ph { text-align:center; line-height:1.8; } .big .ph small { display:block; font-family:Inter,system-ui,sans-serif; font-size:12.5px; } .bar a:hover { color:var(--text); }
+  .err { color:#ff9aa8; margin:8px 0; min-height:1em; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  /* shelf + peek tiles: yumeko.html .shelf / .peek */
+  .shelf-head { display:flex; align-items:baseline; gap:12px; margin:0 0 12px; }
+  .shelf-head h2 { margin:0; font-size:15px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); text-shadow:0 0 14px var(--glow); }
+  .shelfgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:14px; }
+  .peek { position:relative; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--panel); cursor:pointer; text-align:left; display:block; color:inherit; transition:transform .15s, box-shadow .15s; }
+  .peek .pv { display:block; border-radius:11px 11px 0 0; overflow:hidden; background:var(--raised); }
+  .peek img, .peek .blank { width:100%; aspect-ratio:2/3; object-fit:cover; display:grid; place-items:center; color:var(--muted); font:400 34px/1 var(--px); }
+  .peek .cap { display:flex; flex-direction:column; gap:2px; padding:7px 10px 9px; }
+  .peek .cap b { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .peek .cap small { color:var(--muted); font-size:11px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .peek:hover, .peek:focus-visible { z-index:6; transform:scale(1.04); border-color:var(--accent); box-shadow:0 0 34px var(--glow); }
+  .peek .tag { position:absolute; top:7px; left:7px; font:400 10px/1 var(--px); letter-spacing:.08em; padding:4px 7px; border-radius:999px; background:var(--accent); color:#fff; }
+  .peek.more { display:grid; place-items:center; min-height:240px; border-style:dashed; color:var(--accent); font:400 13px/1.4 var(--px); letter-spacing:.08em; text-align:center; background:transparent; }
+  /* import / edit form */
+  .form { display:grid; gap:12px; max-width:720px; }
+  .drop { border:1px dashed var(--line); border-radius:12px; padding:22px; text-align:center; background:var(--panel); }
+  .drop.ok { border-color:var(--cyan); } .prog { height:4px; background:var(--raised); border-radius:2px; overflow:hidden; margin-top:10px; } .prog i { display:block; height:100%; width:0; background:var(--accent); }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:999px; font-size:12.5px; background:var(--raised); border:1px solid var(--line); }
+  .chip.trig { border-color:var(--cyan); color:var(--cyan); } .chip button { border:0; background:none; padding:0; color:inherit; }
+  .cvgal { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+  .cvgal button { flex:none; width:56px; padding:0; border:2px solid transparent; border-radius:8px; overflow:hidden; background:none; cursor:pointer; }
+  .cvgal button[aria-pressed="true"] { border-color:var(--accent); }
+  .cvgal img { width:100%; aspect-ratio:2/3; object-fit:cover; display:block; }
+  .cover { display:flex; gap:12px; align-items:center; } .cover img { width:72px; aspect-ratio:2/3; object-fit:cover; border-radius:8px; border:1px solid var(--line); }
+  .check { display:flex; gap:8px; align-items:flex-start; font-size:13px; } .check input { width:auto; margin-top:3px; }
+  /* use: yumeko.html .use */
+  /* full height, three columns: form | picture | gallery; each column scrolls on its own */
+  body.usepage .wrap { max-width:none; padding-bottom:16px; }
+  .use { display:grid; grid-template-columns:minmax(360px,470px) minmax(0,1fr) minmax(300px,420px); gap:18px; height:calc(100vh - 100px); min-height:520px; }
+  .side { display:flex; flex-direction:column; gap:12px; overflow-y:auto; padding-right:6px; min-height:0; } .side > * { flex:none; }
+  .side > .promptbox { flex:1 1 auto; }
+  .viewer { display:flex; flex-direction:column; gap:8px; min-width:0; min-height:0; }
+  .big { flex:1; min-height:0; display:grid; place-items:center; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; position:relative; }
+  .big img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; cursor:zoom-in; }
+  .gal { display:flex; flex-direction:column; min-height:0; } .gal .strip { overflow-y:auto; flex:1; align-content:start; padding:2px; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; }  /* 4 x n */
+  .gal .empty { color:var(--muted); font-size:12.5px; }
+  /* Stage 2: the prompt writer (web/agent-chat.js) as a 4th column right of the gallery; the picture gives up the room */
+  .use.chat-on { grid-template-columns:minmax(300px,440px) minmax(320px,1fr) minmax(200px,340px) minmax(300px,420px); }  /* the picture keeps >= 320 px */
+  .chatcol { display:none; min-height:0; } .use.chat-on .chatcol { display:flex; } .chatcol morpheus-agent-chat { flex:1; min-width:0; }
+  .strip .pending { position:relative; display:grid; place-items:center; background:var(--panel); border-style:dashed; border-color:var(--accent); color:var(--muted); font:400 10px/1.3 var(--px); text-align:center; }
+  .strip .pending img { position:absolute; inset:0; }
+  .strip .pending .pbar { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(0,0,0,.5); } .strip .pending .pbar i { display:block; height:100%; background:linear-gradient(90deg, var(--accent), var(--pink)); }
+  button.on { border-color:var(--accent); color:var(--accent); box-shadow:0 0 12px var(--glow); }
+  .big .ph { color:var(--muted); font-family:var(--px); }
+  .livebar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(0,0,0,.5); } .livebar i { display:block; height:100%; width:0; background:linear-gradient(90deg, var(--accent), var(--pink)); transition:width .3s; }
+  .livetxt { position:absolute; left:12px; bottom:10px; margin:0; font-size:12px; background:rgba(0,0,0,.6); padding:2px 8px; border-radius:6px; }
+  /* extra LoRA slots (like Studio's): picture square + name + strength, picked from the LoRA library (Krea 2 only) */
+  .xl { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .xslot { display:grid; grid-template-columns:48px minmax(0,1fr); gap:8px; align-items:center; min-width:0; padding:6px; border:1px solid var(--line); border-radius:10px; background:var(--panel); }
+  .xpic { padding:0; width:48px; aspect-ratio:1; border:1px dashed var(--line); border-radius:8px; overflow:hidden; display:grid; place-items:center; background:var(--raised); color:var(--muted); font-size:22px; }
+  .xslot.on .xpic { border-style:solid; } .xpic img { width:100%; height:100%; object-fit:cover; display:block; }
+  .xpic .ph, .xtile .ph { font:700 22px/1 var(--px); color:var(--accent); }
+  .xname { display:flex; align-items:center; gap:4px; min-width:0; } .xname b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; font-weight:600; }
+  .xname .bad { color:var(--pink); font-size:11px; white-space:nowrap; }
+  .xbtn { flex:none; padding:1px 6px; font-size:11px; border-radius:6px; }
+  .xstr { display:flex; align-items:center; gap:6px; } .xstr input { flex:1; min-width:0; padding:0; height:18px; border:0; } .xstr output { font-size:12px; width:30px; text-align:right; }
+  .xstr input.banded { accent-color:var(--accent); background:linear-gradient(90deg, transparent var(--lo), color-mix(in srgb, var(--accent) 35%, transparent) var(--lo) var(--hi), transparent var(--hi)); border-radius:999px; }
+  .xnone { font-size:12px; color:var(--muted); }
+  dialog.xpick { width:min(760px, 94vw); max-height:86vh; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--text); }
+  dialog.xpick::backdrop { background:rgba(5,3,12,.8); }
+  .xgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin-top:12px; max-height:68vh; overflow-y:auto; }
+  .xtile { display:grid; gap:3px; text-align:left; padding:6px; border-radius:10px; min-width:0; }
+  .xtile[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); } .xtile:disabled { opacity:.4; }
+  .xtile .pic { aspect-ratio:1; border-radius:7px; overflow:hidden; background:var(--raised); display:grid; place-items:center; } .xtile .pic img { width:100%; height:100%; object-fit:cover; }
+  .xtile b { font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .xtile small { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .xtile em { font-style:normal; font-size:11px; color:var(--accent); }
+  .meta { font-size:12px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .strip { display:grid; grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); gap:8px; }
+  .strip > button, .strip .thumb > button[data-f] { width:100%; padding:0; border-radius:8px; overflow:hidden; aspect-ratio:2/3; display:block; }
+  .strip button[aria-current="true"] { border-color:var(--accent); box-shadow:0 0 14px var(--glow); }
+  /* bin on each thumbnail: first click arms it (red), the second deletes; it disarms after 3 s */
+  .strip .thumb { position:relative; }
+  .strip .bin { position:absolute; top:4px; right:4px; width:24px; height:24px; padding:0; display:grid; place-items:center; border-radius:6px;
+    background:rgba(0,0,0,.65); border:1px solid var(--line); color:#fff; opacity:0; transition:opacity .15s, background .15s; }
+  .strip .thumb:hover .bin, .strip .bin:focus-visible, .strip .bin.armed { opacity:1; }
+  .strip .bin.armed { background:#d62f55; border-color:#ff9aa8; width:auto; padding:0 7px; font-size:11px; gap:4px; grid-auto-flow:column; }
+  @media (hover:none) { .strip .bin { opacity:.85; } }
+  .strip img { width:100%; height:100%; object-fit:cover; display:block; }
+  .ratios { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; } .ratio { display:flex; justify-content:flex-end; min-height:62px; flex-direction:column; align-items:center; gap:4px; padding:7px 6px 5px; background:transparent; border-radius:10px; }
+  .ratio i { display:block; border:2px solid var(--muted); border-radius:2px; } .ratio span { font-size:10.5px; }
+  .ratio[aria-pressed="true"] { border-color:var(--accent); } .ratio[aria-pressed="true"] i { border-color:var(--accent); }
+  .asp { position:relative; }
+  .asp-btn { width:100%; display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--panel); text-align:left; }
+  .asp-btn[aria-expanded="true"] { border-color:var(--accent); } .asp-btn i { display:block; border:2px solid var(--accent); border-radius:2px; flex:none; }
+  .asp-btn small { color:var(--muted); margin-left:auto; } .asp-btn::after { content:'▾'; color:var(--muted); }
+  .asp-pop { position:absolute; z-index:20; top:calc(100% + 6px); left:0; right:0; padding:8px; border:1px solid var(--line); border-radius:12px; background:var(--panel); box-shadow:0 12px 32px rgba(0,0,0,.45); grid-template-columns:repeat(3, 1fr); }
+  .asp-pop[hidden] { display:none; }  /* .ratios sets display:grid, which beats the hidden attribute */
+  .seg { display:flex; gap:6px; } .seg button { flex:1; } .seg button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  details.settings { border:1px solid var(--line); border-radius:10px; padding:6px 10px; background:var(--panel); }
+  details.settings summary { cursor:pointer; color:var(--muted); font-size:12.5px; } details.settings[open] summary { margin-bottom:8px; }
+  details.settings .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .box { position:fixed; inset:0; z-index:40; background:rgba(5,3,12,.92); display:grid; place-items:center; } .box img { max-width:96vw; max-height:94vh; }
+  @media (max-width:1100px) { .use, .use.chat-on { grid-template-columns:minmax(320px,420px) minmax(0,1fr); height:auto; } .use.chat-on .chatcol { grid-column:1 / -1; height:70vh; } .viewer { height:calc(100vh - 86px); } .gal { grid-column:1 / -1; } }
+  @media (max-width:820px) { .use { grid-template-columns:1fr; } .viewer { height:70vh; } .wrap { padding:14px; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({ error:`HTTP ${r.status}` }));
+  if (j.error) throw new Error(j.error);
+  return j;
+};
+const pic = (cid, rel) => `/mansion-file/${encodeURIComponent(cid)}/${rel.split('/').map(encodeURIComponent).join('/')}`;
+const S = { models:[], def:'muse_krea2', chars:[], lib:[], c:null, gallery:[], viewing:null, form:{}, job:JSON.parse(localStorage.getItem('mansion.job') || 'null') };
+const modelOf = id => S.models.find(m => m.id === id) || S.models[0];
+
+// ---------- extra LoRA slots (like Studio's): the LoRA library's Krea 2 entries, on top of the character's own ----------
+const XSLOTS = 2;
+const libOf = id => id && S.lib.find(e => e.id === id) || null;
+const lpic = e => e.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${encodeURIComponent(e.picture)}" alt="" loading="lazy">` : `<span class="ph">${esc((e.name || '?')[0])}</span>`;
+const lmin = e => e.strength_min ?? .5, lmax = e => e.strength_max ?? 1.2, isSlider = e => lmin(e) < 0;  // slider LoRA (negative min): its own range
+function xslot(f, i) {
+  const e = libOf(f.loras[i].id);
+  return `<div class="xslot${e ? ' on' : ''}" data-i="${i}"><button type="button" class="xpic" data-a="pick" title="${e ? esc(e.name) + ' — click to change' : 'Pick a LoRA'}" aria-label="Extra LoRA ${i + 1}: ${e ? esc(e.name) : 'none'}, pick">${e ? lpic(e) : '+'}</button>
+    <div>${e ? `<div class="xname"><b title="${esc(e.name)}">${esc(e.name)}</b>${e.missing ? '<span class="bad">file missing</span>' : ''}${e.keywords ? `<button type="button" class="xbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add its keywords to the prompt">+T</button>` : ''}<button type="button" class="xbtn" data-a="clear" title="Remove" aria-label="Remove extra LoRA ${i + 1}">✕</button></div>
+      <div class="xstr"><input type="range" class="banded" style="${isSlider(e) ? '' : `--lo:${lmin(e) / 2 * 100}%;--hi:${lmax(e) / 2 * 100}%`}" min="${isSlider(e) ? lmin(e) : 0}" max="${isSlider(e) ? lmax(e) : 2}" step="${isSlider(e) ? .25 : .05}" value="${f.loras[i].strength}" title="Strength · recommended ${lmin(e)}–${lmax(e)}" aria-label="Strength extra LoRA ${i + 1}"><output>${(+f.loras[i].strength).toFixed(2)}</output></div>`
+      : `<span class="xnone">LoRA ${i + 1}<br><small>Click the square</small></span>`}</div></div>`;
+}
+function paintSlots(f) {
+  if (!$('xl')) return;
+  $('xl').innerHTML = f.loras.map((_, i) => xslot(f, i)).join('');
+  $('xl').querySelectorAll('.xslot').forEach(el => {
+    const i = +el.dataset.i, range = el.querySelector('input[type=range]');
+    el.querySelector('[data-a="pick"]').onclick = () => openPick(f, i);
+    if (range) range.oninput = () => { f.loras[i].strength = +range.value; el.querySelector('output').textContent = (+range.value).toFixed(2); };
+    const clear = el.querySelector('[data-a="clear"]');
+    if (clear) clear.onclick = () => { f.loras[i] = { id:'', strength:1 }; paintSlots(f); writerTask(); };
+    const kw = el.querySelector('[data-a="kw"]');
+    if (kw) kw.onclick = () => { const w = libOf(f.loras[i].id)?.keywords || ''; if (!w || f.prompt.includes(w)) return;
+      f.prompt = (f.prompt.trim() ? f.prompt.trimEnd().replace(/,$/, '') + ', ' : '') + w; $('p').value = f.prompt; writerTask(); };
+  });
+}
+function openPick(f, i) {
+  let dlg = $('xpick');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'xpick'; dlg.className = 'xpick'; document.body.append(dlg); }
+  dlg.innerHTML = `<div class="shelf-head" style="margin:0"><h2>Extra LoRA ${i + 1}</h2><button type="button" data-a="close" style="margin-left:auto" aria-label="Close">✕</button></div>
+    ${S.lib.length ? `<div class="xgrid">${S.lib.map(x => `<button type="button" class="xtile" data-id="${esc(x.id)}" aria-pressed="${x.id === f.loras[i].id}" ${f.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
+      <span class="pic">${lpic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small><em>${lmin(x)}–${lmax(x)}</em></button>`).join('')}</div>`
+      : '<p class="muted">No Krea 2 LoRAs in the library yet. Upload them in Morpheus ⚙ Settings.</p>'}`;
+  dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
+  dlg.querySelectorAll('.xtile').forEach(t => t.onclick = () => { const e = libOf(t.dataset.id);
+    f.loras[i] = { id:e.id, strength:Math.round((lmin(e) + lmax(e)) / 2 * 20) / 20 };  // starts mid-range, like Studio
+    dlg.close(); paintSlots(f); writerTask(); });
+  dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
+  dlg.showModal();
+}
+
+async function route() {
+  const h = location.hash.slice(1);
+  document.body.classList.remove('usepage');
+  try {
+    const st = await api('/api/mansion/state');
+    S.models = st.models; S.def = st.default_model; S.chars = st.characters;
+    if (h === 'import') return importView();
+    if (h.startsWith('edit/')) return editView(decodeURIComponent(h.slice(5)));
+    if (h.startsWith('c/')) return useView(decodeURIComponent(h.slice(2)));
+    home();
+  } catch (e) { $('app').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+}
+window.addEventListener('hashchange', route);
+// deep links (Glia seed mansion): inside Morpheus the outer address bar mirrors the view as /mansion/<character>[/edit]
+function postPath() {
+  if (parent === window) return;
+  const h = location.hash.slice(1);
+  const path = h === 'import' ? '/mansion/import' : h.startsWith('c/') ? '/mansion/' + h.slice(2)
+    : h.startsWith('edit/') ? '/mansion/' + h.slice(5) + '/edit' : '/mansion/';  // not /mansion: that is the bare inner page
+  parent.postMessage({ mansionPath:path }, location.origin);
+}
+window.addEventListener('hashchange', postPath);
+const bar = (title, back = true, acts = '') => `<div class="bar">${back ? '<a href="#">← Mansion</a>' : ''}<h1>${esc(title)}</h1>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
+
+// ---------- start page: the shelf ----------
+function home() {
+  $('app').innerHTML = `${bar('MANSION', false)}
+    <div class="shelf-head"><h2>Residents</h2><span class="muted">Krea 2 character LoRAs · ${S.chars.length}</span></div>
+    <div class="shelfgrid">${S.chars.map(c => `<a class="peek" href="#c/${encodeURIComponent(c.id)}">
+      <span class="pv">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : c.latest ? `<img src="${pic(c.id, 'gallery/' + c.latest)}" alt="">` : `<span class="blank">${esc(c.name[0] || '?')}</span>`}</span>
+      ${c.count ? `<span class="tag">${c.count}</span>` : ''}
+      <span class="cap"><b>${esc(c.name)}</b><small>${esc(c.triggers.join(', ') || host(c.source))}</small></span></a>`).join('')}
+      <a class="peek more" href="#import">+ Import LoRA</a></div>`;
+}
+
+// ---------- import / edit ----------
+function charForm(c, isNew, gal = []) {
+  const m = c.model || S.def;
+  return `<div class="form">
+    ${isNew ? `<div class="drop" id="drop"><p style="margin:0 0 10px">A Krea 2 character LoRA (.safetensors)</p>
+      <input type="file" id="file" accept=".safetensors" style="width:auto"><div class="prog" hidden id="prog"><i></i></div><p class="muted" id="fst"></p></div>` : ''}
+    <div><label for="name">Name</label><input id="name" maxlength="80" value="${esc(c.name)}"></div>
+    <div><label for="src">Source <span class="muted">(where you got the LoRA)</span></label><input id="src" type="url" placeholder="https://civitai.com/models/…" value="${esc(c.source)}"></div>
+    <div><label for="trig">Triggers <span class="muted">(Enter or comma adds; they go in front of every prompt)</span></label>
+      <div class="chips" id="chips"></div><input id="trig" placeholder="e.g. ar1a_char" style="margin-top:6px"></div>
+    <div><label for="ex">Example prompt</label><textarea id="ex" rows="4" placeholder="She stands on a balcony at dusk, soft rim light, 35 mm photo">${esc(c.example)}</textarea></div>
+    <div><label for="neg">Default negative <span class="muted">(only used with CFG above 1)</span></label><textarea id="neg" rows="2">${esc(c.negative)}</textarea></div>
+    <div class="row" style="align-items:flex-end"><div style="flex:1"><label>Strength <span id="sv">${c.strength ?? 1}</span></label><input id="str" type="range" min=".1" max="1.5" step=".05" value="${c.strength ?? 1}" style="padding:0"></div>
+      <div style="flex:1"><label for="mdl">Default model</label><select id="mdl">${S.models.map(x => `<option value="${x.id}" ${x.id === m ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div></div>
+    <div class="cover"><span id="cvp">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : ''}</span><div><label for="cv">Cover picture (optional)</label><input type="file" id="cv" accept="image/png,image/jpeg,image/webp" style="width:auto"></div></div>
+    ${gal.length ? `<div><label>… or pick one from the gallery</label><div class="cvgal" id="cvgal">${gal.map(g => `<button type="button" data-f="${esc(g.file)}" title="${esc(g.prompt)}" aria-pressed="false"><img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt=""></button>`).join('')}</div></div>` : ''}
+    ${isNew ? `<label class="check"><input type="checkbox" id="fic"> This LoRA shows a fictional character, not a real person.</label>` : ''}
+    <p class="err" id="err"></p>
+    <div class="row"><button class="go" id="save" ${isNew ? 'disabled' : ''}>${isNew ? 'Import' : 'Save'}</button>
+      ${isNew ? '' : '<button class="danger" id="del" style="margin-left:auto">Delete character</button>'}</div></div>`;
+}
+function wireForm(c) {
+  const trig = [...(c.triggers || [])];
+  const paint = () => $('chips').innerHTML = trig.map((t, i) => `<span class="chip trig">${esc(t)}<button data-i="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('');
+  paint();
+  $('chips').onclick = e => { const i = e.target.dataset?.i; if (i != null) { trig.splice(+i, 1); paint(); } };
+  const take = () => { $('trig').value.split(',').map(s => s.trim()).filter(Boolean).forEach(t => trig.includes(t) || trig.push(t)); $('trig').value = ''; paint(); };
+  $('trig').onkeydown = e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); take(); } };
+  $('trig').onblur = take;
+  $('str').oninput = e => $('sv').textContent = e.target.value;
+  let cover = null, coverFrom = null;  // an uploaded file (data URL) or a gallery picture: the last choice wins
+  const mark = () => $('cvgal')?.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === coverFrom));
+  $('cv').onchange = () => { const f = $('cv').files[0]; if (!f) return; const r = new FileReader();
+    r.onload = () => { cover = r.result; coverFrom = null; mark(); $('cvp').innerHTML = `<img src="${cover}" alt="">`; }; r.readAsDataURL(f); };
+  if ($('cvgal')) $('cvgal').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return;
+    coverFrom = b.dataset.f; cover = null; $('cv').value = ''; mark(); $('cvp').innerHTML = `<img src="${pic(c.id, 'gallery/' + coverFrom)}" alt="">`; };
+  return () => { take(); return { name:$('name').value, source:$('src').value, triggers:trig, example:$('ex').value,
+    negative:$('neg').value, strength:+$('str').value, model:$('mdl').value, ...(cover ? { cover } : coverFrom ? { cover_from:coverFrom } : {}) }; };
+}
+function importView() {
+  $('app').innerHTML = bar('IMPORT LORA') + charForm({}, true);
+  const read = wireForm({});
+  let upload = null;
+  const ready = () => $('save').disabled = !(upload && $('fic').checked);
+  $('fic').onchange = ready;
+  $('file').onchange = () => {
+    const f = $('file').files[0]; if (!f) return;
+    upload = null; ready(); $('err').textContent = ''; $('drop').classList.remove('ok');
+    if (!$('name').value) $('name').value = f.name.replace(/\.safetensors$/i, '').replace(/[_-]+/g, ' ');
+    $('prog').hidden = false; $('fst').textContent = 'Uploading …';
+    const xhr = new XMLHttpRequest();  // raw bytes, like the Settings tab: /api/upload streams them to disk
+    xhr.upload.onprogress = e => { if (e.lengthComputable) $('prog').firstElementChild.style.width = (100 * e.loaded / e.total) + '%'; };
+    xhr.onload = async () => {
+      try {
+        const id = JSON.parse(xhr.responseText).id; if (!id) throw new Error('Upload failed.');
+        const p = await api('/api/mansion/probe', { upload_id:id });
+        if (!p.ok) throw new Error(`Not a Krea 2 LoRA (${p.family || 'unknown kind'}). Mansion takes Krea 2 character LoRAs only.`);
+        upload = { id, name:f.name }; $('drop').classList.add('ok');
+        $('fst').textContent = `Krea 2 LoRA · ${(p.bytes / 2 ** 20).toFixed(0)} MB`; ready();
+      } catch (e) { $('fst').textContent = ''; $('err').textContent = e.message; }
+    };
+    xhr.onerror = () => $('err').textContent = 'Upload failed.';
+    xhr.open('POST', '/api/upload'); xhr.send(f);
+  };
+  $('save').onclick = async () => {
+    $('save').disabled = true; $('err').textContent = '';
+    try { const r = await api('/api/mansion/add', { ...read(), upload_id:upload.id, filename:upload.name, fictional:$('fic').checked });
+      location.hash = 'c/' + encodeURIComponent(r.character.id); }
+    catch (e) { $('err').textContent = e.message; ready(); }
+  };
+}
+async function editView(cid) {
+  const { character:c, gallery:gal } = await api('/api/mansion/character/' + encodeURIComponent(cid));
+  $('app').innerHTML = bar('EDIT · ' + c.name) + charForm(c, false, gal);
+  const read = wireForm(c);
+  $('save').onclick = async () => { try { await api('/api/mansion/update', { id:c.id, ...read() }); location.hash = 'c/' + encodeURIComponent(c.id); } catch (e) { $('err').textContent = e.message; } };
+  $('del').onclick = async () => { if (!confirm(`Delete ${c.name}? The LoRA file and all ${c.name}'s pictures go with it.`)) return;
+    try { await api('/api/mansion/delete', { id:c.id }); location.hash = ''; } catch (e) { $('err').textContent = e.message; } };
+}
+
+// ---------- Use + gallery ----------
+async function useView(cid) {
+  document.body.classList.add('usepage');
+  const r = await api('/api/mansion/character/' + encodeURIComponent(cid));
+  S.c = r.character; S.gallery = r.gallery;
+  try { S.lib = (await api('/api/loras/video')).loras.filter(e => e.family === 'krea2'); } catch { S.lib = []; }  // fresh: Settings may have changed it
+  const live = S.job && S.job.cid === cid;  // this character is rendering: a pending tile leads the gallery
+  if (S.viewing === '__live' && !live) S.viewing = null;
+  if (S.viewing !== '__live' && !S.gallery.some(g => g.file === S.viewing)) S.viewing = S.gallery[0]?.file || null;
+  const c = S.c, f = S.form[c.id] ||= { prompt:c.example || '', negative:c.negative || '', model:c.model || S.def, seed:'', strength:c.strength, params:{}, size:null };
+  f.loras = Array.from({ length:XSLOTS }, (_, i) => f.loras?.[i]?.id && libOf(f.loras[i].id) ? f.loras[i] : { id:'', strength:1 });  // a LoRA gone from the library empties its slot
+  const m = modelOf(f.model);
+  if (!m.sizes.includes(f.size)) f.size = m.sizes.find(s => { const [w, h] = s.split('x'); return +h > +w; }) || m.sizes[0];
+  const shown = S.gallery.find(g => g.file === S.viewing);
+  $('app').innerHTML = `${bar(c.name.toUpperCase(), true, `<button id="writer" class="${S.writer ? 'on' : ''}" aria-pressed="${S.writer}" title="The OpenRouter prompt writer, primed for Mansion, this character and Krea 2 (costs OpenRouter credit per message)">✦ Prompt writer</button><a href="#edit/${encodeURIComponent(c.id)}"><button>Edit character</button></a>`)}
+  <div class="use${S.writer ? ' chat-on' : ''}" id="use"><div class="side">
+    ${c.source ? `<p class="muted" style="margin:0">Source: <a href="${esc(c.source)}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">${esc(host(c.source))} ↗</a></p>` : ''}
+    ${c.triggers.length ? `<div><span class="lbl">Triggers (always in front)</span><div class="chips">${c.triggers.map(t => `<span class="chip trig">${esc(t)}</span>`).join('')}</div></div>` : ''}
+    <div class="promptbox"><label for="p">Prompt ${c.example ? '<button id="exb" style="padding:0 6px;font-size:11px">Example</button>' : ''}</label><textarea id="p" rows="8">${esc(f.prompt)}</textarea></div>
+    <div><span class="lbl">Model</span><div class="seg">${S.models.map(x => `<button data-m="${x.id}" aria-pressed="${x.id === m.id}">${esc(x.label.replace(' (Krea 2)', ''))}</button>`).join('')}</div></div>
+    <div class="asp"><span class="lbl">Format</span><button type="button" class="asp-btn" id="asp" aria-haspopup="true" aria-expanded="false">${icon(f.size)}<span>${ratio(f.size)}</span><small>${f.size.replace('x', '×')}</small></button>
+      <div class="ratios asp-pop" id="asp-pop" role="group" aria-label="Format" hidden>${m.sizes.map(s => { const [w, h] = s.split('x').map(Number);
+      return `<button class="ratio" data-size="${s}" aria-pressed="${s === f.size}" title="${w}×${h}">${icon(s)}<span>${ratio(s)} · ${w}×${h}</span></button>`; }).join('')}</div></div>
+    <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="seed">Seed</label><input id="seed" inputmode="numeric" placeholder="Random" value="${esc(f.seed)}"></div>
+      <div style="flex:1"><label>LoRA strength <span id="sv">${f.strength}</span></label><input id="str" type="range" min=".1" max="1.5" step=".05" value="${f.strength}" style="padding:0"></div></div>
+    <div><span class="lbl">Extra LoRAs <span class="muted">(Krea 2, from the LoRA library)</span></span><div class="xl" id="xl"></div></div>
+    <details class="settings" id="set"><summary>Settings · ${esc(m.label)}</summary><div class="grid">${Object.entries(m.params).map(([k, p]) => paramField(k, p, f.params[k])).join('')}
+      <div style="grid-column:1/3"><label for="neg">Negative</label><textarea id="neg" rows="2">${esc(f.negative)}</textarea></div></div></details>
+    <div class="row"><button class="go" id="r" style="flex:1"></button><button id="stop" hidden>Stop</button></div>
+    <p class="err" id="err"></p>
+  </div>
+  <div class="viewer"><div class="big" id="big">${S.viewing === '__live' ? '<span class="ph">Starting …</span>' : shown ? `<img id="bigimg" src="${pic(c.id, 'gallery/' + shown.file)}" alt="">` : `<span class="ph">No pictures yet<small>Write a prompt and press Render: the picture forms here.</small></span>`}</div>
+    <div class="meta" id="meta">${shown ? metaLine(shown) : ''}</div>
+  </div>
+  <div class="gal"><div class="shelf-head"><h2>Gallery</h2><span class="muted">${S.gallery.length}</span></div>
+    ${S.gallery.length || live ? '' : '<p class="empty">Renders land here.</p>'}
+    <div class="strip">${live ? `<button class="pending" data-f="__live" aria-current="${S.viewing === '__live'}" title="Rendering — click to watch it form" id="pending"><span>Rendering</span><span class="pbar"><i></i></span></button>` : ''}${S.gallery.map(g => `<div class="thumb"><button data-f="${esc(g.file)}" aria-current="${g.file === S.viewing}" title="${esc(g.prompt)}"><img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt=""></button><button class="bin" data-del="${esc(g.file)}" title="Delete (click twice)" aria-label="Delete this picture">${BIN}</button></div>`).join('')}</div>
+  </div><div class="chatcol" id="chatcol"></div></div>`;
+  paintSlots(f);
+  $('p').oninput = e => { f.prompt = e.target.value; writerTask(); };
+  $('writer').onclick = () => showWriter(!S.writer);
+  if (S.writer) showWriter(true);
+  $('neg').oninput = e => f.negative = e.target.value;
+  $('seed').oninput = e => f.seed = e.target.value;
+  $('str').oninput = e => { f.strength = +e.target.value; $('sv').textContent = e.target.value; };
+  if ($('exb')) $('exb').onclick = () => { f.prompt = c.example; $('p').value = c.example; };
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { f.model = b.dataset.m; f.params = {}; useView(c.id); });
+  const aspShow = on => { $('asp-pop').hidden = !on; $('asp').setAttribute('aria-expanded', on); };
+  $('asp').onclick = e => { e.stopPropagation(); aspShow($('asp-pop').hidden); };
+  document.onclick = e => { if ($('asp-pop') && !e.target.closest('.asp')) aspShow(false); };
+  document.onkeydown = e => { if (e.key === 'Escape' && $('asp-pop')) aspShow(false); };
+  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { f.size = b.dataset.size; writerTask(); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('asp').innerHTML = `${icon(f.size)}<span>${ratio(f.size)}</span><small>${f.size.replace('x', '×')}</small>`; aspShow(false); });
+  document.querySelectorAll('[data-param]').forEach(el => el.onchange = () => f.params[el.dataset.param] = el.value);
+  document.querySelectorAll('.strip [data-f]').forEach(b => b.onclick = () => { S.viewing = b.dataset.f; useView(c.id); });
+  document.querySelectorAll('.strip [data-del]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    if (!b.classList.contains('armed')) {  // first click: arm, say what the second does
+      document.querySelectorAll('.strip .bin.armed').forEach(x => { x.classList.remove('armed'); x.innerHTML = BIN; });
+      b.classList.add('armed'); b.innerHTML = `${BIN}<span>Delete?</span>`;
+      clearTimeout(S.binTimer); S.binTimer = setTimeout(() => { b.classList.remove('armed'); b.innerHTML = BIN; }, 3000);
+      return;
+    }
+    clearTimeout(S.binTimer);
+    try { await api('/api/mansion/remove_picture', { id:c.id, file:b.dataset.del }); if (S.viewing === b.dataset.del) S.viewing = null; useView(c.id); }
+    catch (err) { $('err').textContent = err.message; }
+  });
+  if ($('bigimg')) $('bigimg').onclick = () => { const d = document.createElement('div'); d.className = 'box'; d.innerHTML = `<img src="${$('bigimg').src}" alt="">`; d.onclick = () => d.remove(); document.body.append(d); };
+  wireMeta(shown);
+  $('r').onclick = render;
+  $('stop').onclick = () => S.job && api('/api/mansion/stop', { job:S.job.id }).catch(() => {});
+  paintJob(S.job && S.lastJ);  // the last progress at once, not a blank tile until the next poll
+}
+const BIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';  // Lucide trash (ISC)
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+const gcd = (a, b) => b ? gcd(b, a % b) : a;
+function ratio(s) { const [w, h] = s.split('x').map(Number), g = gcd(w, h); const r = `${w / g}:${h / g}`;
+  return ({ '7:4':'16:9', '4:7':'9:16', '9:7':'4:3', '7:9':'3:4' })[r] || r; }  // 1344×768 is "16:9" in every picker
+function icon(s) { const [w, h] = s.split('x').map(Number); return `<i style="width:${w * 20 / Math.max(w, h)}px;height:${h * 20 / Math.max(w, h)}px"></i>`; }
+function paramField(k, p, v) {
+  const val = v ?? p.default;
+  if (p.fixed) return `<div><span class="lbl">${esc(p.label)}</span><span class="muted">${esc(p.default)} (fixed)</span></div>`;
+  if (p.choices) return `<div><label>${esc(p.label)}</label><select data-param="${k}">${p.choices.map(ch => `<option value="${ch}" ${String(ch) === String(val) ? 'selected' : ''}>${esc(p.labels?.[ch] ?? ch)}</option>`).join('')}</select></div>`;
+  return `<div><label>${esc(p.label)}</label><input data-param="${k}" type="number" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${val}"></div>`;
+}
+const metaLine = g => `<span>${esc(g.model.label)}</span><span>${esc(g.size)}</span><span>seed ${g.seed}</span><span>strength ${g.strength}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s</span>` : ''}
+  <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
+function wireMeta(g) {
+  if (!g) return;
+  $('show').onclick = () => showToWriter(pic(S.c.id, 'gallery/' + g.file));
+  $('reuse').onclick = () => { S.form[S.c.id] = { prompt:g.prompt, negative:g.negative, model:g.model.id, seed:String(g.seed), strength:g.strength, params:{ ...g.params }, size:g.size, loras:(g.loras || []).map(l => ({ id:l.id, strength:l.strength })) }; useView(S.c.id); };
+  $('rm').onclick = async () => { if (!confirm('Delete this picture?')) return;
+    try { await api('/api/mansion/remove_picture', { id:S.c.id, file:g.file }); S.viewing = null; useView(S.c.id); } catch (e) { $('err').textContent = e.message; } };
+}
+
+// ---------- Stage 2: the prompt writer (web/agent-chat.js), one chat for the whole page ----------
+S.writer = localStorage.getItem('mansion.writer') === '1';
+const WRITER_MODEL = 'thedrummer/cydonia-24b-v4.1', VISION_MODEL = 'x-ai/grok-4.3';  // grill #6 / #8
+// what the writer gets in front of every message: Mansion's purpose, this character, the form (agent_chat.py: 4000 chars)
+function writerTask() {
+  if (!S.chat || !S.c) return;
+  const c = S.c, f = S.form[c.id], m = modelOf(f.model);
+  S.chat.setAttribute('task', [
+    'Mansion: Krea 2 text-to-image with one prebuilt character LoRA loaded. Use the krea2-prompt-writing skill.',
+    `Character: ${c.name}.`,
+    c.triggers.length ? `Trigger words (Mansion puts them in front of the prompt itself; do not repeat them): ${c.triggers.join(', ')}` : 'No trigger words.',
+    c.example ? `Example prompt from the LoRA: ${c.example}` : '',
+    (f.loras || []).some(l => libOf(l.id)) ? `Extra LoRAs loaded: ${f.loras.map(l => libOf(l.id)).filter(Boolean).map(e => e.name + (e.keywords ? ` (keywords: ${e.keywords})` : '')).join('; ')}` : '',
+    `Model: ${m.label}. Format: ${f.size} (${ratio(f.size)}).`,
+    f.prompt.trim() ? `Current prompt: ${f.prompt.trim()}` : 'Prompt box is empty.',
+  ].filter(Boolean).join(String.fromCharCode(10)).slice(0, 3900));
+}
+function showWriter(on) {
+  S.writer = on; localStorage.setItem('mansion.writer', on ? '1' : '0');
+  if (on && !S.chat) {
+    S.chat = document.createElement('morpheus-agent-chat');
+    S.chat.setAttribute('model', WRITER_MODEL);
+    S.chat.setAttribute('use', '');
+    S.chat.setAttribute('greeting', 'Hi! Tell me the scene you want for this character, and I write the Krea 2 prompt. The trigger words are added by Mansion. To show me a picture, use "Show to writer" under the big picture.');
+    S.chat.setAttribute('placeholder', 'Describe the scene: place, pose, outfit, light …');
+    if (new URLSearchParams(location.search).has('fake') || new URLSearchParams(parent.location.search).has('fake')) S.chat.setAttribute('fake', '');
+    S.chat.addEventListener('prompt-use', e => { const f = S.c && S.form[S.c.id]; if (!f) return; f.prompt = e.detail.prompt; if ($('p')) $('p').value = f.prompt; writerTask(); });
+    import('/agent-chat.js');
+  }
+  $('use')?.classList.toggle('chat-on', on);
+  $('writer')?.classList.toggle('on', on); $('writer')?.setAttribute('aria-pressed', on);
+  if (on && $('chatcol') && S.chat.parentNode !== $('chatcol')) $('chatcol').append(S.chat);  // moving it keeps the chat (agent-chat.js guards connectedCallback)
+  writerTask();
+}
+async function showToWriter(src) {
+  if (!S.writer) showWriter(true);
+  for (let i = 0; i < 50 && !S.chat.model; i++) await new Promise(r => setTimeout(r, 100));  // the session opens async
+  if (S.chat.model && !S.chat.model.vision) {
+    if (!confirm(`${S.chat.model.label} can't see pictures. Switch the writer to Grok 4.3 (sees pictures) for this?`)) return;
+    await S.chat.switchModel(VISION_MODEL);
+  }
+  const blob = await (await fetch(src)).blob();
+  const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  S.chat.addImage(url);
+}
+
+// ---------- render: a background job, polled; survives a reload (localStorage) ----------
+async function render() {
+  const f = S.form[S.c.id];
+  $('err').textContent = '';
+  try {
+    const r = await api('/api/mansion/render', { background:true, id:S.c.id, prompt:f.prompt, negative:f.negative, model:f.model, size:f.size, seed:f.seed, strength:f.strength, params:f.params, loras:f.loras });
+    S.job = { id:r.job, cid:S.c.id }; localStorage.setItem('mansion.job', JSON.stringify(S.job));
+    S.viewing = '__live'; useView(S.c.id); poll();
+  } catch (e) { $('err').textContent = e.message; }
+}
+function paintJob(j) {
+  if (!$('r')) return;
+  const mine = S.job && S.c && S.job.cid === S.c.id;
+  $('r').disabled = !!S.job; $('r').textContent = S.job ? (mine ? 'Rendering …' : 'Busy with another character …') : 'Render';
+  $('stop').hidden = !mine;
+  if (!mine || !j) return;
+  S.lastJ = j;
+  const tile = $('pending'), pct = j.total ? 100 * (j.step || 0) / j.total : 0;
+  if (tile) tile.innerHTML = `${j.previews ? `<img src="/api/job/${S.job.id}/preview?n=${j.previews}" alt="">` : '<span>Rendering</span>'}<span class="pbar"><i style="width:${pct}%"></i></span>`;
+  if (S.viewing !== '__live') return;  // looking at an older picture: the render goes on in its tile only
+  $('big').innerHTML = `${j.previews ? `<img src="/api/job/${S.job.id}/preview?n=${j.previews}" alt="The picture forming">` : `<span class="ph">${esc(j.phase || 'Starting')}<small>The preview appears once the steps begin.</small></span>`}
+    <div class="livebar"><i style="width:${j.total ? 100 * (j.step || 0) / j.total : 0}%"></i></div><p class="livetxt">${esc(j.phase || 'Starting')}${j.total ? ` · ${j.step || 0}/${j.total}` : ''}</p>`;
+}
+async function poll() {
+  if (!S.job) return;
+  let j;
+  try {  // not api(): a failed job carries "error" too, and its reason must reach the page; only a 404 means the job is gone
+    const r = await fetch('/api/job/' + S.job.id);
+    j = r.status === 404 ? { state:'error', error:'The render is gone (server restarted?).' } : await r.json();
+  } catch { return setTimeout(poll, 2000); }  // a network blip: ask again instead of dropping the render
+  if (j.state === 'running') { paintJob(j); return setTimeout(poll, 1000); }
+  const cid = S.job.cid; S.job = null; S.lastJ = null; localStorage.removeItem('mansion.job');
+  if (j.state === 'done' && S.viewing === '__live') S.viewing = j.result.picture.file;  // watching it: show the result; else stay where you are
+  if (S.c?.id === cid && location.hash.startsWith('#c/')) { await useView(cid); if (j.state === 'error') $('err').textContent = j.error; }
+  else paintJob();
+}
+
+route(); postPath();
+if (S.job) poll();
+</script>
+</body>
+</html>

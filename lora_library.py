@@ -157,7 +157,32 @@ def probe(req: dict) -> dict:
         summary = playground.inspect({"path": str(path)})["summary"]
     except ValueError:
         summary = []
-    return {"family": family, "bytes": path.stat().st_size, "tensors": len(keys), "summary": summary}
+    return {"family": family, "bytes": path.stat().st_size, "tensors": len(keys), "summary": summary, "slider": slider_range(header)}
+
+
+SLIDER_MAX = 20  # ai-toolkit sliders ship public ranges like ±15 (metadata slider_public_min / _max)
+
+
+def is_slider(entry: dict | None) -> bool:
+    return bool(entry) and float(entry.get("strength_min", 0)) < 0
+
+
+def strength_bounds(entry: dict | None) -> tuple:
+    """What a slot may set for this LoRA: a slider its ±SLIDER_MAX, any other 0…2."""
+    return (-SLIDER_MAX, SLIDER_MAX) if is_slider(entry) else (0.0, 2.0)
+
+
+def slider_range(header: dict):
+    """The range a slider file declares (ai-toolkit / ZImageSliderTool metadata), else None."""
+    md = header.get("__metadata__") or {}
+    for lo_k, hi_k in (("slider_public_min", "slider_public_max"), ("slider_original_min", "slider_original_max")):
+        try:
+            lo, hi = float(md[lo_k]), float(md[hi_k])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if -SLIDER_MAX <= lo < 0 < hi <= SLIDER_MAX:
+            return [lo, hi]
+    return None
 
 
 def clean_props(req: dict, old: dict | None = None) -> dict:
@@ -170,8 +195,11 @@ def clean_props(req: dict, old: dict | None = None) -> dict:
         hi = float(req.get("strength_max", old.get("strength_max", 1.0)))
     except (TypeError, ValueError):
         raise ValueError("Strength min and max must be numbers.")
-    if not (0 <= lo <= hi <= 2):
-        raise ValueError("Strength range: 0 ≤ min ≤ max ≤ 2.")
+    if lo < 0:  # a negative min marks a slider LoRA (less of it ← 0 → more): its slots run over its own range
+        if not (-SLIDER_MAX <= lo <= hi <= SLIDER_MAX):
+            raise ValueError(f"Slider range (negative min): −{SLIDER_MAX:g} ≤ min ≤ max ≤ {SLIDER_MAX:g}.")
+    elif not (lo <= hi <= 2):
+        raise ValueError("Strength range: 0 ≤ min ≤ max ≤ 2 (a negative min makes it a slider LoRA, up to ±20).")
     url = str(req.get("url", old.get("url", ""))).strip()[:500]
     if url and not re.match(r"https?://", url):
         raise ValueError("The URL should start with http:// or https://.")

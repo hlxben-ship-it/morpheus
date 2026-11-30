@@ -330,6 +330,20 @@ def _assign(model, sd):
 
 # ---------------------------------------------------------------- LoRA (own, as forward hooks: works on GGUF and streamed linears)
 
+KOHYA_KEEP = ("layerwise_blocks", "refiner_blocks")  # the only original Krea 2 module names with an underscore
+
+
+def unkohya(name):
+    """kohya's flat name (lora_unet_blocks_0_attn_wq.weight) -> the original dotted one (diffusion_model.blocks.0.attn.wq.weight)."""
+    if not name.startswith("lora_unet_"):
+        return name
+    base, _, tail = name[len("lora_unet_"):].partition(".")
+    base = base.replace("_", ".")
+    for k in KOHYA_KEEP:
+        base = base.replace(k.replace("_", "."), k)
+    return "diffusion_model." + base + ("." + tail if tail else "")
+
+
 def lora_pairs(sd):
     """{module name: (down [r, in], up [out, r], alpha or None)} from kohya (lora_down/up), PEFT (lora_A/B) or ai-toolkit names."""
     out = {}
@@ -342,10 +356,47 @@ def lora_pairs(sd):
         if up_k not in sd:
             continue
         alpha = sd.get(base + ".alpha")
-        name = rename(base if base.endswith(".weight") else base + ".weight")
+        name = rename(unkohya(base if base.endswith(".weight") else base + ".weight"))
         if name:
             out[name[:-len(".weight")]] = (sd[k], sd[up_k], float(alpha) if alpha is not None else None)
     return out
+
+
+def lokr_pairs(sd):
+    """{module name: (w1 [a1, a2], w2 [b1, b2], scale)} from LyCORIS LoKr names (lokr_w1 / lokr_w1_a·_b, lokr_w2 / lokr_w2_a·_b):
+    the weight change is kron(w1, w2). Scale as ComfyUI's loader: alpha / rank when a factor is low-rank, else 1."""
+    out = {}
+    for k in sd:
+        m = re.match(r"(.+?)\.lokr_(w1|w1_a)$", k)
+        if not m:
+            continue
+        base, dim = m.group(1), None
+        w1 = sd.get(base + ".lokr_w1")
+        if w1 is None:
+            if base + ".lokr_w1_b" not in sd:
+                continue
+            dim = sd[base + ".lokr_w1_b"].shape[0]
+            w1 = sd[base + ".lokr_w1_a"].float() @ sd[base + ".lokr_w1_b"].float()
+        w2 = sd.get(base + ".lokr_w2")
+        if w2 is None:
+            if base + ".lokr_w2_a" not in sd or base + ".lokr_w2_b" not in sd or base + ".lokr_t2" in sd:  # Tucker (conv) form: not in a DiT
+                continue
+            dim = sd[base + ".lokr_w2_b"].shape[0]
+            w2 = sd[base + ".lokr_w2_a"].float() @ sd[base + ".lokr_w2_b"].float()
+        alpha = sd.get(base + ".alpha")
+        scale = float(alpha) / dim if alpha is not None and dim else 1.0
+        name = rename(unkohya(base + ".weight"))
+        if name:
+            out[name[:-len(".weight")]] = (w1, w2, scale)
+    return out
+
+
+def kron_apply(x, w1, w2):
+    """x @ kron(w1, w2).T without building the matrix: (…, a2·b2) → (…, a2, b2) → w1 · X · w2ᵀ → (…, a1·b1)."""
+    a1, a2 = w1.shape
+    b1, b2 = w2.shape
+    y = torch.matmul(torch.matmul(w1, x.reshape(*x.shape[:-1], a2, b2)), w2.t())
+    return y.reshape(*x.shape[:-1], a1 * b1)
 
 
 class Loras:
@@ -362,8 +413,19 @@ class Loras:
         self.handles = []
         mods = dict(self.dit.named_modules())
         for l in loras:
-            pairs = lora_pairs(load_file(l["path"]))
+            sd = load_file(l["path"])
+            pairs, kron = lora_pairs(sd), lokr_pairs(sd)
+            del sd
             hit = 0
+            for name, (w1, w2, sc) in kron.items():  # LoKr: kron(w1, w2) applied factor by factor
+                mod = mods.get(name)
+                if mod is None:
+                    continue
+                s = float(l["strength"]) * sc
+                a, b = w1.to(common.DEVICE, torch.bfloat16), w2.to(common.DEVICE, torch.bfloat16)
+                self.handles.append(mod.register_forward_hook(
+                    lambda m, inp, out, a=a, b=b, s=s: out + kron_apply(inp[0].to(torch.bfloat16), a, b).to(out.dtype) * s))
+                hit += 1
             for name, (down, up, alpha) in pairs.items():
                 mod = mods.get(name)
                 if mod is None:
@@ -376,7 +438,7 @@ class Loras:
                 hit += 1
             if not hit:
                 raise ValueError(f"No layer of this LoRA matches Krea 2: {Path(l['path']).name}")
-            print(f"[krea2] LoRA {Path(l['path']).name}: {hit}/{len(pairs)} layers", flush=True)
+            print(f"[krea2] LoRA {Path(l['path']).name}: {hit}/{len(pairs) + len(kron)} layers{' (LoKr)' if kron else ''}", flush=True)
         self.key = key
 
 

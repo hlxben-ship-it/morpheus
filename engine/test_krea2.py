@@ -117,6 +117,37 @@ class Lora(unittest.TestCase):
         self.assertEqual(pairs["transformer_blocks.0.attn.to_q"][2], 2.0)
         self.assertIsNone(pairs["text_fusion.layerwise_blocks.1.ff.down"][2])
 
+    def test_kohya_flat_names_map_to_modules(self):  # Zniya: lora_unet_blocks_0_attn_gate.lora_down.weight (fizgig / kohya export)
+        sd = {}
+        for base in ("lora_unet_blocks_0_attn_wq", "lora_unet_txtfusion_layerwise_blocks_1_mlp_down", "lora_unet_last_linear"):
+            sd.update({f"{base}.lora_down.weight": torch.zeros(4, 64), f"{base}.lora_up.weight": torch.zeros(64, 4), f"{base}.alpha": torch.tensor(4.0)})
+        pairs = k2.lora_pairs(sd)
+        self.assertEqual(set(pairs), {"transformer_blocks.0.attn.to_q", "text_fusion.layerwise_blocks.1.ff.down", "final_layer.linear"})
+        mods = dict(k2.Krea2DiT(CFG).named_modules())
+        self.assertTrue(all(n in mods for n in pairs))
+        self.assertEqual(k2.unkohya("diffusion_model.blocks.0.attn.wq.weight"), "diffusion_model.blocks.0.attn.wq.weight")  # dotted names untouched
+
+    def test_lokr_full_factors_map_to_modules_at_scale_one(self):  # snofs_krea: lokr_w1 [4,4] + lokr_w2 + alpha, no low rank
+        sd = {"diffusion_model.blocks.0.attn.wq.lokr_w1": torch.ones(4, 4), "diffusion_model.blocks.0.attn.wq.lokr_w2": torch.ones(64, 64),
+              "diffusion_model.blocks.0.attn.wq.alpha": torch.tensor(8.0)}
+        kr = k2.lokr_pairs(sd)
+        self.assertEqual(set(kr), {"transformer_blocks.0.attn.to_q"})
+        self.assertIn("transformer_blocks.0.attn.to_q", dict(k2.Krea2DiT(CFG).named_modules()))
+        self.assertEqual(kr["transformer_blocks.0.attn.to_q"][2], 1.0)
+        self.assertEqual(k2.lora_pairs(sd), {})
+
+    def test_lokr_low_rank_factor_scales_by_alpha_over_rank(self):
+        sd = {"diffusion_model.blocks.0.attn.wq.lokr_w1": torch.ones(4, 4), "diffusion_model.blocks.0.attn.wq.lokr_w2_a": torch.ones(64, 8),
+              "diffusion_model.blocks.0.attn.wq.lokr_w2_b": torch.ones(8, 64), "diffusion_model.blocks.0.attn.wq.alpha": torch.tensor(4.0)}
+        w1, w2, s = k2.lokr_pairs(sd)["transformer_blocks.0.attn.to_q"]
+        self.assertEqual(tuple(w2.shape), (64, 64))
+        self.assertEqual(s, 0.5)
+
+    def test_kron_apply_equals_the_full_matrix(self):
+        torch.manual_seed(0)
+        w1, w2, x = torch.randn(4, 3), torch.randn(5, 6), torch.randn(2, 7, 18)
+        self.assertTrue(torch.allclose(k2.kron_apply(x, w1, w2), x @ torch.kron(w1, w2).t(), atol=1e-5))
+
     def test_unpaired_or_foreign_is_ignored(self):
         self.assertEqual(k2.lora_pairs({"diffusion_model.blocks.0.attn.wq.lora_A.weight": torch.zeros(1)}), {})
         self.assertEqual(k2.lora_pairs({"vae.x.lora_A.weight": torch.zeros(1), "vae.x.lora_B.weight": torch.zeros(1)}), {})
