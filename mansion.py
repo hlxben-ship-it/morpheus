@@ -208,7 +208,7 @@ def full_prompt(triggers: list, prompt: str) -> str:
     return ", ".join(missing + [prompt.strip()]) if missing else prompt.strip()
 
 
-EXTRA = 2  # extra LoRA slots on top of the character's own, like Studio's: picked from the LoRA library, Krea 2 only
+EXTRA = 3  # extra LoRA slots (3: Puls sends body + explicit + act) on top of the character's own, like Studio's: picked from the LoRA library, Krea 2 only
 
 
 def extra_loras(slots) -> list:
