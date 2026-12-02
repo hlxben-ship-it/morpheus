@@ -386,5 +386,241 @@ class ResharpenLast(unittest.TestCase):
         self.assertEqual((prm["mode"], prm["strength"]), ("max", 0.45))
 
 
+class Migrate(unittest.TestCase):
+    """Seed studio_only: every old Video / Image playground becomes a Studio (studio.migrate / migrate_all)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.p = [mock.patch.object(playground, "ROOT", self.tmp), mock.patch.object(ip, "ROOT", self.tmp),
+                  mock.patch.object(morpheus, "OUTPUT", self.tmp.parent)]
+        for x in self.p:
+            x.start()
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def raw(self, pid):
+        return json.loads((self.tmp / pid / "playground.json").read_text(encoding="utf-8"))
+
+    def put(self, pid, st):
+        (self.tmp / pid / "playground.json").write_text(json.dumps(st), encoding="utf-8")
+
+    def file(self, pid, rel, data=b"x"):
+        f = self.tmp / pid / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+
+    def video(self, kind=True):
+        pid = playground.new({})["id"]
+        st = self.raw(pid)
+        st.update(prompt="a cat walks", remix=["clips/a.mp4"], starred=True, cover="clips/a.mp4", updated="2026-11-13T10:00:00")
+        if not kind:
+            st.pop("kind")
+        self.put(pid, st)
+        self.file(pid, "clips/a.mp4")
+        self.file(pid, "clips/a.json", b"{}")
+        return pid
+
+    def image(self, pictures=True):
+        pid = ip.new({})["id"]
+        st = self.raw(pid)
+        st.update(prompt="masterpiece, a fox", negative="blurry", count=2, starred=True, cover="images/p.png", updated="2026-11-16T09:00:00")
+        self.put(pid, st)
+        if pictures:
+            self.file(pid, "images/p.png")
+            self.file(pid, "images/p.json", b"{}")
+        return pid
+
+    def test_video_becomes_studio_on_the_video_side(self):
+        pid = self.video()
+        self.assertEqual(studio.migrate(pid), "video")
+        st = self.raw(pid)
+        self.assertEqual((st["kind"], st["side"]), ("studio", "video"))
+        self.assertEqual((st["prompt"], st["remix"], st["starred"], st["cover"]), ("a cat walks", ["clips/a.mp4"], True, "clips/a.mp4"))
+        self.assertEqual(st["updated"], "2026-11-13T10:00:00")  # the gallery order stays
+        self.assertEqual(st["defaults"], {"prompt": "", "negative": ""})  # the old prompt is the whole prompt
+        self.assertEqual(st["image"]["model"], im.models()[0]["id"])
+        self.assertEqual(st["open"], "draft:1")
+        self.assertEqual(st["drafts"]["draft:1"]["settings"]["prompt"], "a cat walks")
+        self.assertTrue((self.tmp / pid / "clips/a.mp4").is_file())
+        self.assertEqual(json.loads((self.tmp / pid / "playground.json.pre_studio").read_text(encoding="utf-8"))["kind"], "video")
+        self.assertEqual(studio.info({"id": pid})["open"], "draft:1")
+        snap = playground.snapshot(pid)
+        self.assertEqual(snap["prompt"], "a cat walks")  # no model default joined in front
+
+    def test_legacy_video_without_kind(self):
+        pid = self.video(kind=False)
+        self.assertEqual(studio.migrate(pid), "video")
+        self.assertEqual(self.raw(pid)["kind"], "studio")
+
+    def test_image_becomes_studio_on_the_image_side(self):
+        pid = self.image()
+        self.assertEqual(studio.migrate(pid), "image")
+        st = self.raw(pid)
+        self.assertEqual((st["kind"], st["side"], st["starred"], st["cover"]), ("studio", "image", True, "images/p.png"))
+        self.assertEqual(st["updated"], "2026-11-16T09:00:00")
+        self.assertEqual(st["model"], pm.models()[0]["id"])  # a fresh video half
+        self.assertEqual((st["image"]["prompt"], st["image"]["negative"], st["image"]["count"]), ("masterpiece, a fox", "blurry", 2))
+        self.assertNotIn("cover", st["image"])
+        self.assertNotIn("kind", st["image"])
+        half = ip.load(pid)
+        self.assertEqual((half["studio"], half["prompt"]), (True, "masterpiece, a fox"))
+        self.assertEqual(ip.snapshot(pid)["prompt"], "masterpiece, a fox")  # the old prompt is not doubled
+        row = next(r for r in playground.list_all() if r["id"] == pid)
+        self.assertEqual((row["kind"], row["clips"]), ("studio", 1))
+
+    def test_empty_image_playground_is_deleted(self):
+        pid = self.image(pictures=False)
+        self.assertEqual(studio.migrate(pid), "deleted")
+        self.assertFalse((self.tmp / pid).exists())
+
+    def test_studio_left_alone_and_second_run_changes_nothing(self):
+        sid = studio.new({})["id"]
+        before = (self.tmp / sid / "playground.json").read_bytes()
+        vid, iid = self.video(), self.image()
+        self.assertEqual(studio.migrate_all(), {sid: "studio", vid: "video", iid: "image"})
+        self.assertEqual((self.tmp / sid / "playground.json").read_bytes(), before)
+        self.assertFalse((self.tmp / sid / "playground.json.pre_studio").exists())
+        after = {p: (self.tmp / p / "playground.json").read_bytes() for p in (vid, iid)}
+        self.assertEqual(set(studio.migrate_all().values()), {"studio"})
+        self.assertEqual({p: (self.tmp / p / "playground.json").read_bytes() for p in (vid, iid)}, after)
+
+    def test_refuses_unknown_kind_and_missing_playground(self):
+        pid = self.video()
+        st = self.raw(pid)
+        st["kind"] = "board"
+        self.put(pid, st)
+        with self.assertRaises(ValueError):
+            studio.migrate(pid)
+        self.assertEqual(self.raw(pid)["kind"], "board")
+        with self.assertRaises(ValueError):
+            studio.migrate("nope")
+
+    def _clip_tile(self, pid, model_id):
+        self.file(pid, "clips/b.mp4")
+        self.file(pid, "clips/b.json", json.dumps({"model": {"id": model_id, "label": "x"}, "prompt": "old clip", "seed": 7}).encode())
+        return studio.open_tile({"id": pid, "tile": "clips/b.mp4"})
+
+    def test_clip_of_a_removed_model_still_opens(self):
+        pid = self.video()
+        studio.migrate(pid)
+        before = playground.load(pid)["model"]
+        info = self._clip_tile(pid, "h3_gone_since")
+        st = playground.load(pid)
+        self.assertEqual((info["open"], info["readonly"]), ("clips/b.mp4", True))
+        self.assertEqual((st["model"], st["prompt"], st["seed"]), (before, "old clip", 7))
+
+    def test_clip_of_a_known_model_takes_it(self):
+        pid = self.video()
+        studio.migrate(pid)
+        other = pm.models()[-1]["id"]
+        self._clip_tile(pid, other)
+        self.assertEqual(playground.load(pid)["model"], other)
+
+    def test_list_shows_only_studios(self):
+        vid, sid = self.video(), studio.new({})["id"]
+        self.assertEqual([r["id"] for r in playground.list_all()], [sid])
+
+
+class Merge(unittest.TestCase):
+    """Gallery drag and drop: Studio A dropped on Studio B (studio.merge)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.p = [mock.patch.object(playground, "ROOT", self.tmp), mock.patch.object(ip, "ROOT", self.tmp),
+                  mock.patch.object(morpheus, "OUTPUT", self.tmp.parent)]
+        for x in self.p:
+            x.start()
+        self.a, self.b = studio.new({})["id"], studio.new({})["id"]
+
+    def tearDown(self):
+        for x in self.p:
+            x.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def raw(self, pid):
+        return json.loads((self.tmp / pid / "playground.json").read_text(encoding="utf-8"))
+
+    def put(self, pid, st):
+        (self.tmp / pid / "playground.json").write_text(json.dumps(st), encoding="utf-8")
+
+    def file(self, pid, rel, data=b"x"):
+        f = self.tmp / pid / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data if isinstance(data, bytes) else json.dumps(data).encode())
+
+    def fill_a(self):
+        a = self.a
+        self.file(a, "start_1.png")
+        self.file(a, "clips/c1.mp4"); self.file(a, "clips/c1_thumb.jpg")
+        self.file(a, "clips/c1.json", {"playground": a, "video": f"playground/{a}/clips/c1.mp4", "start_frame": "start_1.png", "prompt": "a"})
+        self.file(a, "images/p1.png"); self.file(a, "images/p1.json", {"image": f"playground/{a}/images/p1.png", "inputs": ["in1_9.png"]})
+        self.file(a, "in1_9.png")
+        self.file(a, "remix/remix_1.mp4")
+        st = self.raw(a)
+        st.update(remix=["clips/c1.mp4", "images/p1.png@2"], names={"clips/c1.mp4": "Hero"}, cover="clips/c1.mp4", hearts={"images/p1.png": "images/p1.png"})
+        st["drafts"]["draft:1"]["settings"] = {"prompt": "draft of a", "start": "start_1.png"}
+        st["open"] = "clips/c1.mp4"
+        self.put(a, st)
+
+    def test_moves_everything_and_a_is_gone(self):
+        self.fill_a()
+        b_st = self.raw(self.b)
+        b_st["remix"] = ["clips/old.mp4"]
+        self.put(self.b, b_st)
+        res = studio.merge({"id": self.b, "source": self.a})
+        self.assertEqual((res["moved"], res["id"]), (2, self.b))
+        self.assertFalse((self.tmp / self.a).exists())
+        for rel in ("start_1.png", "in1_9.png", "clips/c1.mp4", "clips/c1_thumb.jpg", "images/p1.png", "remix/remix_1.mp4"):
+            self.assertTrue((self.tmp / self.b / rel).is_file(), rel)
+        meta = json.loads((self.tmp / self.b / "clips/c1.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["playground"], meta["video"], meta["start_frame"]), (self.b, f"playground/{self.b}/clips/c1.mp4", "start_1.png"))
+        st = self.raw(self.b)
+        self.assertEqual(st["remix"], ["clips/old.mp4", "clips/c1.mp4", "images/p1.png@2"])  # appended
+        self.assertEqual(st["names"]["clips/c1.mp4"], "Hero")
+        self.assertEqual(st["cover"], "clips/c1.mp4")  # B had none
+        self.assertEqual(st["hearts"], {"images/p1.png": "images/p1.png"})
+        drafts = [d["settings"].get("prompt") for d in st["drafts"].values()]
+        self.assertIn("draft of a", drafts)
+        self.assertEqual(len(st["drafts"]), 2)  # B's own + A's
+        self.assertEqual(st["open"], "draft:1")  # B stays where it was
+        row = next(r for r in playground.list_all() if r["id"] == self.b)
+        self.assertEqual(row["clips"], 2)
+        self.assertEqual([r["id"] for r in playground.list_all()], [self.b])
+
+    def test_clash_renames_the_group_and_its_references(self):
+        self.fill_a()
+        self.file(self.b, "clips/c1.mp4", b"B's own")
+        self.file(self.b, "clips/c1.json", {"prompt": "b"})
+        self.file(self.b, "start_1.png", b"B's frame")
+        studio.merge({"id": self.b, "source": self.a})
+        d = self.tmp / self.b
+        self.assertEqual((d / "clips/c1.mp4").read_bytes(), b"B's own")
+        self.assertTrue((d / "clips/c1_m2.mp4").is_file() and (d / "clips/c1_m2_thumb.jpg").is_file())
+        meta = json.loads((d / "clips/c1_m2.json").read_text(encoding="utf-8"))
+        self.assertEqual((meta["video"], meta["start_frame"]), (f"playground/{self.b}/clips/c1_m2.mp4", "start_1_m2.png"))
+        self.assertEqual((d / "start_1.png").read_bytes(), b"B's frame")
+        st = self.raw(self.b)
+        self.assertIn("clips/c1_m2.mp4", st["remix"])
+        self.assertEqual(st["names"].get("clips/c1_m2.mp4"), "Hero")
+        self.assertIn("start_1_m2.png", [x["settings"].get("start") for x in st["drafts"].values()])
+
+    def test_refuses_self_missing_and_non_studio(self):
+        with self.assertRaises(ValueError):
+            studio.merge({"id": self.b, "source": self.b})
+        with self.assertRaises(ValueError):
+            studio.merge({"id": self.b, "source": ""})
+        with self.assertRaises(ValueError):
+            studio.merge({"id": self.b, "source": "nope"})
+        st = self.raw(self.a)
+        st["kind"] = "video"
+        self.put(self.a, st)
+        with self.assertRaises(ValueError):
+            studio.merge({"id": self.b, "source": self.a})
+        self.assertTrue((self.tmp / self.a).exists())  # nothing moved
+
+
 if __name__ == "__main__":
     unittest.main()

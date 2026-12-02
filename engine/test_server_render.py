@@ -177,5 +177,21 @@ class ResharpenRender(unittest.TestCase):
             self._render("max", persona=False)
 
 
+class MergeGuard(unittest.TestCase):
+    """Gallery merge (seed studio_only): refused while a render of either Studio runs."""
+
+    def _try(self, jobs):
+        with mock.patch.dict(server.JOBS, jobs, clear=True), mock.patch.object(server.studio, "merge", lambda req: {"ok": True}):
+            return server.studio_merge({"id": "b", "source": "a"})
+
+    def test_running_render_in_source_or_target_refuses(self):
+        for play in ("a", "b"):
+            with self.assertRaises(ValueError):
+                self._try({"j": {"state": "running", "play": play}})
+
+    def test_done_or_other_jobs_let_it_through(self):
+        self.assertEqual(self._try({"j": {"state": "done", "play": "a"}, "k": {"state": "running", "play": "c"}, "l": {"state": "running"}}), {"ok": True})
+
+
 if __name__ == "__main__":
     unittest.main()

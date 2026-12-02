@@ -609,7 +609,7 @@
   .sbh-card { position: relative; display: block; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: inherit; text-decoration: none; cursor: pointer;
     transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; transform-origin: var(--x, center) var(--y, center); }
   .sbh-card.l { --x: left; } .sbh-card.r { --x: right; } .sbh-card.t { --y: top; }  /* edge tiles grow inwards, the top row grows down */
-  .sbh-card:hover, .sbh-card:focus-visible { z-index: 6; transform: scale(1.55); border-color: var(--accent); box-shadow: 0 0 34px var(--glow, rgba(177, 77, 255, .4)), 0 18px 44px rgba(0, 0, 0, .75); }
+  .sbh-card:hover, .sbh-card:focus-visible, .sbh-card.hov { z-index: 6; transform: scale(1.55); border-color: var(--accent); box-shadow: 0 0 34px var(--glow, rgba(177, 77, 255, .4)), 0 18px 44px rgba(0, 0, 0, .75); }
   .sbh-pic { position: relative; display: block; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 11px 11px 0 0; background: var(--raised); }
   .sbh-pic img, .sbh-pic video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 15%; }
   .sbh-pic video { opacity: 0; transition: opacity .25s; }
@@ -623,26 +623,21 @@
   .loc-full { position: fixed; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; z-index: 99; }
   .sbh-newcard { width: 100%; text-align: left; font: inherit; border-style: dashed; }
   .sbh-newcard .sbh-none { font-size: 54px; }
-  .wake-dialog.loc-kind { width: min(600px, calc(100vw - 32px)); padding: 0 18px 18px; text-align: center; }
-  .loc-kind h3 { margin: 18px 0 16px; font: 400 15px/1 var(--px, 'Silkscreen', monospace); letter-spacing: .1em; text-transform: uppercase; color: var(--accent); text-shadow: 0 0 14px var(--glow, rgba(177, 77, 255, .4)); }
-  .loc-x { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
-  .loc-x:hover { color: var(--text); background: var(--raised); }
-  .loc-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .loc-kinds button { position: relative; display: grid; justify-items: center; gap: 8px; aspect-ratio: 1; align-content: center; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
-  .loc-kinds button svg { width: 44px; height: 44px; color: var(--accent); }
-  .loc-kinds button b { font: 400 13px/1 var(--px, 'Silkscreen', monospace); letter-spacing: .08em; text-transform: uppercase; }
-  .loc-kinds small { color: var(--muted); font-size: 11px; }
-  .loc-kinds button:not(.soon):hover, .loc-kinds button:not(.soon):focus-visible { border-color: var(--accent); box-shadow: 0 0 24px var(--glow, rgba(177, 77, 255, .4)); transform: translateY(-2px); outline: none; }
-  .loc-kinds button.soon { opacity: .45; cursor: default; }
-  .loc-kinds .badge { position: absolute; top: 8px; right: 8px; font: 400 9px/1 var(--px, 'Silkscreen', monospace); letter-spacing: .08em; padding: 3px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
   .sbh-none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 38px; }
   .sbh-tag { position: absolute; top: 7px; left: 7px; z-index: 1; font: 400 10px/1 var(--px, 'Silkscreen', monospace); letter-spacing: .08em; padding: 4px 7px; border-radius: 999px; background: var(--accent); color: #fff; box-shadow: 0 0 12px var(--glow, rgba(177, 77, 255, .4)); }
   .sbh-tag.old { background: var(--danger); }
   .sbh-acts { position: absolute; top: 6px; right: 6px; z-index: 1; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; }
-  .sbh-card:hover .sbh-acts, .sbh-card:focus-within .sbh-acts, .sbh-acts .on { opacity: 1; }
+  .sbh-card:hover .sbh-acts, .sbh-card:focus-within .sbh-acts, .sbh-card.hov .sbh-acts, .sbh-acts .on { opacity: 1; }
+  .sbh-grid.pinhov > .sbh-card:not(.hov) { pointer-events: none; }
+  /* Local merge: a card dragged onto another moves into it */
+  .sbh-grid > .sbh-card.dragging { opacity: .45; transform: none; pointer-events: none; }  /* its enlargement must not cover the cards it can be dropped on */
+  .sbh-card.drop-on { z-index: 6; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent), 0 0 34px var(--glow, rgba(177, 77, 255, .6)); }  /* Local quick delete: only the card that slid in can be under the pointer */
   .sbh-acts button { width: 26px; height: 26px; padding: 0; border-radius: 7px; display: grid; place-items: center; font-size: 14px; background: rgba(0, 0, 0, .6); border: 1px solid var(--line); color: #fff; cursor: pointer; }
   .sbh-acts button:hover { border-color: var(--accent); }
   .sbh-acts button.on { color: #ffd84a; opacity: 1; }
+  /* Local gallery: ✕ arms on the first click, the second deletes (no dialog) */
+  .sbh-acts:has(.arm) { opacity: 1; }
+  .sbh-acts button.arm { width: auto; padding: 0 8px; background: var(--danger); border-color: var(--danger); font-size: 12px; font-weight: 600; }
   .sbh-cap { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px 9px; }
   .sbh-cap b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbh-cap small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1097,7 +1092,7 @@
   }
   @media (prefers-reduced-motion: reduce) { .pl-prog.running i { animation: none; } .pl-clip { transition: none; } }
   @media (max-width: 560px) { .sbh-grid { --tile: 150px; } }
-  @media (hover: none), (max-width: 560px) { .sbh-card:hover, .sbh-card:focus-visible { transform: none; } .sbh-acts { opacity: 1; } }
+  @media (hover: none), (max-width: 560px) { .sbh-card:hover, .sbh-card:focus-visible, .sbh-card.hov { transform: none; } .sbh-acts { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .sbh-card, .sbh-acts { transition: none; } .sbh-card:hover, .sbh-card:focus-visible { transform: none; } }
   .sb-quiet { display: inline-block; padding: 7px 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; text-align: center; text-decoration: none; }
   .sb-quiet:hover:not(:disabled) { background: var(--raised); color: var(--text); }
@@ -3016,8 +3011,8 @@
     state.forge = f; store.set('forge', f);
     document.body.classList.toggle('soul-mode', f === 'soul');
     const sbF = f === 'wake' || f === 'local';  // Local shares the Dawnforge panel: its gallery and the Playground live in #wake
-    if (f === 'local' && (!['local', 'play', 'iplay', 'splay', 'siplay'].includes(wake.view) || (['play', 'iplay', 'splay', 'siplay'].includes(wake.view) && !wake.playId))) wake.view = 'local';
-    if (f === 'wake' && ['local', 'play', 'iplay', 'splay', 'siplay'].includes(wake.view)) wake.view = 'home';
+    if (f === 'local' && (!['local', 'splay', 'siplay'].includes(wake.view) || (['splay', 'siplay'].includes(wake.view) && !wake.playId))) wake.view = 'local';
+    if (f === 'wake' && ['local', 'play', 'iplay', 'splay', 'siplay'].includes(wake.view)) wake.view = 'home';  // play / iplay: the old Video / Image pages (seed studio_only)
     document.body.classList.toggle('wake-mode', sbF);
     document.body.classList.toggle('yumeko-mode', f === 'yumeko');
     $('yumeko').hidden = f !== 'yumeko';
@@ -3404,8 +3399,6 @@
         <div id="sb-home" class="sbh"></div>
         <div id="sb-local" class="sbh" hidden></div>
         <div id="sb-board"></div>
-        <div id="sb-play" class="pl" hidden></div>
-        <div id="sb-iplay" class="pl ipl" hidden></div>
         <div id="sb-splay" class="pl" hidden></div>
         <div id="sb-siplay" class="pl ipl" hidden></div>
         <div id="sb-clips" class="sb-clips"><div class="wake-strip" id="wake-strip"></div><div id="wake-player"></div></div>
@@ -3421,28 +3414,22 @@
   }
   async function paintView() {
     $('sb-back').hidden = wake.view === 'home' || wake.view === 'local';
-    $('sb-back').textContent = ['play', 'iplay', 'splay', 'siplay'].includes(wake.view) ? '← Playgrounds' : '← Scenes';
+    $('sb-back').textContent = ['splay', 'siplay'].includes(wake.view) ? '← Playgrounds' : '← Scenes';
     $('sb-local').hidden = wake.view !== 'local';
     if (wake.view === 'local') paintLocal();
     if (wake.view === 'board' && !wake.board) await openBoard(wake.boards[0]?.id);
     $('sb-board').hidden = $('sb-bar').hidden = wake.view !== 'board';
     $('sb-home').hidden = wake.view !== 'home';
-    $('sb-play').hidden = wake.view !== 'play';
-    $('sb-play-bar').hidden = wake.view !== 'play' && wake.view !== 'splay';
+    $('sb-play-bar').hidden = wake.view !== 'splay';
     $('sb-splay').hidden = wake.view !== 'splay';
     $('sb-siplay').hidden = wake.view !== 'siplay';
     if (wake.view !== 'splay') $('sb-splay').innerHTML = '';
     if (wake.view !== 'siplay') $('sb-siplay').innerHTML = '';
-    $('sb-iplay').hidden = wake.view !== 'iplay';
-    if (wake.view !== 'play') $('sb-play').innerHTML = '';    // the two playground pages share element ids (progress bar, Render)
-    if (wake.view !== 'iplay') $('sb-iplay').innerHTML = '';
-    $('sb-back').closest('.sb-bar').classList.toggle('pl-nobar', ['play', 'iplay', 'splay', 'siplay'].includes(wake.view));  // the Playground keeps its back + saved in the Prompt header
-    $('wake').classList.toggle('pl-on', wake.view === 'play' || wake.view === 'splay');
+    $('sb-back').closest('.sb-bar').classList.toggle('pl-nobar', ['splay', 'siplay'].includes(wake.view));  // the Playground keeps its back + saved in the Prompt header
+    $('wake').classList.toggle('pl-on', wake.view === 'splay');
     $('wake').classList.toggle('st-on', wake.view === 'splay' || wake.view === 'siplay');
     wakeUrl();
     if (wake.view === 'home') paintHome();
-    if (wake.view === 'play') paintPlay();
-    if (wake.view === 'iplay') paintIPlay();
     if (wake.view === 'splay') paintSPlay();
     if (wake.view === 'siplay') paintSIPlay();
     $('sb-clips').hidden = wake.view !== 'clips';
@@ -3457,19 +3444,18 @@
   // ---------- Dawnforge home: all scenes. Address: /dawnforge, /dawnforge/<board>, /dawnforge/clips ----------
   function showWake(view, push = true) {
     wake.view = view; store.set('wake.view', view);
-    if (view === 'play' || view === 'splay') wake.playClips = null;  // the shelf is read again each time the page is opened
+    if (view === 'splay') wake.playClips = null;  // the shelf is read again each time the page is opened
     wake.push = push;
     paintView();
   }
   function wakeUrl() {
     if (state.forge === 'local') {
-      const path = ['splay', 'siplay'].includes(wake.view) ? '/local/studio/' + (wake.playId || '')
-        : wake.view === 'play' ? '/local/playground/' + (wake.playId || '') : wake.view === 'iplay' ? '/local/image/' + (wake.playId || '') : '/local';
+      const path = ['splay', 'siplay'].includes(wake.view) ? '/local/studio/' + (wake.playId || '') : '/local';
       if (location.pathname !== path) history[wake.push ? 'pushState' : 'replaceState'](null, '', path);
       wake.push = false; return;
     }
     if (state.forge !== 'wake') return;
-    const path = wake.view === 'home' ? '/dawnforge' : wake.view === 'clips' ? '/dawnforge/clips' : wake.view === 'play' ? '/dawnforge/playground/' + (wake.playId || '') : '/dawnforge/' + (wake.board?.id || '');
+    const path = wake.view === 'home' ? '/dawnforge' : wake.view === 'clips' ? '/dawnforge/clips' : '/dawnforge/' + (wake.board?.id || '');
     if (location.pathname !== path) history[wake.push ? 'pushState' : 'replaceState'](null, '', path);
     wake.push = false;
   }
@@ -3527,45 +3513,26 @@
     });
   }
   let sbhResize; addEventListener('resize', () => { clearTimeout(sbhResize); sbhResize = setTimeout(() => document.querySelectorAll('#sb-home .sbh-grid, #sb-local .sbh-grid').forEach(sbhEdges), 120); });
-  // ---------- Local: a gallery of playgrounds. Address: /local, /local/playground/<id> ----------
+  // ---------- Local: a gallery of Studio playgrounds. Address: /local, /local/studio/<id> ----------
   async function paintLocal() {
     const box = $('sb-local');
     let all = [];
     try { all = await (await fetch('/api/playground/list')).json(); } catch {}
     if (!Array.isArray(all)) all = [];
     const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
-    const tile = p => `<a class="sbh-card" href="/local/${p.kind === 'image' ? 'image' : p.kind === 'studio' ? 'studio' : 'playground'}/${esc(p.id)}" data-id="${esc(p.id)}">
+    const tile = p => `<a class="sbh-card" href="/local/studio/${esc(p.id)}" data-id="${esc(p.id)}">
         <span class="sbh-pic">${p.thumb ? `<img src="${esc(url(p.thumb))}" alt="" loading="lazy">` : '<span class="sbh-none">▶</span>'}
           ${p.video ? `<video muted loop playsinline preload="none" data-src="${esc(url(p.video))}"></video>` : ''}</span>
-        <span class="sbh-tag">${p.kind === 'image' ? 'Image' : p.kind === 'studio' ? 'Studio' : 'Video'}</span>
+        <span class="sbh-tag">Studio</span>
         <span class="sbh-acts">${p.video ? '<button type="button" data-a="full" aria-label="Fullscreen" title="Play the starred (else newest) render fullscreen">⛶</button>' : ''}<button type="button" data-a="star" class="${p.starred ? 'on' : ''}" aria-label="${p.starred ? 'Remove from favourites' : 'Favourite'}" title="Favourite">${p.starred ? '★' : '☆'}</button><button type="button" data-a="del" aria-label="Delete" title="Delete">✕</button></span>
-        <span class="sbh-cap"><b>${esc(p.prompt || p.id)}</b><small>${esc(p.model)} · ${p.clips} ${p.kind === 'image' ? 'picture' : p.kind === 'studio' ? 'item' : 'clip'}${p.clips === 1 ? '' : 's'} · ${when(p.updated || p.created)}</small></span>
+        <span class="sbh-cap"><b>${esc(p.prompt || p.id)}</b><small>${esc(p.model)} · ${p.clips} item${p.clips === 1 ? '' : 's'} · ${when(p.updated || p.created)}</small></span>
       </a>`;
     box.innerHTML = `<section class="sbh-shelf"><div class="sbh-head"><h2>Playgrounds</h2><span class="count">${all.length} ${all.length === 1 ? 'playground' : 'playgrounds'}</span></div>
-        <div class="sbh-grid"><button type="button" class="sbh-card sbh-newcard" id="loc-new"><span class="sbh-pic"><span class="sbh-none">+</span></span><span class="sbh-cap"><b>New Playground</b><small>Image, video or both</small></span></button>${all.map(tile).join('')}</div></section>
-      <dialog class="wake-dialog loc-kind" id="loc-kind"><button type="button" class="loc-x" data-k="close" aria-label="Close">✕</button><h3>New Playground</h3>
-        <div class="loc-kinds"><button type="button" data-k="video" autofocus><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="5" width="14" height="14" rx="2.5"/><path d="M16.5 10l5-3v10l-5-3z"/></svg><b>Video</b><small>Local models</small></button><button type="button" data-k="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg><b>Image</b><small>JANKU · Qwen-Edit · H3</small></button><button type="button" data-k="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="12" height="12" rx="2"/><circle cx="7" cy="7.5" r="1.5"/><rect x="9.5" y="10" width="12" height="11" rx="2"/><path d="M14 13.5l4.5 2-4.5 2z"/></svg><b>Studio</b><small>Video + image</small></button></div></dialog>`;
+        <div class="sbh-grid"><button type="button" class="sbh-card sbh-newcard" id="loc-new"><span class="sbh-pic"><span class="sbh-none">+</span></span><span class="sbh-cap"><b>New Playground</b><small>Image, video or both</small></span></button>${all.map(tile).join('')}</div></section>`;
     box.querySelectorAll('.sbh-grid').forEach(sbhEdges);
-    const dlg = $('loc-kind');
-    $('loc-new').onclick = () => dlg.showModal();
-    dlg.onclick = async e => {
-      const k = e.target.closest('[data-k]')?.dataset.k;
-      if (e.target === dlg || k === 'close') return dlg.close();
-      if (k === 'image') {
-        dlg.close();
-        try { wake.playId = (await post('/api/image_playground/new', {})).id; } catch (err) { return alert(err.message); }
-        wake.iplay = null; return showWake('iplay');
-      }
-      if (k === 'studio') {
-        dlg.close();
-        let st; try { st = await post('/api/studio/new', {}); } catch (err) { return alert(err.message); }
-        return studioOpen(st.id, st.side);
-      }
-      if (k === 'video') {
-        dlg.close();
-        try { wake.playId = (await post('/api/playground/new', {})).id; } catch (err) { return alert(err.message); }
-        wake.play = null; showWake('play');
-      }
+    $('loc-new').onclick = async () => {  // seed studio_only: every playground is a Studio
+      let st; try { st = await post('/api/studio/new', {}); } catch (err) { return alert(err.message); }
+      studioOpen(st.id, st.side);
     };
     box.querySelectorAll('a.sbh-card').forEach(c => {
       const p = all.find(x => x.id === c.dataset.id);
@@ -3586,16 +3553,57 @@
           return paintLocal();
         }
         if (a === 'del') {
-          if (!confirm(`Delete this playground and all its ${p.kind === 'image' ? 'pictures' : p.kind === 'studio' ? 'clips and pictures' : 'clips'}? This can't be undone.`)) return;
-          try { await post('/api/playground/delete', { id: p.id }); } catch (err) { alert(err.message); }
+          const btn = e.target.closest('[data-a="del"]');  // first click arms, the second (within 3 s) deletes
+          if (!btn.classList.contains('arm')) {
+            btn.classList.add('arm'); btn.textContent = 'Delete?'; btn.title = 'Click again to delete this playground and all its clips and pictures';
+            const off = () => { btn.classList.remove('arm'); btn.textContent = '✕'; btn.title = 'Delete'; };
+            const t = setTimeout(off, 3000);
+            c.addEventListener('mouseleave', () => { clearTimeout(t); off(); }, { once: true });
+            return;
+          }
+          try { await post('/api/playground/delete', { id: p.id }); } catch (err) { alert(err.message); return paintLocal(); }
           if (wake.playId === p.id) { wake.playId = null; wake.play = null; }
-          return paintLocal();
+          // the card that slides into this place is the one under the pointer, enlarged, ready for the next delete
+          const grid = c.parentElement, at = [...grid.children].indexOf(c);
+          c.remove(); all.splice(all.indexOf(p), 1);
+          box.querySelector('.sbh-head .count').textContent = `${all.length} ${all.length === 1 ? 'playground' : 'playgrounds'}`;
+          sbhEdges(grid);
+          const next = grid.children[at] || grid.children[at - 1];
+          if (next?.matches('a.sbh-card') && canPeek()) {
+            next.classList.add('hov'); grid.classList.add('pinhov');
+            next.dispatchEvent(new Event('mouseenter'));
+            const unpin = () => grid.classList.remove('pinhov');
+            addEventListener('pointermove', unpin, { once: true });
+            next.addEventListener('mouseleave', () => { unpin(); next.classList.remove('hov'); }, { once: true });
+          }
+          return;
         }
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
         e.preventDefault();
-        if (p.kind === 'studio') return studioOpen(p.id, p.side);
-        wake.studio = null; wake.playId = p.id; wake.play = null; wake.iplay = null; showWake(p.kind === 'image' ? 'iplay' : 'play');
+        studioOpen(p.id, p.side);
       };
+      // drag a card onto another: everything in it moves into that Studio, the dragged one is gone (no dialog)
+      c.addEventListener('dragstart', e => {
+        wake.locDrag = p.id;  // our own variable: Chrome may empty custom drag types (playground_gotchas)
+        e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p.id);
+        requestAnimationFrame(() => c.classList.add('dragging'));
+      });
+      c.addEventListener('dragend', () => { wake.locDrag = null; c.classList.remove('dragging'); box.querySelectorAll('.drop-on').forEach(x => x.classList.remove('drop-on')); });
+      c.addEventListener('dragover', e => {
+        if (!wake.locDrag || wake.locDrag === p.id) return;
+        e.preventDefault(); e.dataTransfer.dropEffect = 'move'; c.classList.add('drop-on');
+      });
+      c.addEventListener('dragleave', e => { if (!c.contains(e.relatedTarget)) c.classList.remove('drop-on'); });
+      c.addEventListener('drop', async e => {
+        const src = wake.locDrag;
+        if (!src || src === p.id) return;
+        e.preventDefault(); wake.locDrag = null; c.classList.remove('drop-on');
+        let r; try { r = await post('/api/studio/merge', { id: p.id, source: src }); } catch (err) { toast(err.message, true); return paintLocal(); }
+        if (wake.playId === src) { wake.playId = null; wake.play = null; }
+        const from = all.find(x => x.id === src), nm = x => `“${String(x?.prompt || x?.id || src).slice(0, 40)}”`;
+        toast(`${nm(from)}: ${r.moved} ${r.moved === 1 ? 'item' : 'items'} moved into ${nm(p)}`);
+        paintLocal();
+      });
       const v = c.querySelector('video'), img = c.querySelector('.sbh-pic img');
       const ar = el => { const w = el.videoWidth || el.naturalWidth, h = el.videoHeight || el.naturalHeight; if (w && h) { c.style.setProperty('--ar', w / h); c.classList.toggle('wide', w / h > 1.05); } };
       if (img) img.complete ? ar(img) : img.addEventListener('load', () => ar(img));
@@ -3612,7 +3620,8 @@
     if (lm) {
       wake.studio = lm[1] === 'studio' ? lm[2] : null;
       if (lm[1] === 'studio') { wake.playId = lm[2]; wake.play = null; wake.iplay = null; wake.view = 'splay'; if (state.forge !== 'local') return setForge('local'); return showWake('splay', false); }
-      if (lm[2]) { wake.playId = lm[2]; wake.play = null; wake.iplay = null; wake.view = lm[1] === 'image' ? 'iplay' : 'play'; } else wake.view = 'local';
+      if (lm[2]) history.replaceState(null, '', '/local');  // an old Video / Image address: the gallery (seed studio_only)
+      wake.view = 'local';
       if (state.forge !== 'local') return setForge('local');
       return showWake(wake.view, false);
     }
@@ -3678,7 +3687,6 @@
         if (job.state === 'done') break;
         const shotTxt = job.shots ? ` shot ${job.shot || 1} of ${job.shots}` : '';
         if (job.shots && job.shots_done !== j.shotsDone) {  // Remaster: a shot is finished, its remaster is on the shelf and the timeline
-          if (j.shotsDone !== undefined && wake.view === 'play' && $('sb-play')) { wake.play = null; wake.playClips = null; paintPlay(); }
           if (j.shotsDone !== undefined && wake.view === 'splay' && $('sb-splay')) { wake.play = null; wake.playClips = null; paintSPlay(); }
           j.shotsDone = job.shots_done; j.since = Date.now();
         }
@@ -3701,8 +3709,6 @@
     window.plProgress(null);
     wake.playClips = null;
     if (j.what === 'Remaster') wake.play = null;  // the timeline changed on the server
-    if (wake.view === 'play' && $('sb-play')) await paintPlay();
-    if (wake.view === 'iplay' && $('sb-iplay')) { wake.iplayImgs = null; await paintIPlay(); }
     if (wake.view === 'splay' && $('sb-splay')) await paintSPlay();
     if (wake.view === 'siplay' && $('sb-siplay')) { wake.iplayImgs = null; await paintSIPlay(); }
     if ($('pl-prog-text')) $('pl-prog-text').textContent = j.what === 'Image' && msg.startsWith('Done') ? 'Done: the pictures are on the shelf.' : msg;
@@ -3737,767 +3743,6 @@
       return `<button type="button" class="ratio" data-v="${esc(a)}" aria-pressed="${a === cur}" title="${esc(a)}"><i style="width:${w * k}px;height:${h * k}px"></i><span>${esc(PL_ASPECT[a] || a)}</span></button>`;
     }).join('');
   }
-  async function paintPlay() {
-    const box = $('sb-play'), bar = $('sb-play-bar');
-    if (!wake.playOpts) {
-      const d = await (await fetch('/api/playground/options')).json();
-      if (d.error) { bar.innerHTML = ''; box.innerHTML = `<p class="sbh-empty">${esc(d.error)}</p>`; return; }
-      wake.playOpts = d;
-    }
-    const o = wake.playOpts;
-    try { wake.loraLib = await (await fetch('/api/loras/video')).json(); } catch { wake.loraLib ??= { loras: [] }; }  // the Settings tab may have changed it
-    if (wake.play?.id !== wake.playId) {
-      const r = await fetch('/api/playground/' + encodeURIComponent(wake.playId || '-'));
-      const d = await r.json();
-      if (!r.ok) { wake.play = null; bar.innerHTML = ''; box.innerHTML = `<p class="sbh-empty">${esc(d.error)}</p>`; return; }
-      wake.play = d; wake.playClips = null;
-    }
-    wake.playClips ??= await (await fetch('/api/playground/clips?id=' + encodeURIComponent(wake.play.id))).json();  // only this playground's renders
-    const p = wake.play, dir = `playground/${p.id}/`, shelf = wake.playClips;
-    // Remix (seed_2026_11_16_remix_mode): open/closed is a per-viewer convenience in localStorage; the timeline itself is p.remix
-    const remixKey = 'morpheus.remix.' + p.id;
-    let rmPlan = null, rmAsk = 0;  // Remaster: the last plan; declared before the first paintTl() runs remasterCheck()
-    const remixOn = () => { try { return localStorage.getItem(remixKey) === '1'; } catch { return false; } };
-    const opt = (list, v, lab = x => x) => list.map(x => `<option value="${esc(x.id ?? x)}" ${(x.id ?? x) == v ? 'selected' : ''}>${esc(x.label ?? lab(x))}</option>`).join('');
-    const curModel = () => o.models.find(m => m.id === p.model) || o.models[0];
-    if (!curModel().resolutions.some(r => r.id === p.resolution)) p.resolution = curModel().resolutions[0].id;  // the server resolves this too
-    const frame = (k, hint) => `<div class="pl-frame"><label class="pl-l">${k === 'start' ? 'Start frame' : 'End frame'}</label><div class="pl-drop" data-k="${k}" tabindex="0">${p[k] ? `<img src="${esc(url(dir + p[k]))}" alt=""><button type="button" class="x" title="Remove" aria-label="Remove ${k} frame">${ACT_ICON.close}</button>` : hint}</div></div>`;
-    const isH3 = () => curModel().id.startsWith('h3');
-    // H3 slots: the <Picture N> name is the server's (playground.h3_pictures), never counted here
-    const tagOf = slot => (p.pictures || []).find(x => x.slot === slot && x.shown)?.tag || '';
-    const tagEl = slot => tagOf(slot) ? `<span class="pl-tag">${esc(tagOf(slot))}</span>` : '';
-    const refSlot = i => `<div class="pl-drop" data-ref="${i}" tabindex="0" aria-label="Reference ${i + 1}">${p.refs?.[i]
-      ? `<img src="${esc(url(dir + p.refs[i]))}" alt=""><button type="button" class="pl-tog" data-a="last" aria-pressed="${p.last_ref === i}" title="This reference is the clip's last frame (one of the four at most)">Last frame</button><button type="button" class="x" title="Remove" aria-label="Remove reference ${i + 1}">${ACT_ICON.close}</button>${tagEl('ref' + (i + 1))}`
-      : `Ref ${i + 1}`}</div>`;
-    const h3Frames = () => `<div class="pl-h3"><div class="pl-frame"><label class="pl-l">Main image</label><div class="pl-drop" data-k="start" tabindex="0">${p.start
-      ? `<img src="${esc(url(dir + p.start))}" alt=""><button type="button" class="pl-tog" data-a="first" aria-pressed="${p.main_first !== false}" title="On: the clip opens on this picture. Off: it is only a reference">First frame</button><button type="button" class="x" title="Remove" aria-label="Remove main image">${ACT_ICON.close}</button>${tagEl('main')}`
-      : 'Drop a picture, or drag a clip here for its last frame'}</div></div>
-      <div class="pl-refs"><label class="pl-l">References</label>${[0, 1, 2, 3].map(refSlot).join('')}</div></div>`;
-    // LoRA slots pick from the video LoRA library (Settings tab), only the family the model takes
-    const famNow = () => o.lora_families?.[p.model] || null;
-    const libFor = () => (wake.loraLib?.loras || []).filter(e => e.family === famNow());
-    const entryOf = i => (wake.loraLib?.loras || []).find(e => e.id === p.loras[i].id) || null;
-    const band = e => e ? `--lo:${e.strength_min / 2 * 100}%;--hi:${e.strength_max / 2 * 100}%` : '';
-    const pic = e => e?.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${esc(e.picture)}" alt="" loading="lazy">` : `<span class="ph">${esc((e?.name || '?').slice(0, 1))}</span>`;
-    const kw3 = e => (e.keywords || '').split(',').map(w => w.trim()).filter(Boolean).slice(0, 3);
-    const lora = i => { const e = entryOf(i), bad = p.loras[i].missing || e?.missing; return `<div class="pl-lora${e ? ' on' : ''}" data-i="${i}">
-        <button type="button" class="pl-lpic" data-a="pick" title="${e ? esc(e.name + (e.info ? '\n\n' + e.info : '') + '\n\nClick to change') : 'Pick a LoRA'}" aria-label="LoRA ${i + 1}: ${e ? esc(e.name) : 'none'}, pick">
-          ${e ? pic(e) : `<span class="empty">+</span>`}</button>
-        <div class="pl-ldet">${e ? `<div class="pl-lname"><b title="${esc(e.name)}">${esc(e.name)}</b>${bad ? '<span class="bad">file missing</span>' : ''}
-          ${e.keywords ? `<button type="button" class="pl-lbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add the keywords to the prompt">+T</button>` : ''}
-          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add its prompt: ${esc(e.prompt)}" aria-label="Add the LoRA's prompt to the prompt">+P</button>` : ''}
-          <button type="button" class="pl-lbtn" data-a="clear" title="Remove" aria-label="Remove LoRA ${i + 1}">✕</button></div>
-          ${kw3(e).length ? `<div class="pl-lkw" title="${esc(e.keywords)}">${kw3(e).map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}
-          <div class="pl-lstr"><input type="range" class="banded" style="${band(e)}" min="0" max="2" step="0.05" value="${p.loras[i].strength}" title="Strength · recommended ${e.strength_min}–${e.strength_max}" aria-label="Strength LoRA ${i + 1}"><output>${(+p.loras[i].strength).toFixed(2)}</output></div>`
-          : `<span class="pl-lnone">LoRA ${i + 1}<small>Click the square to pick one</small></span>`}</div></div>`; };
-    const openLoraPick = i => {
-      const dlg = $('pl-lpick'), lib = libFor();
-      dlg.innerHTML = `<div class="gal-head"><h2 class="h">LoRA ${i + 1}</h2><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></div>
-        ${lib.length ? `<div class="pl-lgrid">${lib.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras[1 - i].id === x.id ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
-            <span class="pic">${pic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small>${x.prompt ? `<span class="pl-lprompt" title="${esc(x.prompt)}">${esc(x.prompt)}</span>` : ''}<em>${x.strength_min}–${x.strength_max}</em></button>`).join('')}</div>`
-          : `<p class="hint">No ${esc(wake.loraLib?.families?.[famNow()] || '')} LoRAs yet. Upload them in ⚙ Settings.</p>`}`;
-      dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
-      dlg.querySelectorAll('.pl-ltile').forEach(t => t.onclick = () => {
-        const e = lib.find(x => x.id === t.dataset.id);
-        p.loras[i] = { id: e.id, strength: Math.round((e.strength_min + e.strength_max) / 2 * 20) / 20 };  // starts mid-range
-        dlg.close(); persist(); paintPlay();
-      });
-      dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
-      dlg.showModal();
-    };
-    const tile = (c, i) => `<button type="button" class="pl-clip" draggable="true" data-i="${i}" aria-label="${esc(c.label)}"><span class="pic">${c.thumb ? `<img src="${esc(url(c.thumb))}" alt="" loading="lazy" draggable="false">` : '▦'}<b>▶</b><i class="pl-star${c.cover ? ' on' : ''}" role="button" tabindex="0" aria-label="${c.cover ? 'Unstar' : 'Star: cover of this playground'}" title="${c.cover ? 'Starred: the gallery shows this clip' : 'Star: show this clip in the gallery and first here'}">${c.cover ? '★' : '☆'}</i>${c.size ? `<em class="res">${esc(c.size)}</em>` : ''}<i class="pl-del" role="button" tabindex="0" aria-label="Delete clip" title="Delete clip">${ACT_ICON.trash}</i></span><small>${esc(c.label)}</small></button>`;
-    bar.innerHTML = '';  // no title row: its back link and the saved note live in the Prompt header (more room)
-    box.innerHTML = `<div class="pl-left${isH3() ? ' h3' : ''}">
-        <section class="pl-box pl-prompt"><div class="pl-prompt-head"><span class="pl-ph-left"><button type="button" class="sb-quiet pl-back" id="pl-back" title="Back to the playgrounds" aria-label="Back to the playgrounds">←</button><label class="pl-l" for="pl-prompt" style="margin:0">Prompt</label></span><span class="pl-ph-acts"><span class="sb-saved" id="pl-saved" aria-live="polite"></span><button type="button" class="sb-quiet pl-writer" id="pl-edit" title="Edit the prompt large: H3 sections, marks, picture labels">✎ Edit</button><button type="button" class="sb-quiet pl-writer" id="pl-writer" title="A chat that writes the prompt; it knows the model and sees the frames">✦ Write prompt</button></span></div><textarea id="pl-prompt" placeholder="What happens in the clip …">${esc(p.prompt)}</textarea></section>
-        <section class="pl-box pl-frames">${isH3() ? h3Frames() : `<div class="pl-grid two">${frame('start', 'Drop a picture, or drag a clip here for its last frame')}${frame('end', 'Drop a picture or click')}</div>`}
-          <input type="file" id="pl-file" accept="image/png,image/jpeg,image/webp" hidden></section>
-      </div>
-      <div class="pl-right">
-        <section class="pl-box"><div class="pl-grid pl-main">
-          <div><label class="pl-l" for="pl-model">Model</label><select id="pl-model">${opt(o.models, p.model)}</select></div>
-          <div><label class="pl-l" for="pl-duration">Duration</label><select id="pl-duration">${opt(o.durations, p.duration, x => x + ' s')}</select></div>
-          <div><label class="pl-l" for="pl-resolution">Resolution</label><select id="pl-resolution">${opt(curModel().resolutions, p.resolution)}</select></div>
-          <div class="pl-asp"><label class="pl-l" for="pl-asp-btn">Aspect</label><button type="button" class="pl-asp-btn" id="pl-asp-btn" aria-haspopup="true" aria-expanded="false" aria-controls="pl-aspect">${plAspectIcon(p.aspect)}<span>${esc(p.aspect)}</span></button>
-            <div class="pl-asp-pop" id="pl-aspect" role="group" aria-label="Aspect" hidden>${plAspects(o.aspects, p.aspect)}<button type="button" class="ratio pl-asp-x" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}<span>Close</span></button></div></div></div>
-          <div class="pl-pipe"><label class="pl-l">Pipeline</label><ol class="pl-stages" id="pl-stages"></ol><div id="pl-opts"></div><p class="pl-hint" id="pl-note"></p></div></section>
-        <section class="pl-box pl-loras"><b>LoRAs</b><div class="pl-lpair">${lora(0)}${lora(1)}</div></section>
-        <div class="pl-runrow"><div class="pl-engine"><label class="pl-l" for="pl-seed">Seed</label><input id="pl-seed" inputmode="numeric" autocomplete="off" placeholder="random — a new one each render" value="${p.seed ?? ''}" title="Empty: a new random seed each render. A number: every render uses it"></div>
-        <div class="pl-engine"><label class="pl-l" for="pl-engine">Keep warm</label><select id="pl-engine" title="Renders run in WSL. Keep model: it stays loaded, the next render skips the load (it holds ~23 GB RAM meanwhile)">${PL_ENGINES.map(([v, t]) => '<option value="' + v + '"' + (plEngine() === v ? ' selected' : '') + '>' + t + '</option>').join('')}</select></div></div>
-        <button type="button" class="pl-render" id="pl-render">Render</button>
-        <button type="button" class="sb-quiet danger pl-stop" id="pl-stop" hidden>Stop</button>
-      </div>
-      <div class="pl-prog" id="pl-prog"><i id="pl-bar"></i><span id="pl-prog-text">Ready.</span></div>
-      <div class="pl-shelf${remixOn() ? ' remix' : ''}" id="pl-shelf"><button type="button" class="pl-remix-btn" id="pl-remix-btn" aria-pressed="${remixOn()}" aria-controls="pl-tl" title="Remix: cut this playground's clips into one movie"><span style="font-size:17px">✂</span>Remix</button>
-      <div class="pl-strip" id="pl-strip">${shelf.length ? shelf.map(tile).join('') : '<span class="empty">Your Playground renders show up here. Drag one onto the start frame to continue from its last frame.</span>'}</div>
-      <div class="pl-tl" id="pl-tl" role="region" aria-label="Remix timeline"${remixOn() ? '' : ' hidden'}></div></div>
-      <div class="pl-chat" id="pl-chat" hidden><button type="button" class="pl-chat-x" id="pl-chat-x" title="Close (the chat stays)" aria-label="Close prompt writer">${ACT_ICON.close}</button></div>
-      <dialog class="wake-dialog pl-modal" id="pl-modal"></dialog>
-      <dialog class="wake-dialog pl-modal pl-pe" id="pl-pe"></dialog>
-      <dialog class="wake-dialog pl-modal" id="pl-lpick"></dialog>`;
-    const saved = t => $('pl-saved').textContent = t;
-    let timer;
-    const persist = () => {
-      wake.plTask?.();  // the prompt writer sees model, duration, aspect and prompt as they are now
-      clearTimeout(timer); saved('Saving …');
-      timer = setTimeout(async () => {
-        try { await post('/api/playground/save', { id: p.id, model: p.model, params: p.params, duration: p.duration, resolution: p.resolution, aspect: p.aspect, prompt: p.prompt, loras: p.loras.map(l => ({ id: l.id || '', strength: l.strength })), seed: p.seed ?? null }); saved('Saved'); }
-        catch (e) { saved(e.message); }
-      }, 400);
-    };
-    // the pipeline block is drawn from the model schema (playground_models.json); the same rules as playground_models.resolve
-    const modelNow = curModel;
-    // the resolutions belong to the model: a switch keeps the choice where the new model has it, else its first. (Steps and
-    // options belong to the pipeline: a switch starts them from the new model's defaults.)
-    const paintResolutions = () => {
-      const rs = modelNow().resolutions;
-      if (!rs.some(r => r.id === p.resolution)) p.resolution = rs[0].id;
-      $('pl-resolution').innerHTML = opt(rs, p.resolution);
-    };
-    const specsOf = m => {
-      const s = {};
-      for (const st of m.stages) if (st.kind === 'sample') {
-        const x = st.steps;
-        s[`${st.id}.steps`] = x.fixed ? { type: 'fixed', default: x.default } : x.choices ? { type: 'choices', choices: x.choices, default: x.default } : { type: 'range', min: x.min, max: x.max, default: x.default };
-      }
-      for (const op of m.options || []) s[op.id] = { type: 'choices', choices: op.choices.map(c => c.id), default: op.default };
-      return s;
-    };
-    const resolveParams = m => {
-      const out = {};
-      for (const [k, s] of Object.entries(specsOf(m))) {
-        let v = p.params?.[k] ?? s.default;
-        if (s.type === 'fixed') v = s.default;
-        else if (s.type === 'range') v = Number.isInteger(v) ? Math.min(Math.max(v, s.min), s.max) : s.default;
-        else if (!s.choices.includes(v)) v = s.default;
-        out[k] = v;
-      }
-      p.params = out;
-    };
-    const paintNote = () => {
-      const m = modelNow(), total = m.stages.reduce((n, st) => n + (st.kind === 'sample' ? p.params[`${st.id}.steps`] : 0), 0);
-      $('pl-note').textContent = `${total} steps in total. ${m.note || ''}`;
-    };
-    const paintPipe = () => {
-      const m = modelNow();
-      resolveParams(m);
-      const seg = (k, list) => `<span class="seg" data-k="${esc(k)}">${list.map(([v, lab]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${p.params[k] === v}">${esc(lab)}</button>`).join('')}</span>`;
-      $('pl-stages').innerHTML = m.stages.map((st, i) => {
-        const k = `${st.id}.steps`, x = st.steps;
-        const mine = (m.options || []).filter(op => op.stage === st.id);  // an option of this stage sits in its row
-        const what = st.kind === 'upscale'
-          ? `<b>${st.factor ? '×' + st.factor + ' ' : ''}${esc(st.label)}</b><small>${st.to === 'target' ? 'to target size' : ''}</small>`
-          : `<b>${esc(st.label)}</b><small>${esc(st.hint || mine.map(op => op.note).filter(Boolean).join(' ') || (st.size === 'reduced' ? 'at reduced size' : st.size === 'target' ? 'at target size' : ''))}</small>`;
-        const ctl = st.kind === 'upscale' ? '' : x.fixed ? `<span class="fixed">${x.default} steps</span>`
-          : x.choices ? `${seg(k, x.choices.map(c => [c, String(c)]))}<span class="fixed">steps</span>`
-          : `<input type="range" step="1" min="${x.min}" max="${x.max}" value="${p.params[k]}" data-k="${esc(k)}" aria-label="${esc(st.label)} steps"><output>${p.params[k]} steps</output>`;
-        const own = mine.map(op => `<span title="${esc(op.label + (op.note ? ': ' + op.note : ''))}">${seg(op.id, op.choices.map(ch => [ch.id, ch.label]))}</span>`).join('');
-        return `<li class="pl-stage"><span class="n">${i + 1}</span><span class="what">${what}</span><span class="ctl">${own}${ctl}</span></li>`;
-      }).join('');
-      $('pl-opts').innerHTML = (m.options || []).filter(op => !m.stages.some(st => st.id === op.stage)).map(op => `<div class="pl-opt"><label class="pl-l">${esc(op.label)}</label>${seg(op.id, op.choices.map(c => [c.id, c.label]))}${op.note ? `<p class="pl-hint">${esc(op.note)}</p>` : ''}</div>`).join('');
-      paintNote();
-    };
-    paintPipe();
-    $('pl-stages').oninput = e => {
-      const r = e.target.closest('input[type=range]');
-      if (!r) return;
-      p.params[r.dataset.k] = +r.value; r.nextElementSibling.textContent = `${r.value} steps`; paintNote(); persist();
-    };
-    box.querySelector('.pl-pipe').onclick = e => {
-      const b = e.target.closest('.seg button');
-      if (!b) return;
-      const k = b.closest('.seg').dataset.k;
-      p.params[k] = specsOf(modelNow())[k].choices.find(c => String(c) === b.dataset.v);
-      paintPipe(); persist();
-    };
-    // aspect: a compact button beside Resolution; the 3×3 panel holds the 8 ratios and a close button
-    const aspPop = $('pl-aspect'), aspBtn = $('pl-asp-btn');
-    const aspShow = open => {
-      aspPop.hidden = !open; aspBtn.setAttribute('aria-expanded', String(open));
-      document.removeEventListener('pointerdown', aspAway, true);
-      if (open) { document.addEventListener('pointerdown', aspAway, true); aspPop.querySelector('[aria-pressed="true"]')?.focus(); }
-    };
-    function aspAway(e) { if (!e.target.closest('.pl-asp')) aspShow(false); }
-    aspBtn.onclick = () => aspShow(aspPop.hidden);
-    aspPop.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); aspShow(false); aspBtn.focus(); } };
-    aspPop.onclick = e => {
-      const b = e.target.closest('.ratio');
-      if (!b) return;
-      if (b.dataset.v) {
-        p.aspect = b.dataset.v;
-        aspPop.querySelectorAll('.ratio[data-v]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        aspBtn.innerHTML = `${plAspectIcon(p.aspect)}<span>${esc(p.aspect)}</span>`;
-        persist();
-      }
-      aspShow(false); aspBtn.focus();
-    };
-    for (const [k, num] of [['model', 0], ['duration', 1], ['resolution', 0]])
-      $('pl-' + k).onchange = e => { p[k] = num ? +e.target.value : e.target.value; if (k === 'model') { p.params = {}; paintPipe(); paintResolutions(); p.loras = p.loras.map((l, i) => l.id && entryOf(i)?.family !== famNow() ? { id: '', strength: 1.0 } : l); persist(); return paintPlay(); } persist(); };
-    $('pl-prompt').oninput = e => { p.prompt = e.target.value; persist(); };
-    $('pl-seed').oninput = e => { const v = e.target.value.trim(); p.seed = v === '' ? null : v; persist(); };  // the server checks the number
-    // prompt writer: one chat per page session, kept in wake.plChat across repaints; what it knows lives in its task
-    // attribute (re-read on every message); frames go over once each as pictures, a changed frame once more
-    // the pictures the chat gets: H3 = every named slot of h3_pictures (key = slot), LTX = start / end
-    const writerPics = () => isH3()
-      ? [...new Map((p.pictures || []).filter(x => x.shown).map(x => [x.slot, x.file])).entries()]
-      : ['start', 'end'].filter(k => p[k]).map(k => [k, p[k]]);
-    const writerTask = () => {
-      const m = modelNow(), h3 = m.id.startsWith('h3'), f = wake.plFrames || {};
-      const img = (key, file) => f[key]?.file === file ? f[key].img : 'not handed over';
-      const fr = k => p[k] ? img(k, p[k]) : 'none';
-      const ROLE = { start: 'first frame', end: 'last frame', ref: 'reference (look guide, not placed in time)' };
-      const slotName = s => s === 'main' ? 'main image' : 'Ref ' + s.slice(3);
-      const pics = (p.pictures || []).filter(x => x.shown);
-      return [`Video prompt for the Dawnforge Playground. Model: ${m.label} — ${h3 ? 'MiniMax H3 Ref2VA format, h3-prompt-writing skill' : 'LTX 2.3, ltx23-prompt-writing skill'}.`,
-        `Duration ${p.duration} s, aspect ${p.aspect}, ${p.resolution}.`,
-        h3 ? (pics.length ? `Pictures, named as the prompt must name them (this list is current; names change when the user flips a toggle, older names are outdated):\n${pics.map(x => `${x.tag} = ${ROLE[x.role]} (${slotName(x.slot)}): ${img(x.slot, x.file)}`).join('\n')}\nThe newest picture of a slot wins; older ones are outdated.` : 'No pictures yet.')
-          : `Start frame: ${fr('start')}. End frame: ${fr('end')}. The newest picture of a frame wins; older ones are outdated.`,
-        p.prompt.trim() ? `Current prompt in the Playground:\n${p.prompt.trim()}` : 'The Playground prompt is empty.'].join('\n');
-    };
-    wake.plTask = () => wake.plChat?.setAttribute('task', writerTask());
-    const handFrames = async () => {
-      const el = wake.plChat, f = (wake.plFrames ||= {});
-      if (!el) return;
-      for (const [k, file] of writerPics()) {
-        if (f[k]?.file === file) continue;
-        if (el.model && !el.model.vision) continue;
-        try {
-          const b = await (await fetch(url(dir + file))).blob();
-          const data = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); });
-          f[k] = { file, img: `img${el.sent + el.images.length + 1}` };
-          el.addImage(data);
-        } catch { /* no picture this time; the task says "none" */ }
-      }
-      wake.plTask();
-    };
-    const writer = $('pl-chat');
-    const showWriter = open => { writer.hidden = !open; box.classList.toggle('chat-on', open); wake.plChatOpen = open; };
-    $('pl-writer').onclick = () => {
-      if (!wake.plChat) {
-        wake.plChat = document.createElement('morpheus-agent-chat');
-        wake.plChat.setAttribute('model', 'deepseek/deepseek-v4.1-flash');
-        wake.plChat.setAttribute('use', '');
-        if (new URLSearchParams(location.search).has('fake')) wake.plChat.setAttribute('fake', '');
-        wake.plChat.addEventListener('prompt-use', e => wake.plUse?.(e.detail.prompt));
-        wake.plChat.addEventListener('chat-reset', () => wake.plReset?.());
-        import('/agent-chat.js');
-        writer.append(wake.plChat);
-      }
-      showWriter(writer.hidden);
-      handFrames();
-    };
-    $('pl-chat-x').onclick = () => showWriter(false);
-    // manual prompt editor (polish #15): the same prompt, big, over the page; typing here is typing in the Playground prompt.
-    // The marks are a <pre> mirror behind a textarea whose text is transparent, so editing, undo and IME stay native;
-    // both share font, padding and wrapping and hide their scrollbars, or the marks would drift. H3 models get Tidy and
-    // the section buttons (section lists from agent_chat/skills/h3-prompt-writing)
-    const H3_SECTIONS = { ref: ['subject_definitions', 'summary', 'retention_analysis', 'detailed_description', 'overall_soundscape', 'non_diegetic_music'],
-      base: ['integrated_multimodal_description', 'overall_soundscape', 'non_diegetic_music'] };
-    const H3_ALL = [...new Set([...H3_SECTIONS.ref, ...H3_SECTIONS.base])];
-    const PE_COLORS = ['#F08AA8', '#6be0a8', '#f2c46d', '#7cc4ff', '#c79bff', '#ff9f6b'];
-    const rxEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    // every section key on its own line, a blank line before it; whitespace around a key is re-made, so twice = once
-    const peTidy = s => s.replace(new RegExp(`\\s*\\b(${H3_ALL.join('|')}):[ \\t]*\\n?[ \\t]*`, 'g'), (m, k, off) => `${off ? '\n\n' : ''}${k}:\n`)
-      .replace(/(?<=[.:])[ \t]+(?=<Subject \d+> (?:is |\(appears))/g, '\n')  // one subject definition / retention line each (a new sentence only, not '<Subject 3> / <Subject 4> is')
-      .trim();
-    const pePics = () => (p.pictures || []).filter(x => x.shown);
-    const peWords = () => [...new Set(p.loras.flatMap((l, i) => l.id ? String(entryOf(i)?.keywords || '').split(',') : []).map(w => w.trim()).filter(w => w.length > 2))];
-    const peMarks = s => {
-      const pics = new Map(pePics().map((x, i) => [x.tag, i])), words = peWords(), bad = new Set();
-      const rx = new RegExp(`<Picture \\d+>|<Subject \\d+>|\\[Shot \\d+\\]|\\b(?:${H3_ALL.join('|')}):${words.length ? '|' + words.map(rxEsc).join('|') : ''}`, 'gi');
-      let html = '', at = 0;
-      for (const m of s.matchAll(rx)) {
-        const t = m[0], e = esc(t);
-        html += esc(s.slice(at, m.index));
-        if (/^<Picture/i.test(t)) {
-          const i = pics.get(t);
-          if (i == null) { bad.add(t); html += `<span class="pe-bad">${e}</span>`; }
-          else { const c = PE_COLORS[i % PE_COLORS.length]; html += `<span class="pe-pic" style="color:${c};background:${c}26">${e}</span>`; }
-        } else if (/^(<Subject|\[Shot)/i.test(t)) html += `<span class="pe-lab">${e}</span>`;
-        else if (t.endsWith(':')) html += `<span class="pe-sec">${e}</span>`;
-        else html += `<span class="pe-kw">${e}</span>`;
-        at = m.index + t.length;
-      }
-      return { html: html + esc(s.slice(at)) + '\n ', bad: [...bad] };  // the extra line keeps the mirror as tall as the textarea
-    };
-    const openPromptEditor = () => {
-      const dlg = $('pl-pe'), h3 = isH3();
-      const set = pePics().some(x => x.role === 'ref') ? 'ref' : 'base';
-      dlg.innerHTML = `<div class="gal-head"><div class="pl-mtitle"><h2 class="h">Prompt</h2><p class="pl-facts">${esc(curModel().label)}${h3 ? ` · H3 ${set === 'ref' ? 'Ref2VA' : 'base'} format` : ''}</p></div>
-          <span class="pl-icons"><button type="button" class="wake-open pl-ico" data-a="close" title="Close (Esc)" aria-label="Close">${ACT_ICON.close}</button></span></div>
-        ${h3 ? `<div class="pe-tools"><button type="button" class="pe-tidy" data-a="tidy" title="Every section on its own line, a blank line between">Tidy</button><span class="pe-secs"></span></div>` : ''}
-        <div class="pe-wrap"><pre class="pe-marks" aria-hidden="true"></pre><textarea class="pe-ta" spellcheck="false" aria-label="Prompt" placeholder="What happens in the clip …"></textarea></div>
-        <p class="pe-note" hidden></p>
-        ${pePics().length ? `<div class="pe-minis">${pePics().map((x, i) => `<button type="button" class="pe-mini" data-tag="${esc(x.tag)}" title="Insert ${esc(x.tag)}" style="--c:${PE_COLORS[i % PE_COLORS.length]}"><img src="${esc(url(dir + x.file))}" alt=""><span>${esc(x.tag)}</span><small>${esc({ start: 'first frame', end: 'last frame', ref: 'reference' }[x.role] || x.role)}</small></button>`).join('')}</div>` : ''}`;
-      const ta = dlg.querySelector('.pe-ta'), pre = dlg.querySelector('.pe-marks'), note = dlg.querySelector('.pe-note');
-      const paint = () => {
-        const r = peMarks(ta.value);
-        pre.innerHTML = r.html; pre.scrollTop = ta.scrollTop;
-        note.hidden = !r.bad.length;
-        note.textContent = r.bad.length ? `No picture for ${r.bad.join(', ')} — the playground has ${pePics().map(x => x.tag).join(', ') || 'no pictures'}.` : '';
-        const secs = dlg.querySelector('.pe-secs');
-        if (secs) secs.innerHTML = H3_SECTIONS[set].map(k => { const has = new RegExp(`\\b${k}:`).test(ta.value);
-          return `<button type="button" class="pe-sec-btn${has ? ' done' : ''}" data-sec="${k}" ${has ? 'disabled title="In the prompt"' : 'title="Insert this section in its place"'}>${has ? '✓ ' : '+ '}${k}</button>`; }).join('');
-      };
-      const commit = () => { p.prompt = ta.value; $('pl-prompt').value = ta.value; persist(); paint(); };
-      const insert = (text, from = ta.selectionStart, to = ta.selectionEnd, caret = 'end') => { ta.focus(); ta.setRangeText(text, from, to, caret); commit(); };
-      ta.value = p.prompt;
-      ta.oninput = commit;
-      ta.onscroll = () => { pre.scrollTop = ta.scrollTop; };
-      dlg.onclick = e => {
-        if (e.target === dlg) return dlg.close();
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        if (a === 'close') return dlg.close();
-        if (a === 'tidy') { const v = peTidy(ta.value); if (v !== ta.value) insert(v, 0, ta.value.length, 'start'); return; }
-        const sec = e.target.closest('[data-sec]')?.dataset.sec;
-        if (sec) {  // before the next section of the list that is there, else at the end
-          const order = H3_SECTIONS[set], next = order.slice(order.indexOf(sec) + 1).map(k => ta.value.search(new RegExp(`\\b${k}:`))).find(i => i >= 0);
-          if (next == null) { const v = ta.value.trimEnd(); insert(`${v ? '\n\n' : ''}${sec}:\n`, v.length, ta.value.length); }
-          else insert(`${sec}:\n\n`, next, next, 'end');
-          ta.setSelectionRange(ta.value.indexOf(`${sec}:\n`) + sec.length + 2, ta.value.indexOf(`${sec}:\n`) + sec.length + 2);
-          return;
-        }
-        const mini = e.target.closest('.pe-mini');
-        if (mini) insert(mini.dataset.tag);
-      };
-      dlg.onclose = () => { $('pl-prompt').value = p.prompt; wake.plTask?.(); };
-      paint();
-      dlg.showModal();
-      ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = 0; pre.scrollTop = 0;
-    };
-    $('pl-edit').onclick = openPromptEditor;
-    $('pl-back').onclick = () => $('sb-back').click();
-    // a new chat knows nothing: every picture goes over again, and the first message carries them with the context
-    wake.plReset = async () => {
-      wake.plFrames = {};
-      await handFrames();
-      wake.plChat.say('Fresh start. These are the pictures and the prompt as they are in the Playground right now — read them, then wait for what I want.');
-    };
-    wake.plUse = text => {
-      const old = p.prompt;
-      p.prompt = $('pl-prompt').value = text; persist();
-      const t = toast('Prompt replaced');
-      const u = Object.assign(document.createElement('button'), { type: 'button', className: 'sb-quiet', textContent: 'Undo' });
-      u.onclick = () => { p.prompt = $('pl-prompt').value = old; persist(); t.remove(); };
-      t.append(' ', u);
-    };
-    if (wake.plChat) { writer.append(wake.plChat); showWriter(!!wake.plChatOpen); handFrames(); }
-    // frames: click or drop a picture, or drop a clip on the start frame (its last picture); it goes to the playground folder
-    let pick;
-    const send = file => {
-      if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return saved('A PNG, JPEG or WebP picture, please.');
-      const fr = new FileReader(), k = pick;
-      fr.onload = async () => {
-        // only the picture (and the names it changes) comes back: the rest may hold edits the debounced save has not sent yet
-        try {
-          if (typeof k === 'number') takePics(await post('/api/playground/ref', { id: p.id, slot: k, data: fr.result }));
-          else { const st = await post('/api/playground/frame', { id: p.id, kind: k, data: fr.result }); p[k] = st[k]; p.pictures = st.pictures; }
-          await paintPlay();
-          if (k === 'start') matchAspect();
-        } catch (e) { saved(e.message); }
-      };
-      fr.readAsDataURL(file);
-    };
-    // a new start frame sets the aspect to the nearest listed ratio (log distance: 9:16 and 16:9 are equally far from 1:1);
-    // the end frame and the reference slots don't count. The user can still pick another aspect afterwards
-    const matchAspect = async () => {
-      if (!p.start) return;
-      const im = new Image(); im.src = url(dir + p.start);
-      try { await im.decode(); } catch { return; }
-      const r = Math.log(im.naturalWidth / im.naturalHeight), d = a => { const [w, h] = a.split(':').map(Number); return Math.abs(r - Math.log(w / h)); };
-      const best = (o.aspects || []).reduce((x, a) => x == null || d(a) < d(x) ? a : x, null);
-      if (!best || best === p.aspect) return;
-      p.aspect = best; persist(); await paintPlay();
-      toast(`Aspect → ${best} (matches start frame)`);
-    };
-    const takePics = st => { p.start = st.start; p.refs = st.refs; p.main_first = st.main_first; p.last_ref = st.last_ref; p.pictures = st.pictures; };
-    const useLast = async (c, slot = null) => {
-      saved('Taking the last frame …');
-      try { takePics(await post('/api/playground/last_frame', { id: p.id, clip_playground: c.playground, video: c.video, slot })); await paintPlay(); if (slot == null) matchAspect(); }
-      catch (e) { saved(e.message); }
-    };
-    const setPics = async body => {
-      try { takePics(await post('/api/playground/save', { id: p.id, ...body })); paintPlay(); }
-      catch (e) { saved(e.message); }
-    };
-    box.querySelectorAll('.pl-drop').forEach(d => {
-      const ref = d.dataset.ref == null ? null : +d.dataset.ref, k = ref ?? d.dataset.k, isClip = e => [...e.dataTransfer.types].includes('text/x-pl-clip');
-      d.onclick = e => {
-        const tog = e.target.closest('.pl-tog')?.dataset.a;
-        if (tog === 'first') return setPics({ main_first: p.main_first === false });
-        if (tog === 'last') return setPics({ last_ref: p.last_ref === ref ? null : ref });  // one of the four at most
-        if (e.target.closest('.x')) {
-          if (ref != null) { post('/api/playground/ref', { id: p.id, slot: ref, data: null }).then(st => { takePics(st); paintPlay(); }, err => saved(err.message)); return; }
-          p[k] = null; post('/api/playground/save', { id: p.id, [k]: null }).then(st => { p.pictures = st.pictures; paintPlay(); }); return;
-        }
-        pick = k; $('pl-file').value = ''; $('pl-file').click();
-      };
-      d.ondragover = e => { if (isClip(e) && k === 'end') return; e.preventDefault(); d.classList.add('over'); };
-      d.ondragleave = () => d.classList.remove('over');
-      d.ondrop = e => {
-        e.preventDefault(); d.classList.remove('over');
-        if (isClip(e)) return useLast(shelf[+e.dataTransfer.getData('text/x-pl-clip')], ref);
-        if (!e.dataTransfer.files.length) {
-          const link = decodeURIComponent(e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '');
-          const c = link && shelf.find(x => x.video && link.includes(x.video));
-          if (c) return useLast(c, ref);
-        }
-        pick = k; send(e.dataTransfer.files[0]);
-      };
-    });
-    $('pl-file').onchange = e => send(e.target.files[0]);
-    // LoRAs: two slots side by side, each a picture that opens the library grid
-    box.querySelectorAll('.pl-lora').forEach(el => {
-      const i = +el.dataset.i, range = el.querySelector('input[type=range]'), out = el.querySelector('output');
-      if (range) range.oninput = () => { p.loras[i].strength = +range.value; out.textContent = (+range.value).toFixed(2); persist(); };
-      el.querySelector('[data-a="pick"]').onclick = () => openLoraPick(i);
-      const clear = el.querySelector('[data-a="clear"]');
-      if (clear) clear.onclick = () => { p.loras[i] = { id: '', strength: 1.0 }; persist(); paintPlay(); };
-      const kw = el.querySelector('[data-a="kw"]');
-      if (kw) kw.onclick = () => {
-        const words = entryOf(i)?.keywords || '', ta = $('pl-prompt');
-        if (!words || ta.value.includes(words)) return;
-        ta.value = (ta.value.trim() ? ta.value.trimEnd() + ' ' : '') + words; p.prompt = ta.value; persist();
-      };
-      const lp = el.querySelector('[data-a="lp"]');
-      if (lp) lp.onclick = () => {
-        const words = entryOf(i)?.prompt || '', ta = $('pl-prompt');
-        if (!words || ta.value.includes(words)) return;
-        ta.value = (ta.value.trim() ? ta.value.trimEnd() + ' ' : '') + words; p.prompt = ta.value; persist();
-      };
-    });
-    // the shelf: click a clip for the big player, drag it onto the start frame
-    // render time and seed of a shelf clip (a clip from before they were kept shows what it has)
-    const clipFacts = c => {
-      const s = Math.round(c.render_seconds || 0), t = s ? (s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`) : '';
-      const facts = [t && `Rendered in ${t}`, c.seed != null && `Seed ${c.seed}`].filter(Boolean);
-      return facts.length ? `<p class="pl-facts">${facts.join(' · ')}</p>` : '';
-    };
-    // delete a shelf clip (tile trash or the big player): the house dialog, then the shelf is read again
-    const deleteClip = async (c, before, after) => {
-      if (!await ask({ title: 'Delete clip?', text: 'The video, its settings and its thumbnail are removed from disk and cannot be restored.', ok: 'Delete', danger: true, thumb: c.thumb ? url(c.thumb) : null })) return;
-      try { await post('/api/playground/delete_clip', { id: c.playground, video: c.video }); }
-      catch (err) { return alert(err.message); }
-      before?.(); wake.playClips = null; await paintPlay(); after?.();
-    };
-    // the clip next to c on the shelf (else the one before), reopened from the repainted shelf after a delete in the viewer
-    const reopenNear = (list, c, key, open) => { const i = list.indexOf(c), n = list[i + 1] || list[i - 1]; return n ? () => { const f = open.list()?.find(x => x[key] === n[key]); if (f) open.fn(f); } : null; };
-    const openClip = c => {
-      const dlg = $('pl-modal');
-      dlg.innerHTML = `<div class="gal-head pl-mhead"><div class="pl-mtitle"><h2 class="h">${esc(c.label)}</h2>${clipFacts(c)}</div>
-          <span class="pl-icons"><button type="button" class="wake-open pl-ico" data-a="full" title="Fullscreen" aria-label="Fullscreen">${ACT_ICON.full}</button><button type="button" class="wake-open pl-ico danger" data-a="del" title="Delete clip" aria-label="Delete clip">${ACT_ICON.trash}</button><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></span>
-          <div class="pl-mrow"><div class="pl-mbar" role="toolbar" aria-label="Clip actions"><button type="button" class="wake-open pl-act" data-a="use">${ACT_ICON.lastframe}Last frame as start</button><button type="button" class="wake-open pl-act" data-a="remix" title="Add this clip to the end of the Remix timeline">✂ Add to Remix</button>${c.settings ? `<button type="button" class="wake-open pl-act" data-a="settings" title="Prompt, model, pipeline, frames, LoRAs and seed of this clip into the Playground">${ACT_ICON.variant}Use these settings</button>` : ''}${c.looped ? '' : `<button type="button" class="wake-open pl-act" data-a="loop" title="New clip: forward, then in reverse" ${wake.plJob ? 'disabled title="Something is rendering"' : ''}>${ACT_ICON.loop}Loop it</button>`}<button type="button" class="wake-open pl-act" data-a="cut" aria-pressed="false" aria-controls="pl-cut" title="Keep only a section of this clip, as a new clip">✂ Cut</button><button type="button" class="wake-open pl-act" data-a="up" aria-pressed="false" aria-controls="pl-up" ${wake.plJob ? 'disabled title="Something is rendering"' : ''}>${ACT_ICON.upscale}Upscale</button></div></div></div>
-        <div class="pl-up" id="pl-up" hidden>
-          <div class="row"><span class="pl-l">Method</span><span class="seg" data-k="method"><button type="button" data-v="relayvsr" aria-pressed="true">RelayVSR · quick</button><button type="button" data-v="seedvr2" aria-pressed="false">SeedVR2 · real detail</button></span>
-            <span class="pl-l">Factor</span><span class="seg" data-k="factor">${[1.5, 2, 3, 4].map(f => `<button type="button" data-v="${f}" aria-pressed="${f === 1.5}">×${f}</button>`).join('')}</span></div>
-          <div class="go"><span class="hint" id="pl-up-info"></span><button type="button" class="pl-render pl-up-go" data-a="up-go"></button></div>
-        </div>
-        <div class="pl-cut" id="pl-cut" hidden>
-          <div class="rng"><span class="sel"></span><input type="range" data-k="start" min="0" max="1" step="0.01" value="0" aria-label="Cut start"><input type="range" data-k="end" min="0" max="1" step="0.01" value="1" aria-label="Cut end"></div>
-          <div class="go"><span class="hint" id="pl-cut-info"></span><button type="button" class="pl-render pl-cut-go" data-a="cut-go">Save cut</button></div>
-        </div>
-        <video src="${esc(url(c.video))}" controls autoplay loop muted playsinline></video>${c.prompt ? `<div class="pl-cprompt"><p class="hint">${esc(c.prompt)}</p><button type="button" class="wake-open pl-ico" data-a="copy" title="Copy prompt" aria-label="Copy prompt">${ACT_ICON.copy}</button></div>` : ''}`;
-      const v = dlg.querySelector('video');
-      shelfNav(dlg, shelf || [], c, openClip);
-      dlg.onclose = () => v.pause();
-      dlg.onclick = async e => {
-        if (e.target === dlg) return dlg.close();
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        if (a === 'close') dlg.close();
-        if (a === 'full') v.requestFullscreen?.();
-        if (a === 'use') { dlg.close(); useLast(c); }
-        if (a === 'remix') { dlg.close(); remixSet([...p.remix, remixRef(c)], true); toast('Added to the Remix timeline'); }
-        if (a === 'copy') { try { await navigator.clipboard.writeText(c.prompt); toast('Prompt copied'); } catch { toast('Could not copy', true); } }
-        if (a === 'settings') {
-          if (!await ask({ title: 'Use these settings?', text: 'Prompt, model, pipeline, frames, LoRAs and seed of this clip replace what is in the Playground now.', ok: 'Use them', thumb: c.thumb ? url(c.thumb) : null })) return;
-          clearTimeout(timer);  // a pending autosave must not write the old settings over the new ones
-          try { wake.play = await post('/api/playground/use_clip', { id: c.playground, video: c.video }); }
-          catch (err) { return alert(err.message); }
-          dlg.close(); await paintPlay(); wake.plTask?.(); saved('Settings taken from the clip');
-        }
-        if (a === 'loop') {
-          const b = e.target.closest('[data-a]'); b.disabled = true; b.lastChild.textContent = 'Looping …';
-          try { await post('/api/playground/loop', { id: c.playground, video: c.video }); }
-          catch (err) { b.disabled = false; b.lastChild.textContent = 'Loop it'; return alert(err.message); }
-          dlg.close(); wake.playClips = null; paintPlay();
-        }
-        if (a === 'up') { const box = dlg.querySelector('.pl-up'), b = dlg.querySelector('[data-a="up"]'); box.hidden = !box.hidden; b.setAttribute('aria-pressed', String(!box.hidden)); upInfo(); }
-        const seg = e.target.closest('.pl-up .seg button');
-        if (seg) { up[seg.parentElement.dataset.k] = seg.parentElement.dataset.k === 'factor' ? +seg.dataset.v : seg.dataset.v; upInfo(); }
-        if (a === 'cut') {
-          const box = dlg.querySelector('.pl-cut'), b = dlg.querySelector('[data-a="cut"]');
-          box.hidden = !box.hidden; b.setAttribute('aria-pressed', String(!box.hidden));
-          if (box.hidden) { v.play(); return; }
-          v.pause(); cutReset();
-        }
-        if (a === 'cut-go') {
-          const b = e.target.closest('[data-a]'); b.disabled = true; b.textContent = 'Cutting …';
-          try { await post('/api/playground/cut', { id: c.playground, video: c.video, start: cut.start, end: cut.end }); }
-          catch (err) { b.disabled = false; b.textContent = 'Save cut'; return alert(err.message); }
-          dlg.close(); wake.playClips = null; paintPlay(); toast('Cut saved as a new clip');
-        }
-        if (a === 'up-go') { dlg.close(); plStart('/api/playground/upscale', { id: c.playground, video: c.video, method: up.method, factor: up.factor, engine: plEngine() }, 'Upscale'); }
-        if (a === 'del') deleteClip(c, () => dlg.close(), reopenNear(shelf || [], c, 'video', { list: () => wake.playClips, fn: x => wake.plOpenClip?.(x) }));
-      };
-      // upscale panel: the size it makes and a rough time (spike, 720p→1080p 3 s: RelayVSR ≈ 2 min, SeedVR2 ≈ 15 min; grows with pixels)
-      const up = { method: 'relayvsr', factor: 1.5 };
-      function upInfo() {
-        dlg.querySelectorAll('.pl-up .seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(String(up[sg.dataset.k]) === b.dataset.v))));
-        const w = v.videoWidth, h = v.videoHeight, secs = v.duration || 3, grow = (up.factor / 1.5) ** 2;
-        const min = (up.method === 'relayvsr' ? 2 : 15) * secs / 3 * grow;
-        $('pl-up-info').textContent = [w ? `${w}×${h} → ${Math.round(w * up.factor)}×${Math.round(h * up.factor)}` : '', `≈ ${min < 1.5 ? '1–2' : Math.round(min)} min`,
-          up.factor > 2 ? 'big factors looked worse in the blind test' : 'new clip next to this one'].filter(Boolean).join(' · ');
-        dlg.querySelector('.pl-up-go').textContent = `Upscale ×${up.factor}`;
-      }
-      v.addEventListener('loadedmetadata', upInfo);
-      // cut panel: two handles over the clip's length, the picture follows the handle being dragged; the server cuts on frames
-      const cut = { start: 0, end: 0 };
-      const cutIns = [...dlg.querySelectorAll('.pl-cut input')];
-      function cutPaint() {
-        const len = v.duration || 1, sel = dlg.querySelector('.pl-cut .sel');
-        sel.style.left = `${cut.start / len * 100}%`; sel.style.right = `${100 - cut.end / len * 100}%`;
-        const whole = cut.start <= 0 && cut.end >= len - 0.005;
-        dlg.querySelector('.pl-cut-go').disabled = whole;
-        $('pl-cut-info').textContent = `${cut.start.toFixed(2)} s → ${cut.end.toFixed(2)} s · keeps ${(cut.end - cut.start).toFixed(2)} s of ${len.toFixed(2)} s · new clip next to this one`;
-      }
-      function cutReset() {
-        const len = v.duration || 1;
-        cutIns.forEach(i => { i.max = len; });
-        cut.start = 0; cut.end = len; cutIns[0].value = 0; cutIns[1].value = len; cutPaint();
-      }
-      cutIns.forEach(i => i.addEventListener('input', () => {
-        const k = i.dataset.k, gap = 0.04, len = v.duration || 1;
-        cut[k] = +i.value;
-        if (k === 'start' && cut.start > cut.end - gap) cut.start = Math.max(0, cut.end - gap);
-        if (k === 'end' && cut.end < cut.start + gap) cut.end = Math.min(len, cut.start + gap);
-        i.value = cut[k]; v.currentTime = cut[k]; cutPaint();
-      }));
-      dlg.showModal();
-      dlg.querySelector('[data-a="close"]').focus();  // not the first action: its focus ring read as "selected"
-    };
-    // hover: the tile grows like the gallery cards (×1.55, glow) and plays its clip muted. The shelf scrolls sideways and
-    // would clip a tile growing in place, so the big one floats over it (fixed, upwards) with the same handlers; it
-    // closes when the pointer leaves it, on a shelf scroll and on every repaint
-    let zoom, zoomWait;
-    const closeZoom = () => { clearTimeout(zoomWait); if (zoom?.dataset.drag) return; zoom?.remove(); zoom = null; };
-    wake.plCloseZoom?.(); wake.plCloseZoom = closeZoom;
-    $('pl-strip').onscroll = closeZoom;
-    wake.plOpenClip = openClip;  // the current paint's opener (reopenNear after a delete)
-    const wireClip = (b, c) => {
-      b.onclick = async e => {
-        if (e.target.closest('.pl-del')) { e.stopPropagation(); closeZoom(); return deleteClip(c); }
-        if (!e.target.closest('.pl-star')) { closeZoom(); return openClip(c); }
-        e.stopPropagation();
-        try { await post('/api/playground/star_clip', { id: p.id, video: c.video, starred: !c.cover }); } catch (err) { return alert(err.message); }
-        wake.playClips = null; paintPlay();
-      };
-      b.ondragstart = e => { e.dataTransfer.setData('text/x-pl-clip', b.dataset.i); e.dataTransfer.effectAllowed = 'copy'; };
-      b.querySelector('.pl-del').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); closeZoom(); deleteClip(c); } };
-    };
-    $('pl-strip').querySelectorAll('.pl-clip').forEach(b => {
-      const c = shelf[+b.dataset.i];
-      wireClip(b, c);
-      b.onpointerenter = e => {
-        if (e.pointerType !== 'mouse') return;
-        clearTimeout(zoomWait);
-        zoomWait = setTimeout(() => {
-          closeZoom();
-          const r = b.getBoundingClientRect(), x = r.left < 110 ? 'left' : innerWidth - r.right < 110 ? 'right' : 'center';
-          const here = zoom = document.createElement('div');
-          here.className = 'pl-zoom';
-          here.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;transform-origin:${x} bottom`;
-          here.innerHTML = tile(c, b.dataset.i);
-          const z = here.firstElementChild;
-          wireClip(z, c);
-          z.addEventListener('dragstart', () => { here.dataset.drag = '1'; here.style.pointerEvents = 'none'; requestAnimationFrame(() => here.style.opacity = '0'); });
-          z.ondragend = () => { delete here.dataset.drag; closeZoom(); };
-          here.onpointerleave = () => { if (zoom === here && !here.dataset.drag) closeZoom(); };
-          document.body.append(here);
-          requestAnimationFrame(() => here.classList.add('on'));
-          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            const vid = Object.assign(document.createElement('video'), { src: url(c.video), muted: true, loop: true, playsInline: true, draggable: false });
-            vid.onplaying = () => { vid.classList.add('on'); z.classList.add('playing'); };
-            z.querySelector('.pic').append(vid);
-            vid.play().catch(() => {});
-          }
-        }, 120);
-      };
-      b.onpointerleave = () => clearTimeout(zoomWait);  // once open, the big one closes on its own leave
-    });
-    // ---- Remix: a timeline of this playground's shelf clips, played through and exported as one mp4 ----
-    const remixRef = c => 'clips/' + c.video.split('/').pop();  // what playground.json stores (REMIX_REF on the server)
-    const remixItems = () => (p.remix || []).map(ref => shelf.find(c => c.video === dir + ref) || { ref, missing: true });
-    const remixSave = async list => {
-      try { p.remix = (await post('/api/playground/save', { id: p.id, remix: list })).remix; }
-      catch (err) { toast(err.message, true); }
-    };
-    // change the timeline: the strip repaints at once, the save follows; open = also switch Remix on
-    const remixSet = (list, open = false) => {
-      p.remix = list;
-      if (open && !remixOn()) toggleRemix(true);
-      paintTl(); remixSave(list);
-    };
-    const fmtS = s => s >= 60 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')} min` : `${(+s).toFixed(1)} s`;
-    function toggleRemix(on) {
-      try { localStorage.setItem(remixKey, on ? '1' : '0'); } catch {}
-      $('pl-remix-btn').setAttribute('aria-pressed', String(on));
-      $('pl-shelf').classList.toggle('remix', on);
-      $('pl-tl').hidden = !on;
-      if (on) paintTl();
-    }
-    $('pl-remix-btn').onclick = () => toggleRemix(!remixOn());
-    function paintTl() {
-      const tl = $('pl-tl'); if (!tl || tl.hidden) return;
-      const items = remixItems(), ok = items.filter(x => !x.missing);
-      const total = ok.reduce((t, x) => t + (x.seconds || 0), 0);
-      tl.innerHTML = `<div class="pl-tl-acts"><button type="button" class="pl-tl-play" data-a="play" ${ok.length ? '' : 'disabled'}>▶ Play</button>
-          <button type="button" class="sb-quiet" data-a="export" ${ok.length && ok.length === items.length ? '' : 'disabled'} title="${items.length > ok.length ? 'Remove the missing clips first' : 'Cut the timeline into one mp4 and download it'}">⤓ Export</button>
-          <button type="button" class="sb-quiet" data-a="remaster" id="pl-remaster" disabled title="Checking …">⟳ Remaster</button>
-          <span class="pl-tl-sum">${items.length} clip${items.length === 1 ? '' : 's'} · ${fmtS(total)}</span></div>
-        <ol class="pl-tl-row" id="pl-tl-row">${items.length ? items.map((x, i) => x.missing
-          ? `<li class="pl-tl-clip missing" draggable="true" tabindex="0" data-i="${i}" title="${esc(x.ref)} was deleted" aria-label="Clip ${i + 1}: missing">missing<button type="button" class="x" data-a="rm" aria-label="Remove clip ${i + 1}">✕</button></li>`
-          : `<li class="pl-tl-clip" draggable="true" tabindex="0" data-i="${i}" title="${esc(x.prompt || x.label)}\nAlt+←/→ moves · Delete removes · double-click plays from here" aria-label="Clip ${i + 1} of ${items.length}, ${fmtS(x.seconds || 0)}">${x.thumb ? `<img src="${esc(url(x.thumb))}" alt="" draggable="false">` : ''}<span class="n">${i + 1}</span>${x.seconds ? `<span class="s">${fmtS(x.seconds)}</span>` : ''}<button type="button" class="x" data-a="rm" aria-label="Remove clip ${i + 1}">✕</button></li>`).join('')
-          : '<li class="empty">Drag clips from the shelf here, in the order they should play.</li>'}</ol>`;
-      const row = $('pl-tl-row'), list = () => [...(p.remix || [])];
-      tl.querySelector('[data-a="play"]').onclick = () => playRemix(0);
-      tl.querySelector('[data-a="export"]').onclick = e => exportRemix(e.currentTarget);
-      remasterCheck();
-      row.querySelectorAll('.pl-tl-clip').forEach(li => {
-        const i = +li.dataset.i;
-        li.querySelector('[data-a="rm"]').onclick = e => { e.stopPropagation(); const l = list(); l.splice(i, 1); remixSet(l); };
-        li.ondragstart = e => { e.dataTransfer.setData('text/x-pl-tl', String(i)); e.dataTransfer.effectAllowed = 'move'; li.classList.add('dragging'); };
-        li.ondragend = () => li.classList.remove('dragging');
-        li.onkeydown = e => {
-          const l = list();
-          if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); l.splice(i, 1); remixSet(l); $('pl-tl-row').querySelector(`[data-i="${Math.min(i, l.length - 1)}"]`)?.focus(); return; }
-          const to = !e.altKey ? -1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowRight' ? i + 1 : -1;
-          if (to >= 0 && to < l.length) { e.preventDefault(); l.splice(to, 0, l.splice(i, 1)[0]); remixSet(l); $('pl-tl-row').querySelector(`[data-i="${to}"]`)?.focus(); }
-        };
-        if (!li.classList.contains('missing')) li.ondblclick = () => playRemix(remixItems().slice(0, i).filter(x => !x.missing).length);
-      });
-      // drop: from the shelf (copy, repeats allowed) or within the timeline (move); the marker shows where it lands
-      const clearMark = () => { row.classList.remove('ins-end'); row.querySelectorAll('.ins').forEach(x => x.classList.remove('ins')); tl.classList.remove('over'); };
-      const slot = e => { const tiles = [...row.querySelectorAll('.pl-tl-clip')]; const k = tiles.findIndex(t => { const r = t.getBoundingClientRect(); return e.clientX < r.left + r.width / 2; }); return k < 0 ? tiles.length : k; };
-      const ours = e => [...e.dataTransfer.types].some(t => t === 'text/x-pl-clip' || t === 'text/x-pl-tl');
-      tl.ondragover = e => {
-        if (!ours(e)) return;
-        e.preventDefault(); e.dataTransfer.dropEffect = [...e.dataTransfer.types].includes('text/x-pl-tl') ? 'move' : 'copy';
-        clearMark(); tl.classList.add('over');
-        const k = slot(e), tile = row.querySelector(`.pl-tl-clip[data-i="${k}"]`);
-        tile ? tile.classList.add('ins') : row.classList.add('ins-end');
-      };
-      tl.ondragleave = e => { if (!tl.contains(e.relatedTarget)) clearMark(); };
-      tl.ondrop = e => {
-        if (!ours(e)) return;
-        e.preventDefault(); clearMark();
-        const k = slot(e), l = list(), from = e.dataTransfer.getData('text/x-pl-tl');
-        if (from !== '') { const f = +from, item = l.splice(f, 1)[0]; l.splice(k > f ? k - 1 : k, 0, item); }
-        else { const c = shelf[+e.dataTransfer.getData('text/x-pl-clip')]; if (!c) return; l.splice(k, 0, remixRef(c)); }
-        remixSet(l);
-      };
-    }
-    paintTl();
-    // play the timeline as one film: two <video>s, the next one preloaded and swapped in on "ended" (joined: the follow-on clip skips its duplicate first frame)
-    function playRemix(startAt) {
-      const list = remixItems().filter(x => !x.missing);
-      if (!list.length) return;
-      const total = list.reduce((t, x) => t + (x.seconds || 0), 0);
-      const dlg = $('pl-modal');
-      dlg.innerHTML = `<div class="gal-head pl-mhead"><div class="pl-mtitle"><h2 class="h">Remix</h2><p class="pl-facts">${list.length} clips · ${fmtS(total)} · joined</p></div>
-          <span class="pl-icons"><button type="button" class="wake-open pl-ico" data-a="restart" title="From the start" aria-label="From the start">↺</button><button type="button" class="wake-open pl-ico" data-a="full" title="Fullscreen" aria-label="Fullscreen">${ACT_ICON.full}</button><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></span></div>
-        <div class="pl-rx-stage" id="pl-rx-stage" title="Click: pause / play"><video muted playsinline preload="auto"></video><video muted playsinline preload="auto"></video></div>
-        <div class="pl-rx-bar" role="group" aria-label="Remix clips">${list.map((x, i) => `<button type="button" data-i="${i}" style="flex-grow:${x.seconds || 1}" title="Clip ${i + 1}" aria-label="Jump to clip ${i + 1}"><b></b></button>`).join('')}</div>`;
-      const stage = $('pl-rx-stage'), vs = [...stage.querySelectorAll('video')], segs = [...dlg.querySelectorAll('.pl-rx-bar button')];
-      let k = 0, cur = 0;
-      const load = (v, i) => { v.dataset.i = i; v.src = url(list[i].video); v.load(); };
-      const mark = () => segs.forEach((b, i) => { b.classList.toggle('done', i < cur); if (i !== cur) b.firstChild.style.width = ''; });
-      // seamless join: clip N's last frame is usually clip N+1's first, so the follow-on clip starts one frame in
-      // (≈24 fps) and is pre-seeked there while the current one plays — no doubled frame, no black flash on the swap
-      const JOIN = 1 / 24;
-      const jump = (i, joined) => {
-        cur = i;
-        if (vs[k].dataset.i !== String(i)) load(vs[k], i);
-        vs.forEach((v, j) => v.classList.toggle('on', j === k));
-        const t = joined ? JOIN : 0;
-        if (Math.abs(vs[k].currentTime - t) > 0.001) vs[k].currentTime = t;
-        vs[k].play().catch(() => {}); mark();
-        const nx = vs[1 - k];
-        if (i + 1 < list.length && nx.dataset.i !== String(i + 1)) { load(nx, i + 1); nx.addEventListener('loadeddata', () => { nx.currentTime = JOIN; }, { once: true }); }
-      };
-      vs.forEach((v, j) => {
-        v.onloadedmetadata = () => { if (j === k && v.videoWidth) stage.style.setProperty('--ar', `${v.videoWidth} / ${v.videoHeight}`); };
-        v.ontimeupdate = () => { if (j === k && v.duration) segs[cur].firstChild.style.width = (v.currentTime / v.duration * 100) + '%'; };
-        v.onended = () => {
-          if (j !== k) return;
-          if (cur + 1 >= list.length) { segs[cur].classList.add('done'); return; }  // the end: ↺, a click or a segment plays again
-          k = 1 - k; jump(cur + 1, true);
-        };
-      });
-      dlg.onclose = () => vs.forEach(v => { v.pause(); v.removeAttribute('src'); v.load(); });
-      dlg.onclick = e => {
-        if (e.target === dlg) return dlg.close();
-        const seg = e.target.closest('.pl-rx-bar button');
-        if (seg) return jump(+seg.dataset.i);
-        if (e.target.closest('#pl-rx-stage')) { const v = vs[k]; if (v.ended) jump(0); else if (v.paused) v.play(); else v.pause(); return; }
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        if (a === 'close') dlg.close();
-        if (a === 'restart') jump(0);
-        if (a === 'full') stage.requestFullscreen?.();
-      };
-      dlg.showModal();
-      jump(Math.min(startAt || 0, list.length - 1));
-    }
-    // Remaster (seed_2026_11_16_remix_remaster): an all-10Eros timeline rendered again on 10Eros at 1080p, shot by shot
-    async function remasterCheck() {
-      const btn = $('pl-remaster'), ask = ++rmAsk;
-      if (!btn) return;
-      try { rmPlan = await post('/api/playground/remaster_plan', { id: p.id }); } catch (err) { rmPlan = { ok: false, reason: err.message }; }
-      if (ask !== rmAsk || !$('pl-remaster')) return;
-      const b = $('pl-remaster'), busy = !!wake.plJob;
-      b.disabled = !rmPlan.ok || busy;
-      b.title = busy ? 'Something is rendering' : rmPlan.ok ? `Render the ${rmPlan.shots.length} shot${rmPlan.shots.length === 1 ? '' : 's'} again on H3 GGUF Q6 at 1080p, same seed and pictures` : rmPlan.reason;
-      b.onclick = () => remasterAsk();
-    }
-    function remasterAsk() {
-      if (!rmPlan?.ok || wake.plJob) return;
-      const n = rmPlan.shots.length, sw = Object.keys(rmPlan.swaps).length, h = rmPlan.seconds / 3600;
-      const est = h >= 1 ? `about ${h.toFixed(1)} hours` : `about ${Math.max(1, Math.round(rmPlan.seconds / 60))} minutes`;
-      const dlg = $('pl-modal');
-      dlg.innerHTML = `<div class="gal-head pl-mhead"><div class="pl-mtitle"><h2 class="h">Remaster</h2></div></div>
-        <div class="pl-rm-body" style="padding:4px 20px 18px;max-width:520px">
-          <p>${n ? `Renders <b>${n} shot${n === 1 ? '' : 's'}</b> again, one after the other, on <b>H3 10Eros at 1080p</b>, with the same seed, prompt, pictures, LoRAs and steps.` : ''}${sw ? ` ${sw} shot${sw === 1 ? ' has' : 's have'} a remaster already and ${sw === 1 ? 'is' : 'are'} only swapped in.` : ''} Each finished shot lands on the shelf and replaces its original on the timeline.</p>
-          ${n ? `<p role="alert" style="color:var(--warn, #F08AA8)"><b>⚠ This blocks the GPU for ${est}</b> (rough estimate). Nothing else can render in the meantime. Stop keeps the finished shots; Remaster again carries on.</p>` : ''}
-          <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button type="button" class="sb-quiet" data-a="no">Cancel</button><button type="button" class="pl-tl-play" data-a="go">⟳ Remaster</button></div></div>`;
-      dlg.onclose = null;
-      dlg.onclick = e => {
-        const a = e.target === dlg ? 'no' : e.target.closest('[data-a]')?.dataset.a;
-        if (a === 'no') dlg.close();
-        if (a === 'go') { dlg.close(); const go = plStart('/api/playground/remaster', { id: p.id, engine: plEngine() }, 'Remaster'); setTimeout(remasterCheck, 300); return go; }
-      };
-      dlg.showModal();
-      dlg.querySelector('[data-a="no"]').focus();
-    }
-    async function exportRemix(btn) {
-      const label = btn.textContent; btn.disabled = true; btn.textContent = 'Exporting …';
-      try {
-        const r = await post('/api/playground/remix_export', { id: p.id });
-        const a = Object.assign(document.createElement('a'), { href: url(r.video), download: r.name });
-        document.body.append(a); a.click(); a.remove();
-        toast(`Remix exported: ${r.clips} clips, ${fmtS(r.seconds)}`);
-      } catch (err) { toast(err.message, true); }
-      finally { btn.disabled = false; btn.textContent = label; }
-    }
-    $('pl-render').onclick = async () => {
-      if (isH3() && !(p.pictures || []).length) return saved('H3 needs a picture: add a main image or a reference.');
-      clearTimeout(timer);  // render what is on screen, not what was last autosaved
-      try { await post('/api/playground/save', { id: p.id, model: p.model, params: p.params, duration: p.duration, resolution: p.resolution, aspect: p.aspect, prompt: p.prompt, loras: p.loras.map(l => ({ id: l.id || '', strength: l.strength })), seed: p.seed ?? null }); saved('Saved'); }
-      catch (e) { return saved(e.message); }
-      plStart('/api/playground/render', { id: p.id, engine: plEngine() }, 'Render');
-    };
-    if ($('pl-engine')) $('pl-engine').onchange = e => { try { localStorage.setItem('morpheus.plEngine', e.target.value); } catch {} };
-    $('pl-stop').onclick = () => { $('pl-stop').disabled = true; $('pl-stop').textContent = 'Stopping …'; post('/api/playground/stop', { job: wake.plJob?.id }); };
-    paintPlayProgress();
-  }
-
   // ---------- Studio pages: copies of the video and image Playground pages (layout and flow are Studio's own; renders,
   // saves and the shelf data use the same /api/playground + /api/image_playground routes) ----------
   async function paintSPlay() {
@@ -4944,9 +4189,12 @@
     // delete a shelf clip (tile trash or the big player): the house dialog, then the shelf is read again
     const deleteClip = async (c, before, after) => {
       if (!await ask({ title: 'Delete clip?', text: 'The video, its settings and its thumbnail are removed from disk and cannot be restored.', ok: 'Delete', danger: true, thumb: c.thumb ? url(c.thumb) : null })) return;
+      const next = after ? null : stNextTile(c.video);  // a shelf delete: the tile sliding into its place opens
       try { await post('/api/playground/delete_clip', { id: c.playground, video: c.video }); }
       catch (err) { return alert(err.message); }
-      before?.(); wake.playClips = null; await paintSPlay(); after?.();
+      before?.(); wake.playClips = null;
+      if (next) return studioSwitch('open', { tile: next });
+      await paintSPlay(); after?.();
     };
     // the clip next to c on the shelf (else the one before), reopened from the repainted shelf after a delete in the viewer
     const reopenNear = (list, c, key, open) => { const i = list.indexOf(c), n = list[i + 1] || list[i - 1]; return n ? () => { const f = open.list()?.find(x => x[key] === n[key]); if (f) open.fn(f); } : null; };
@@ -5561,8 +4809,11 @@
     // shelf: the video shelf's cards; a click opens the big view (the video player's layout), drag one onto an input slot
     const deletePic = async (c, before, after) => {
       if (!await ask({ title: 'Delete picture?', text: 'The picture and its settings are removed from disk and cannot be restored.', ok: 'Delete', danger: true, thumb: url(c.image) })) return;
+      const next = after ? null : stNextTile(c.image);  // a shelf delete: the tile sliding into its place opens
       try { await post('/api/image_playground/delete_image', { id: p.id, image: c.image }); } catch (err) { return alert(err.message); }
-      before?.(); wake.iplayImgs = null; await paintSIPlay(); after?.();
+      before?.(); wake.iplayImgs = null;
+      if (next) return studioSwitch('open', { tile: next });
+      await paintSIPlay(); after?.();
     };
     const reopenNear = (list, c, key, open) => { const i = list.indexOf(c), n = list[i + 1] || list[i - 1]; return n ? () => { const f = open.list()?.find(x => x[key] === n[key]); if (f) open.fn(f); } : null; };
     const view = c => {
@@ -5851,6 +5102,7 @@
     showWake(info.side === 'image' ? 'siplay' : 'splay', false);
   }
   const studioOpenTile = ref => studioSwitch('open', { tile: ref });
+  const stNextTile = path => wake.stNextRef?.(String(path || '').slice(`playground/${wake.playId}/`.length)) || null;
   function studioOpen(id, side, push = true) {
     wake.studio = id; wake.playId = id; wake.play = null; wake.iplay = null; wake.playClips = null; wake.iplayImgs = null;
     showWake(side === 'image' ? 'siplay' : 'splay', push);
@@ -5944,13 +5196,16 @@
       const c = extra[+t.dataset.si], act = e.target.closest('[data-a="star"], [data-a="del"]')?.dataset.a;
       if (act) {  // the same star / delete as this half's own tiles, sent to the other half's API
         e.stopPropagation();
+        let next = null;
         try {
           if (act === 'star') await post(c.image ? '/api/image_playground/star_image' : '/api/playground/star_clip', c.image ? { id: p.id, image: c.image, starred: !c.cover } : { id: p.id, video: c.video, starred: !c.cover });
           else {
             if (!await ask({ title: c.image ? 'Delete picture?' : 'Delete clip?', text: c.image ? 'The picture and its settings are removed from disk and cannot be restored.' : 'The video, its settings and its thumbnail are removed from disk and cannot be restored.', ok: 'Delete', danger: true, thumb: url(c.image || c.thumb) })) return;
+            next = stNextTile(c.image || c.video);
             await post(c.image ? '/api/image_playground/delete_image' : '/api/playground/delete_clip', c.image ? { id: p.id, image: c.image } : { id: p.id, video: c.video });
           }
         } catch (err) { return toast(err.message, true); }
+        if (next) { wake.playClips = null; wake.iplayImgs = null; return studioSwitch('open', { tile: next }); }
         return xRepaint();
       }
       if (!e.target.closest('[data-a="preview"]')) return studioOpenTile((c.image || c.video).slice(`playground/${p.id}/`.length));
@@ -5985,6 +5240,11 @@
     if (!strip.isConnected) return;
     const dirOf = `playground/${p.id}/`, refOf = t => { const c = item(t); return c ? (c.video || c.image || '').slice(dirOf.length) : ''; };
     strip.querySelectorAll(':scope > .pl-clip').forEach(t => t.classList.toggle('st-open', refOf(t) === info.open));
+    wake.stNextRef = ref => {  // the rendered tile after ref on the shelf as shown (else the one before), for a delete
+      const ts = [...strip.querySelectorAll(':scope > .pl-clip:not(.st-new)')].filter(t => t.offsetParent && refOf(t));
+      const i = ts.findIndex(t => refOf(t) === ref), n = i < 0 ? null : ts[i + 1] || ts[i - 1];
+      return n ? refOf(n) : null;
+    };
     const running = wake.plJob && ['Render', 'Image'].includes(wake.plJob.what) && wake.plJob.play === p.id;
     const byRef = ref => [...mine, ...extra].find(c => (c.video || c.image || '').slice(dirOf.length) === ref);
     const draftTile = d => {
@@ -6007,9 +5267,7 @@
     if (jl) jl.onclick = () => {  // the playground the running job belongs to, on the page it was started from
       const j = wake.plJob;
       if (!j?.play) return;
-      if (j.view === 'splay' || j.view === 'siplay') return studioOpen(j.play, j.view === 'siplay' ? 'image' : 'video');
-      wake.studio = null; wake.playId = j.play; wake.play = null; wake.iplay = null;
-      showWake(j.view === 'iplay' ? 'iplay' : 'play');
+      studioOpen(j.play, j.view === 'siplay' ? 'image' : 'video');
     };
     strip.querySelector('.empty')?.remove();
     const tools = strip.closest('.pl').querySelector('.st-tools');
@@ -6113,320 +5371,6 @@
       b.disabled = info.readonly;
       if (info.readonly) b.title = 'Read-only: use these settings on a new draft first';
     });
-  }
-
-  // ---------- Image Playground (Local tab): /local/image/<id>, state in output/playground/<id>/ (seed image_playground) ----------
-  // The settings are drawn from image_models.json (/api/image_playground/options); every render runs in the WSL warm worker.
-  async function paintIPlay() {
-    const box = $('sb-iplay');
-    if (!wake.iplayOpts) {
-      const d = await (await fetch('/api/image_playground/options')).json();
-      if (d.error) { box.innerHTML = `<p class="sbh-empty">${esc(d.error)}</p>`; return; }
-      wake.iplayOpts = d;
-    }
-    const o = wake.iplayOpts;
-    try { wake.loraLib = await (await fetch('/api/loras/video')).json(); } catch { wake.loraLib ??= { loras: [] }; }
-    if (wake.iplay?.id !== wake.playId) {
-      const r = await fetch('/api/image_playground/' + encodeURIComponent(wake.playId || '-'));
-      const d = await r.json();
-      if (!r.ok) { wake.iplay = null; box.innerHTML = `<p class="sbh-empty">${esc(d.error)}</p>`; return; }
-      wake.iplay = d; wake.iplayImgs = null;
-    }
-    wake.iplayImgs ??= await (await fetch('/api/image_playground/images?id=' + encodeURIComponent(wake.iplay.id))).json();
-    const p = wake.iplay, dir = `playground/${p.id}/`, shelf = Array.isArray(wake.iplayImgs) ? wake.iplayImgs : [];
-    const m = o.models.find(x => x.id === p.model) || o.models[0];
-    const hasInput = p.inputs.some(Boolean);
-    const opt = (list, v) => list.map(x => `<option value="${esc(x.id ?? x)}" ${(x.id ?? x) == v ? 'selected' : ''}>${esc(x.label ?? x)}</option>`).join('');
-    // sizes stay WxH in the schema; the page names each by its nearest ratio (832x1216 -> 2:3), like the video Playground
-    const ratioOf = z => { const [w, h] = z.split('x').map(Number), r = Math.log(w / h);
-      return Object.keys(PL_ASPECT).reduce((b, a) => { const [x, y] = a.split(':').map(Number); return Math.abs(r - Math.log(x / y)) < Math.abs(r - Math.log(b.split(':')[0] / b.split(':')[1])) ? a : b; }, '1:1'); };
-    const param = (k, s) => {
-      if (s.needs_input && !hasInput) return '';
-      const v = p.params[k], lab = `<span class="lab">${esc(s.label || k)}</span>`;
-      if (s.fixed) return `<div class="ipl-p">${lab}<span class="fixed">${esc(String(s.default))}</span></div>`;
-      if (s.toggle) return `<div class="ipl-p">${lab}<label class="check"><input type="checkbox" data-t="${esc(k)}" ${v ? 'checked' : ''}><span>${esc(s.note || '')}</span></label></div>`;
-      if (s.choices) return `<div class="ipl-p">${lab}<span class="seg" data-k="${esc(k)}">${s.choices.map(c => `<button type="button" data-v="${esc(String(c))}" aria-pressed="${c === v}">${esc(s.labels?.[c] ?? String(c))}</button>`).join('')}</span>${s.note ? `<p class="hint">${esc(s.note)}</p>` : ''}</div>`;
-      return `<div class="ipl-p">${lab}<input type="range" data-k="${esc(k)}" min="${s.min}" max="${s.max}" step="${s.step ?? 1}" value="${v}" aria-label="${esc(s.label || k)}"><output>${v}</output>${s.note ? `<p class="hint">${esc(s.note)}</p>` : ''}</div>`;
-    };
-    const ps = Object.entries(m.params || {});
-    const basic = ps.filter(([, s]) => !s.advanced).map(([k, s]) => param(k, s)).join('');
-    const adv = ps.filter(([, s]) => s.advanced).map(([k, s]) => param(k, s)).join('');
-    const nIn = m.inputs?.max || 0;
-    const inSlot = i => `<div class="pl-drop" data-slot="${i}" tabindex="0" aria-label="Input ${i + 1}">${p.inputs[i]
-      ? `<img src="${esc(url(dir + p.inputs[i]))}" alt=""><button type="button" class="x" title="Remove" aria-label="Remove input ${i + 1}">${ACT_ICON.close}</button>${m.family === 'h3_image' ? `<span class="pl-tag">&lt;Picture ${i + 1}&gt;</span>` : ''}`
-      : (m.family === 'h3_image' ? `Picture ${i + 1}` : i === 0 ? 'Drop a picture or click' : `Picture ${i + 1}`)}</div>`;
-    const lib = () => (wake.loraLib?.loras || []).filter(e => e.family === m.family);
-    // LoRA slots: the video Playground's picture slots + library grid, only the model's family
-    const entryOf = i => (wake.loraLib?.loras || []).find(e => e.id === p.loras[i].id) || null;
-    const slider = e => !!e && e.strength_min < 0;  // a slider LoRA (negative recommended min): the bar spans its own range, e.g. −15…15
-    const smin = e => slider(e) ? e.strength_min : 0, smax = e => slider(e) ? e.strength_max : 2;
-    const band = e => e && !slider(e) ? `--lo:${e.strength_min / 2 * 100}%;--hi:${e.strength_max / 2 * 100}%` : '';
-    const pic = e => e?.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${esc(e.picture)}" alt="" loading="lazy">` : `<span class="ph">${esc((e?.name || '?').slice(0, 1))}</span>`;
-    const kw3 = e => (e.keywords || '').split(',').map(w => w.trim()).filter(Boolean).slice(0, 3);
-    const lora = i => { const e = entryOf(i), bad = e?.missing; return `<div class="pl-lora${e ? ' on' : ''}" data-i="${i}">
-        <button type="button" class="pl-lpic" data-a="pick" title="${e ? esc(e.name + (e.info ? '\n\n' + e.info : '') + '\n\nClick to change') : 'Pick a LoRA'}" aria-label="LoRA ${i + 1}: ${e ? esc(e.name) : 'none'}, pick">
-          ${e ? pic(e) : `<span class="empty">+</span>`}</button>
-        <div class="pl-ldet">${e ? `<div class="pl-lname"><b title="${esc(e.name)}">${esc(e.name)}</b>${bad ? '<span class="bad">file missing</span>' : ''}
-          ${e.keywords ? `<button type="button" class="pl-lbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add the keywords to the prompt">+T</button>` : ''}
-          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add its prompt: ${esc(e.prompt)}" aria-label="Add the LoRA's prompt to the prompt">+P</button>` : ''}
-          <button type="button" class="pl-lbtn" data-a="clear" title="Remove" aria-label="Remove LoRA ${i + 1}">✕</button></div>
-          ${kw3(e).length ? `<div class="pl-lkw" title="${esc(e.keywords)}">${kw3(e).map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}
-          <div class="pl-lstr"><input type="range" class="banded" style="${band(e)}" min="${smin(e)}" max="${smax(e)}" step="${slider(e) ? 0.25 : 0.05}" value="${p.loras[i].strength}" title="Strength · recommended ${e.strength_min}–${e.strength_max}" aria-label="Strength LoRA ${i + 1}"><output>${(+p.loras[i].strength).toFixed(2)}</output></div>`
-          : `<span class="pl-lnone">LoRA ${i + 1}<small>Click the square to pick one</small></span>`}</div></div>`; };
-    const fmtRun = sec => { const t = Math.round(sec || 0); return t ? (t >= 60 ? `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')} s` : `${t} s`) : ''; };
-    const label = c => [c.model.replace(/\s*\(.*\)$/, ''), c.seed != null && `seed ${c.seed}`].filter(Boolean).join(' · ');
-    const tile = (c, i) => `<button type="button" class="pl-clip" draggable="true" data-i="${i}" aria-label="${esc(label(c))}"><span class="pic"><img src="${esc(url(c.image))}" alt="" loading="lazy" draggable="false"><i class="pl-star${c.cover ? ' on' : ''}" role="button" tabindex="0" data-a="star" aria-label="${c.cover ? 'Unstar' : 'Star: cover of this playground'}" title="${c.cover ? 'Starred: the gallery shows this picture' : 'Star: show this picture in the gallery and first here'}">${c.cover ? '★' : '☆'}</i>${c.size ? `<em class="res">${esc(c.size.replace('x', '×'))}</em>` : ''}<i class="pl-del" role="button" tabindex="0" data-a="del" aria-label="Delete picture" title="Delete picture">${ACT_ICON.trash}</i></span><small>${esc(label(c))}</small></button>`;
-    box.innerHTML = `<div class="pl-left">
-        <section class="pl-box"><div class="pl-prompt-head"><span class="pl-ph-left"><button type="button" class="sb-quiet pl-back" id="ipl-back" title="Back to the playgrounds" aria-label="Back to the playgrounds">←</button><label class="pl-l" for="ipl-prompt" style="margin:0">Prompt</label></span><span class="pl-ph-acts"><span class="sb-saved" id="ipl-saved" aria-live="polite"></span><button type="button" class="sb-quiet pl-writer" id="ipl-edit" title="Edit the prompt large">✎ Edit</button>${(m.prompt_default || '').trim() ? `<button type="button" class="sb-quiet pl-writer" id="ipl-defp" title="Put the model's default in front: ${esc(m.prompt_default.trim())}">+ Default</button>` : ''}</span></div>
-          <textarea id="ipl-prompt" placeholder="${m.family === 'qwen_edit' ? 'What to change …' : 'What the picture shows …'}">${esc(p.prompt)}</textarea>
-          ${m.negative ? `<label class="pl-l" for="ipl-neg">Negative</label><textarea id="ipl-neg" style="min-height:70px">${esc(p.negative)}</textarea>` : ''}</section>
-        ${nIn ? `<section class="pl-box"><label class="pl-l">${esc(m.inputs.label)}</label><div class="ipl-ins">${Array.from({ length: nIn }, (_, i) => inSlot(i)).join('')}</div><input type="file" id="ipl-file" accept="image/png,image/jpeg,image/webp" hidden></section>` : ''}
-        <div class="ipl-live" id="ipl-live" hidden></div>
-      </div>
-      <div class="pl-right">
-        <section class="pl-box"><div class="pl-grid">
-          <div><label class="pl-l" for="ipl-model">Model</label><select id="ipl-model">${opt(o.models, p.model)}</select></div>
-          <div class="pl-asp"${m.helper ? ' hidden' : ''}><label class="pl-l" for="pl-asp-btn">Aspect</label><button type="button" class="pl-asp-btn" id="pl-asp-btn" aria-haspopup="true" aria-expanded="false" aria-controls="pl-aspect" title="${esc(p.size.replace('x', '×'))} px">${plAspectIcon(ratioOf(p.size))}<span>${esc(ratioOf(p.size))}</span></button>
-            <div class="pl-asp-pop" id="pl-aspect" role="group" aria-label="Aspect" hidden>${[...m.sizes].sort((x, y) => Object.keys(PL_ASPECT).indexOf(ratioOf(x)) - Object.keys(PL_ASPECT).indexOf(ratioOf(y))).map(z => `<button type="button" class="ratio" data-v="${esc(z)}" aria-pressed="${z === p.size}" title="${esc(z.replace('x', '×'))} px">${plAspectIcon(ratioOf(z))}<span>${esc(ratioOf(z))}</span></button>`).join('')}</div></div></div>
-          <p class="pl-hint">${esc(m.note || '')}</p>
-          <div class="ipl-params">${basic}</div>
-          ${adv ? `<details><summary>Advanced</summary><div class="ipl-params">${adv}</div></details>` : ''}</section>
-        <section class="pl-box pl-loras"><b>LoRAs</b><div class="pl-lpair">${p.loras.map((_, i) => lora(i)).join('')}</div></section>
-        <div class="pl-runrow ipl-run"><div class="pl-engine"><label class="pl-l" for="ipl-seed">Seed</label><input id="ipl-seed" inputmode="numeric" autocomplete="off" placeholder="random" value="${p.seed ?? ''}" title="Empty: random. Batch pictures use seed, seed+1, …"></div>
-          <div class="pl-engine"><label class="pl-l" for="ipl-count">Pictures</label><select id="ipl-count">${opt(Array.from({ length: m.max_count || 1 }, (_, i) => i + 1), p.count)}</select></div>
-          <div class="pl-engine"><label class="pl-l" for="pl-engine">Keep warm</label><select id="pl-engine">${PL_ENGINES.map(([v, t]) => `<option value="${v}"${plEngine() === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div></div>
-        <button type="button" class="pl-render" id="pl-render">Render</button>
-        <button type="button" class="sb-quiet danger pl-stop" id="pl-stop" hidden>Stop</button>
-      </div>
-      <div class="pl-prog ipl-wide" id="pl-prog"><i id="pl-bar"></i><span id="pl-prog-text">Ready.</span></div>
-      <div class="pl-strip ipl-wide" id="ipl-shelf">${shelf.length ? shelf.map(tile).join('') : '<span class="empty">Your renders land here. Drag one onto an input slot to edit it further.</span>'}</div>
-      <dialog class="wake-dialog pl-modal" id="ipl-view"></dialog>
-      <dialog class="wake-dialog pl-modal pl-pe pe-plain" id="ipl-pe"></dialog>
-      <dialog class="wake-dialog pl-modal" id="pl-lpick"></dialog>`;
-    const saved = t => $('ipl-saved').textContent = t;
-    const body = () => ({ id: p.id, model: p.model, params: p.params, size: p.size, prompt: p.prompt, negative: p.negative, seed: p.seed ?? null, count: p.count, loras: p.loras.map(l => ({ id: l.id || '', strength: l.strength })) });
-    let timer;
-    const persist = () => { clearTimeout(timer); saved('Saving …'); timer = setTimeout(async () => { try { await post('/api/image_playground/save', body()); saved('Saved'); } catch (e) { saved(e.message); } }, 400); };
-    const swap = async req => { try { wake.iplay = await post('/api/image_playground/save', { id: p.id, ...req }); paintIPlay(); } catch (e) { saved(e.message); } };
-    $('ipl-back').onclick = () => showWake('local');
-    $('ipl-prompt').oninput = e => { p.prompt = e.target.value; persist(); };
-    // big prompt editor, like the video Playground's ✎ Edit — plain text for now (no marks); typing here is typing in the prompt
-    $('ipl-edit').onclick = () => {
-      const dlg = $('ipl-pe');
-      dlg.innerHTML = `<div class="gal-head"><div class="pl-mtitle"><h2 class="h">Prompt</h2><p class="pl-facts">${esc(m.label || p.model || '')}</p></div>
-          <span class="pl-icons"><button type="button" class="wake-open pl-ico" data-a="close" title="Close (Esc)" aria-label="Close">${ACT_ICON.close}</button></span></div>
-        <div class="pe-wrap"><textarea class="pe-ta" spellcheck="false" aria-label="Prompt" placeholder="${esc($('ipl-prompt').placeholder)}"></textarea></div>`;
-      const ta = dlg.querySelector('.pe-ta');
-      ta.value = p.prompt || '';
-      ta.oninput = () => { p.prompt = ta.value; $('ipl-prompt').value = ta.value; persist(); };
-      dlg.onclick = e => { if (e.target === dlg || e.target.closest('[data-a="close"]')) dlg.close(); };
-      dlg.onclose = () => { $('ipl-prompt').value = p.prompt || ''; };
-      dlg.showModal();
-      ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = 0;
-    };
-    if ($('ipl-defp')) $('ipl-defp').onclick = () => {  // the model's default prompt in front, once (not when it already starts with it)
-      const d = m.prompt_default.trim().replace(/,\s*$/, ''), ta = $('ipl-prompt'), cur = ta.value.trim();
-      if (cur.startsWith(d)) return toast('The prompt already starts with the default.');
-      ta.value = cur ? `${d}, ${cur.replace(/^,\s*/, '')}` : `${d}, `; p.prompt = ta.value; persist(); ta.focus();
-    };
-    if ($('ipl-neg')) $('ipl-neg').oninput = e => { p.negative = e.target.value; persist(); };
-    $('ipl-seed').oninput = e => { const v = e.target.value.trim(); p.seed = v === '' ? null : v; persist(); };
-    $('ipl-count').onchange = e => { p.count = +e.target.value; persist(); };
-    const aspPop = $('pl-aspect'), aspBtn = $('pl-asp-btn');
-    const aspShow = open => { aspPop.hidden = !open; aspBtn.setAttribute('aria-expanded', String(open)); };
-    aspBtn.onclick = () => aspShow(aspPop.hidden);
-    aspPop.onkeydown = e => { if (e.key === 'Escape') { aspShow(false); aspBtn.focus(); } };
-    document.addEventListener('pointerdown', e => { if (!e.target.closest?.('.pl-asp') && $('pl-aspect')) $('pl-aspect').hidden = true; }, { capture: true, once: true });
-    aspPop.onclick = e => {
-      const b = e.target.closest('.ratio[data-v]');
-      if (!b) return;
-      p.size = b.dataset.v;
-      aspPop.querySelectorAll('.ratio').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      aspBtn.innerHTML = `${plAspectIcon(ratioOf(p.size))}<span>${esc(ratioOf(p.size))}</span>`; aspBtn.title = p.size.replace('x', '×') + ' px';
-      aspShow(false); persist();
-    };
-    $('ipl-model').onchange = e => { clearTimeout(timer); swap({ model: e.target.value }); };  // the server swaps untouched default prompts for the new model's
-    box.querySelectorAll('.ipl-params').forEach(el => {
-      el.oninput = e => {
-        const r = e.target.closest('input[type=range][data-k]');
-        if (!r) return;
-        p.params[r.dataset.k] = +r.value; r.nextElementSibling.textContent = r.value; persist();
-      };
-      el.onchange = e => {
-        const t = e.target.closest('input[type=checkbox][data-t]');
-        if (!t) return;
-        p.params[t.dataset.t] = t.checked; persist();
-      };
-      el.onclick = e => {
-        const b = e.target.closest('.seg button');
-        if (!b) return;
-        const k = b.closest('.seg').dataset.k, s = m.params[k];
-        p.params[k] = s.choices.find(c => String(c) === b.dataset.v);
-        b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-        persist();
-      };
-    });
-    const setLoras = () => { clearTimeout(timer); swap({ ...body(), loras: p.loras }); };
-    const openLoraPick = i => {
-      const dlg = $('pl-lpick'), list = lib();
-      dlg.innerHTML = `<div class="gal-head"><h2 class="h">LoRA ${i + 1}</h2><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></div>
-        ${list.length ? `<div class="pl-lgrid">${list.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in another slot"' : `title="${esc(x.info || x.name)}"`}>
-            <span class="pic">${pic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small>${x.prompt ? `<span class="pl-lprompt" title="${esc(x.prompt)}">${esc(x.prompt)}</span>` : ''}<em>${x.strength_min}–${x.strength_max}</em></button>`).join('')}</div>`
-          : `<p class="hint">No ${esc(o.families?.[m.family] || m.family)} LoRAs yet. Upload them in ⚙ Settings.</p>`}`;
-      dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
-      dlg.querySelectorAll('.pl-ltile').forEach(t => t.onclick = () => {
-        const e = list.find(x => x.id === t.dataset.id);
-        p.loras[i] = { id: e.id, strength: Math.round((e.strength_min + e.strength_max) / 2 * 20) / 20 };  // starts mid-range
-        dlg.close(); setLoras();
-      });
-      dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
-      dlg.showModal();
-    };
-    box.querySelectorAll('.pl-lora').forEach(el => {
-      const i = +el.dataset.i, range = el.querySelector('input[type=range]'), out = el.querySelector('output');
-      if (range) range.oninput = () => { p.loras[i].strength = +range.value; out.textContent = (+range.value).toFixed(2); persist(); };
-      el.querySelector('[data-a="pick"]').onclick = () => openLoraPick(i);
-      const clear = el.querySelector('[data-a="clear"]');
-      if (clear) clear.onclick = () => { p.loras[i] = { id: '', strength: 1.0 }; setLoras(); };
-      const kw = el.querySelector('[data-a="kw"]');
-      if (kw) kw.onclick = () => {
-        const words = entryOf(i)?.keywords || '', ta = $('ipl-prompt');
-        if (!words || ta.value.includes(words)) return;
-        ta.value = (ta.value.trim() ? ta.value.trimEnd() + ', ' : '') + words; p.prompt = ta.value; persist();
-      };
-      const lp = el.querySelector('[data-a="lp"]');
-      if (lp) lp.onclick = () => {
-        const words = entryOf(i)?.prompt || '', ta = $('ipl-prompt');
-        if (!words || ta.value.includes(words)) return;
-        ta.value = (ta.value.trim() ? ta.value.trimEnd().replace(/,$/, '') + ', ' : '') + words; p.prompt = ta.value; persist();
-      };
-    });
-    // inputs: click / drop a file, or drag a shelf picture in ("use as input", G7)
-    let pick = 0;
-    // a new first picture sets the aspect to the model's nearest size (log distance, like the video Playground's start
-    // frame), so img2img / edits are not cropped; the other slots don't count, the user can still pick another
-    const matchAspect = async () => {
-      const st = wake.iplay, mm = o.models.find(x => x.id === st.model), first = st.inputs[0];
-      if (!first || !mm) return;
-      const im = new Image(); im.src = url(`playground/${st.id}/${first}`);
-      try { await im.decode(); } catch { return; }
-      const r = Math.log(im.naturalWidth / im.naturalHeight), d = z => { const [w, h] = z.split('x').map(Number); return Math.abs(r - Math.log(w / h)); };
-      const best = mm.sizes.reduce((x, z) => d(z) < d(x) ? z : x);
-      if (best === st.size) return;
-      try { wake.iplay = await post('/api/image_playground/save', { id: st.id, size: best }); } catch { return; }
-      await paintIPlay();
-      toast(`Aspect → ${ratioOf(best)} (matches the picture)`);
-    };
-    const took = async (st, k) => { wake.iplay = st; await paintIPlay(); if (k === 0) matchAspect(); };
-    const send = file => {
-      if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return saved('A PNG, JPEG or WebP picture, please.');
-      const fr = new FileReader(), k = pick;
-      fr.onload = async () => { try { await took(await post('/api/image_playground/input', { id: p.id, slot: k, data: fr.result }), k); } catch (e) { saved(e.message); } };
-      fr.readAsDataURL(file);
-    };
-    box.querySelectorAll('.ipl-ins .pl-drop').forEach(d => {
-      const k = +d.dataset.slot;
-      d.onclick = e => {
-        if (e.target.closest('.x')) { post('/api/image_playground/input', { id: p.id, slot: k, data: null }).then(st => { wake.iplay = st; paintIPlay(); }, err => saved(err.message)); return; }
-        pick = k; $('ipl-file').value = ''; $('ipl-file').click();
-      };
-      d.ondragover = e => { e.preventDefault(); d.classList.add('over'); };
-      d.ondragleave = () => d.classList.remove('over');
-      d.ondrop = async e => {
-        e.preventDefault(); d.classList.remove('over');
-        const i = e.dataTransfer.getData('text/x-ipl-image');
-        if (i !== '') { try { await took(await post('/api/image_playground/use_as_input', { id: p.id, slot: k, image: shelf[+i].image }), k); } catch (err) { saved(err.message); } return; }
-        pick = k; send(e.dataTransfer.files[0]);
-      };
-    });
-    if ($('ipl-file')) $('ipl-file').onchange = e => send(e.target.files[0]);
-    // shelf: the video shelf's cards; a click opens the big view (the video player's layout), drag one onto an input slot
-    const deletePic = async (c, before, after) => {
-      if (!await ask({ title: 'Delete picture?', text: 'The picture and its settings are removed from disk and cannot be restored.', ok: 'Delete', danger: true, thumb: url(c.image) })) return;
-      try { await post('/api/image_playground/delete_image', { id: p.id, image: c.image }); } catch (err) { return alert(err.message); }
-      before?.(); wake.iplayImgs = null; await paintIPlay(); after?.();
-    };
-    const reopenNear = (list, c, key, open) => { const i = list.indexOf(c), n = list[i + 1] || list[i - 1]; return n ? () => { const f = open.list()?.find(x => x[key] === n[key]); if (f) open.fn(f); } : null; };
-    const view = c => {
-      const dlg = $('ipl-view'), free = p.inputs.findIndex(x => !x);
-      const facts = [fmtRun(c.render_seconds) && `Rendered in ${fmtRun(c.render_seconds)}`, c.seed != null && `Seed ${c.seed}`, c.size && c.size.replace('x', '×')].filter(Boolean);
-      dlg.innerHTML = `<div class="gal-head pl-mhead"><div class="pl-mtitle"><h2 class="h">${esc(c.model)}</h2>${facts.length ? `<p class="pl-facts">${esc(facts.join(' · '))}</p>` : ''}</div>
-          <span class="pl-icons"><button type="button" class="wake-open pl-ico" data-a="full" title="Fullscreen" aria-label="Fullscreen">${ACT_ICON.full}</button><a class="wake-open pl-ico" href="${esc(url(c.image))}" download title="Download" aria-label="Download">${ACT_ICON.open}</a><button type="button" class="wake-open pl-ico danger" data-a="del" title="Delete picture" aria-label="Delete picture">${ACT_ICON.trash}</button><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></span>
-          <div class="pl-mrow"><div class="pl-mbar" role="toolbar" aria-label="Picture actions">${nIn ? `<button type="button" class="wake-open pl-act" data-a="input" ${free < 0 ? 'disabled title="All input slots are full"' : 'title="Into the first free input slot"'}>${ACT_ICON.lastframe}Use as input</button>` : ''}<button type="button" class="wake-open pl-act" data-a="reuse" title="Model, settings, prompts, LoRAs, inputs and seed of this picture into the Playground">${ACT_ICON.variant}Use these settings</button><button type="button" class="wake-open pl-act" data-a="star" aria-pressed="${!!c.cover}">${c.cover ? '★ Starred' : '☆ Star'}</button></div></div></div>
-        <img class="ipl-big" src="${esc(url(c.image))}" alt="">${c.prompt ? `<div class="pl-cprompt"><p class="hint">${esc(c.prompt)}</p><button type="button" class="wake-open pl-ico" data-a="copy" title="Copy prompt" aria-label="Copy prompt">${ACT_ICON.copy}</button></div>` : ''}`;
-      dlg.onclick = async e => {
-        if (e.target === dlg) return dlg.close();
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        try {
-          if (a === 'close') dlg.close();
-          if (a === 'full') dlg.querySelector('.ipl-big').requestFullscreen?.();
-          if (a === 'copy') { try { await navigator.clipboard.writeText(c.prompt); toast('Prompt copied'); } catch { toast('Could not copy', true); } }
-          if (a === 'del') deletePic(c, () => dlg.close(), reopenNear(shelf, c, 'image', { list: () => Array.isArray(wake.iplayImgs) ? wake.iplayImgs : [], fn: x => wake.iplView?.(x) }));
-          if (a === 'star') { await post('/api/image_playground/star_image', { id: p.id, image: c.image, starred: !c.cover }); dlg.close(); wake.iplayImgs = null; paintIPlay(); }
-          if (a === 'input') { const st = await post('/api/image_playground/use_as_input', { id: p.id, slot: free, image: c.image }); dlg.close(); took(st, free); }
-          if (a === 'reuse') {
-            if (!await ask({ title: 'Use these settings?', text: 'Model, settings, prompts, LoRAs, inputs and seed of this picture replace what is in the Playground now.', ok: 'Use them', thumb: url(c.image) })) return;
-            clearTimeout(timer);
-            wake.iplay = await post('/api/image_playground/reuse', { id: p.id, image: c.image }); dlg.close(); await paintIPlay(); toast('Settings taken from the picture');
-          }
-        } catch (err) { toast(err.message, true); }
-      };
-      shelfNav(dlg, shelf, c, view);
-      dlg.showModal();
-    };
-    wake.iplView = view;  // the current paint's opener (reopenNear after a delete)
-    // hover: the card grows over the shelf like the video shelf's (fixed, ×2.4 upwards, same handlers); it closes when the
-    // pointer leaves it, on a shelf scroll and on every repaint
-    let zoom, zoomWait;
-    const closeZoom = () => { clearTimeout(zoomWait); if (zoom?.dataset.drag) return; zoom?.remove(); zoom = null; };
-    wake.plCloseZoom?.(); wake.plCloseZoom = closeZoom;
-    $('ipl-shelf').onscroll = closeZoom;
-    const wirePic = (t, c) => {
-      t.ondragstart = e => { e.dataTransfer.setData('text/x-ipl-image', t.dataset.i); e.dataTransfer.effectAllowed = 'copy'; };
-      t.onclick = async e => {
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        closeZoom();
-        if (a === 'del') return deletePic(c);
-        if (a === 'star') {
-          try { await post('/api/image_playground/star_image', { id: p.id, image: c.image, starred: !c.cover }); } catch (err) { return toast(err.message, true); }
-          wake.iplayImgs = null; return paintIPlay();
-        }
-        view(c);
-      };
-    };
-    box.querySelectorAll('#ipl-shelf .pl-clip').forEach(t => {
-      const c = shelf[+t.dataset.i];
-      wirePic(t, c);
-      t.onpointerenter = e => {
-        if (e.pointerType !== 'mouse') return;
-        clearTimeout(zoomWait);
-        zoomWait = setTimeout(() => {
-          closeZoom();
-          const r = t.getBoundingClientRect(), x = r.left < 110 ? 'left' : innerWidth - r.right < 110 ? 'right' : 'center';
-          const here = zoom = document.createElement('div');
-          here.className = 'pl-zoom';
-          here.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;transform-origin:${x} bottom`;
-          here.innerHTML = tile(c, t.dataset.i);
-          const z = here.firstElementChild;
-          wirePic(z, c);
-          z.addEventListener('dragstart', () => { here.dataset.drag = '1'; here.style.pointerEvents = 'none'; requestAnimationFrame(() => here.style.opacity = '0'); });
-          z.ondragend = () => { delete here.dataset.drag; closeZoom(); };
-          here.onpointerleave = () => { if (zoom === here && !here.dataset.drag) closeZoom(); };
-          document.body.append(here);
-          requestAnimationFrame(() => here.classList.add('on'));
-        }, 120);
-      };
-      t.onpointerleave = () => clearTimeout(zoomWait);  // once open, the big one closes on its own leave
-    });
-    $('pl-render').onclick = async () => {
-      if ((m.inputs?.min || 0) > p.inputs.filter(Boolean).length) return saved(`${m.label} needs at least ${m.inputs.min} picture${m.inputs.min === 1 ? '' : 's'}.`);
-      clearTimeout(timer);
-      try { await post('/api/image_playground/save', body()); saved('Saved'); } catch (e) { return saved(e.message); }
-      plStart('/api/image_playground/render', { id: p.id, engine: plEngine() }, 'Image');
-    };
-    $('pl-engine').onchange = e => { try { localStorage.setItem('morpheus.plEngine', e.target.value); } catch {} };
-    $('pl-stop').onclick = () => { $('pl-stop').disabled = true; $('pl-stop').textContent = 'Stopping …'; post('/api/image_playground/stop', { job: wake.plJob?.id }); };
-    paintPlayProgress();
   }
 
   async function openBoard(id) {
@@ -7160,15 +6104,15 @@
   if (location.pathname.startsWith('/mansion/')) state.forge = 'mansion';
   {
     const old = location.pathname.match(/^\/dawnforge\/playground\/([^/]+)/);  // the Playground moved to Local (2026-11-15)
-    if (old) history.replaceState(null, '', '/local/playground/' + old[1]);
-    const lm = location.pathname.match(/^\/local(?:\/(playground|image|studio)\/([^/]+))?\/?$/);
+    if (old) history.replaceState(null, '', '/local');
+    if (/^\/local\/(playground|image)\//.test(location.pathname)) history.replaceState(null, '', '/local');  // the old Video / Image pages are gone: the gallery (seed studio_only)
+    const lm = location.pathname.match(/^\/local(?:\/(studio)\/([^/]+))?\/?$/);
     if (lm?.[1] === 'studio') { state.forge = 'local'; wake.view = 'splay'; wake.playId = wake.studio = lm[2]; }
-    else if (lm) { state.forge = 'local'; wake.view = lm[2] ? (lm[1] === 'image' ? 'iplay' : 'play') : 'local'; if (lm[2]) wake.playId = lm[2]; }
+    else if (lm) { state.forge = 'local'; wake.view = 'local'; }
     const m = location.pathname.match(/^\/dawnforge(?:\/([^/]+)(?:\/([^/]+))?)?/);
     if (m) {
       state.forge = 'wake';
-      wake.view = !m[1] ? 'home' : m[1] === 'clips' ? 'clips' : m[1] === 'playground' ? (m[2] ? 'play' : 'home') : 'board';
-      if (wake.view === 'play') wake.playId = m[2];
+      wake.view = !m[1] ? 'home' : m[1] === 'clips' ? 'clips' : 'board';
       if (wake.view === 'board') store.set('wake.board', m[1]);
     }
   }

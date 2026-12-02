@@ -524,6 +524,6 @@ def heart_image(req: dict) -> dict:
     return {"ok": True, "hearts": hearts}
 
 
-ACTIONS = {"new": new, "save": save, "input": input_picture, "use_as_input": use_as_input, "delete_image": delete_image,
+ACTIONS = {"save": save, "input": input_picture, "use_as_input": use_as_input, "delete_image": delete_image,
            "star_image": star_image, "heart_image": heart_image, "reuse": reuse,
            "mask": mask_picture}

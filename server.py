@@ -618,6 +618,15 @@ def progress_for(req: dict):
     return update
 
 
+def studio_merge(req):
+    """Gallery drag and drop (studio.merge), not while a render of either Studio runs: its result would land in a folder
+    that is gone."""
+    ids = {str(req.get("id", "")), str(req.get("source", ""))}
+    if any(j.get("state") == "running" and j.get("play") in ids for j in list(JOBS.values())):
+        raise ValueError("A render is running in one of these Studios. Merge them when it is done.")
+    return studio.merge(req)
+
+
 def background(job: dict, handler, req: dict) -> None:
     req["_job"] = job
     try:
@@ -1078,7 +1087,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.wake_stop,
                     "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.wake_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
-                    **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}}
+                    **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
         if self.path not in handlers:
             return self.send_error(404)
         try:
@@ -1088,7 +1097,7 @@ class Handler(BaseHTTPRequestHandler):
                                                      "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
-                JOBS[job_id] = {"state": "running"}
+                JOBS[job_id] = {"state": "running", "play": str(req.get("id") or "")}  # play: a Studio merge waits for it
                 threading.Thread(target=background, args=(JOBS[job_id], handler, req), daemon=True).start()
                 return self.send_json({"job": job_id})
             self.send_json(handler(req))

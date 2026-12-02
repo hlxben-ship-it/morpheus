@@ -865,14 +865,7 @@ def list_all() -> list:
             st = json.loads(js.read_text(encoding="utf-8-sig"))
         except (OSError, ValueError):
             continue
-        if st.get("kind") == "image":  # Image Playground (image_playground.py): the starred or newest picture is the mini
-            imgs = [p for p in (js.parent / "images").glob("*.png")] if (js.parent / "images").is_dir() else []
-            cover = js.parent / str(st.get("cover") or "-")
-            pick = cover if st.get("cover") and cover.is_file() else max(imgs, key=lambda p: p.stat().st_mtime, default=None)
-            out.append({"id": js.parent.name, "kind": "image", "created": st.get("created", ""),
-                        "updated": st.get("updated") or st.get("created", ""), "model": st.get("model", ""),
-                        "prompt": (st.get("prompt") or "").strip()[:120], "clips": len(imgs), "starred": bool(st.get("starred")),
-                        "thumb": pick.relative_to(morpheus.OUTPUT).as_posix() if pick else "", "video": ""})
+        if st.get("kind") != "studio":  # seed studio_only: only Studios are listed (the page opens nothing else)
             continue
         clips_dir = js.parent / "clips"
         metas = sorted(clips_dir.glob("*.json")) if clips_dir.is_dir() else []
@@ -993,6 +986,8 @@ def use_clip(req: dict) -> dict:
     params = pm.resolve(schema, meta.get("params") or {}) if schema else meta.get("params") or {}  # an old clip's stale params are dropped
     upd = {"id": play_id, "model": model["id"], "params": params, "prompt": meta.get("prompt", ""),
            "loras": loras, "seed": meta.get("seed"), "main_first": meta.get("main_first", True)}
+    if not schema:  # a model taken out since (e.g. the H3 shootout losers): the rest still opens, on the current model
+        del upd["model"], upd["params"]
     if isinstance(res, dict) and res.get("id"):
         upd["resolution"] = res["id"]
     if duration in LISTS["durations"]:
@@ -1011,4 +1006,4 @@ def use_clip(req: dict) -> dict:
     return load(write(state)["id"])
 
 
-ACTIONS = {"star_clip": star_clip, "star": star, "delete": delete, "last_frame": last_frame, "loop": loop_clip, "cut": cut_clip, "new": new, "save": save, "frame": frame, "ref": ref, "inspect": inspect, "delete_clip": delete_clip, "use_clip": use_clip, "remix_export": export_remix, "remaster_plan": remaster_plan}
+ACTIONS = {"star_clip": star_clip, "star": star, "delete": delete, "last_frame": last_frame, "loop": loop_clip, "cut": cut_clip, "save": save, "frame": frame, "ref": ref, "inspect": inspect, "delete_clip": delete_clip, "use_clip": use_clip, "remix_export": export_remix, "remaster_plan": remaster_plan}

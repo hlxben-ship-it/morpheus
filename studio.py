@@ -13,6 +13,7 @@ from the working state when another tile opens. Run only from a draft; the draft
 import base64
 import json
 import re
+import shutil
 
 import image_models as im
 import image_playground
@@ -345,4 +346,152 @@ def resharpen_last(req: dict) -> dict:
 
 RESHARPEN = "muse_resharpen"
 
-ACTIONS = {"new": new, "side": side, "resharpen_last": resharpen_last, "picture_frame": picture_frame, "open": open_tile, "new_draft": new_draft, "delete_draft": delete_draft, "info": info, "rename": rename}
+
+# ---- Studio only (seed studio_only): the old Video and Image playgrounds become Studios ----
+
+KEEP_TOP = ("id", "created", "updated", "starred", "cover")
+NO_DEFAULTS = {"prompt": "", "negative": ""}  # an old prompt already holds the model's default text: don't join it twice
+
+
+def migrate(play_id: str) -> str:
+    """One old playground → a Studio, same id and folder, the clips and pictures untouched. Returns what it was: "video"
+    (also one without "kind", Dawnforge era), "image", "studio" (left alone), or "deleted" (an Image playground without a
+    picture, Grill #4). playground.json.pre_studio keeps the old file. Its working settings become draft 1 (_migrate)."""
+    d = playground.folder(play_id)
+    path = d / "playground.json"
+    try:
+        st = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        raise ValueError("This playground does not exist.")
+    kind = st.get("kind") or "video"
+    if kind == "studio":
+        return kind
+    if kind not in ("video", "image"):
+        raise ValueError(f"Unknown playground kind {kind!r}.")
+    if kind == "image" and not any((d / "images").glob("*.png")):
+        shutil.rmtree(d)
+        return "deleted"
+    backup = path.with_name("playground.json.pre_studio")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    if kind == "video":
+        new_st = {**st, "kind": "studio", "side": "video", "defaults": NO_DEFAULTS, "image": image_half(play_id)}
+    else:
+        video = {k: v for k, v in playground.fresh_state(play_id).items() if k not in ("id", "kind", "created")}
+        half = {k: v for k, v in st.items() if k not in KEEP_TOP + ("kind",)}
+        new_st = {**{k: st[k] for k in KEEP_TOP if k in st}, **video, "kind": "studio", "side": "image",
+                  "image": {**half, "defaults": NO_DEFAULTS}}
+    _dump(path, new_st)
+    _raw(play_id)  # drafts: the working state becomes draft 1
+    done = json.loads(path.read_text(encoding="utf-8"))
+    done["updated"] = st.get("updated") or st.get("created", "")  # the gallery keeps its order
+    _dump(path, done)
+    return kind
+
+
+def _dump(path, st: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(st, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def migrate_all() -> dict:
+    """Every playground in output/playground; a second run changes nothing. {id: what it was}."""
+    return {js.parent.name: migrate(js.parent.name) for js in sorted(playground.ROOT.glob("*/playground.json"))}
+
+
+# ---- merge (seed studio_only, gallery drag and drop): Studio A dropped on Studio B moves everything of A into B ----
+
+MOVE_DIRS = ("clips", "images", "remix")
+
+
+def _group(name: str) -> str:
+    """Files that belong together keep one stem: x.mp4 / x.json / x_thumb.jpg, x.png / x.json."""
+    stem = name.rsplit(".", 1)[0]
+    return stem[: -len("_thumb")] if stem.endswith("_thumb") else stem
+
+
+def _plan_moves(src_dir, dst_dir) -> dict:
+    """{old relative path: new relative path} for every file of A; a name B already has gets "_m<n>" (the whole group)."""
+    moves = {}
+    for sub in ("",) + MOVE_DIRS:
+        d = src_dir / sub if sub else src_dir
+        if not d.is_dir():
+            continue
+        files = [f for f in d.iterdir() if f.is_file() and not f.name.startswith("playground.json")]
+        for stem in sorted({_group(f.name) for f in files}):
+            group = [f for f in files if _group(f.name) == stem]
+            new, n = stem, 1
+            while any((dst_dir / sub / (new + f.name[len(stem):])).exists() for f in group):
+                n += 1
+                new = f"{stem}_m{n}"
+            for f in group:
+                rel = f"{sub}/{f.name}" if sub else f.name
+                moves[rel] = f"{sub}/{new}{f.name[len(stem):]}" if sub else new + f.name[len(stem):]
+    return moves
+
+
+def _rewrite(v, src: str, dst: str, moves: dict):
+    """A's references inside a sidecar / draft / timeline, made to point at B (and at a renamed file)."""
+    if isinstance(v, dict):
+        return {_rewrite(k, src, dst, moves): (dst if k == "playground" and x == src else _rewrite(x, src, dst, moves)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_rewrite(x, src, dst, moves) for x in v]
+    if not isinstance(v, str):
+        return v
+    pre_src, pre_dst = f"playground/{src}/", f"playground/{dst}/"
+    if v.startswith(pre_src):
+        rest = v[len(pre_src):]
+        return pre_dst + moves.get(rest, rest)
+    return moves.get(v, v)
+
+
+def merge(req: dict) -> dict:
+    """Drop Studio "source" on Studio "id": its clips, pictures, input frames and exports move into it (renamed only on a
+    clash), sidecars are rewritten to the new home, its drafts become extra drafts, its Remix timeline goes on the end of
+    this one's, then the source is gone (Grill: move, drafts + timeline along, no dialog)."""
+    dst, src = str(req.get("id", "")), str(req.get("source", ""))
+    if not src or src == dst:
+        raise ValueError("Drop a Studio on another one.")
+    t, s = _raw(dst), _raw(src)  # both must be Studios (old ones were migrated)
+    src_dir, dst_dir = playground.folder(src), playground.folder(dst)
+    moves = _plan_moves(src_dir, dst_dir)
+    for old, new in moves.items():
+        target = dst_dir / new
+        target.parent.mkdir(parents=True, exist_ok=True)
+        (src_dir / old).replace(target)
+        if target.suffix == ".json" and target.parent.name in ("clips", "images"):
+            meta = json.loads(target.read_text(encoding="utf-8-sig"))
+            _dump(target, _rewrite(meta, src, dst, moves))
+    rw = lambda v: _rewrite(v, src, dst, moves)
+    names = dict(t.get("names") or {})
+    for ref, name in (s.get("names") or {}).items():
+        if not is_draft(ref):
+            names[rw(ref)] = name
+    _stash(s)  # the source's open draft keeps its latest edits
+    for ref, d in (s.get("drafts") or {}).items():
+        new_ref = _add_draft(t, rw(d.get("settings") or {}), rw(d.get("from")))
+        if (s.get("names") or {}).get(ref):
+            names[new_ref] = s["names"][ref]
+    t["names"] = names
+    t["remix"] = list(t.get("remix") or []) + rw(list(s.get("remix") or []))
+    t["hearts"] = {**(t.get("hearts") or {}), **rw(s.get("hearts") or {})}
+    if not t.get("cover") and s.get("cover"):
+        t["cover"] = rw(s["cover"])
+    _put(t)
+    playground.delete({"id": src})
+    shown = sum(1 for k in moves if k.startswith(("clips/", "images/")) and k.endswith((".mp4", ".png")))
+    return {"ok": True, "moved": shown, "id": dst}
+
+
+
+ACTIONS = {"new": new, "merge": merge, "side": side, "resharpen_last": resharpen_last, "picture_frame": picture_frame, "open": open_tile, "new_draft": new_draft, "delete_draft": delete_draft, "info": info, "rename": rename}
+
+
+if __name__ == "__main__":  # python studio.py: the one-time migration (no render may run meanwhile)
+    import collections
+    res = migrate_all()
+    for pid, was in res.items():
+        if was != "studio":
+            print(pid, was)
+    print(dict(collections.Counter(res.values())))
