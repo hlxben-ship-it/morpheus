@@ -551,14 +551,9 @@
   body.wake-mode .side, body.wake-mode .main, body.yumeko-mode .side, body.yumeko-mode .main, body.mansion-mode .side, body.mansion-mode .main, body.cloud-mode .side, body.cloud-mode .main, body.settings-mode .side, body.settings-mode .main { display: none; }
   .yumeko-tab { grid-column: 1 / 3; min-height: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
   .wake { grid-column: 1 / 3; min-height: 0; overflow-y: auto; padding: 24px 16px 40px; }
-  .wake-in { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; }
   .wake h2 { margin: 0 0 4px; }
   .wake .field { display: block; margin-top: 18px; }
   .wake textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 400 14px/1.45 'IBM Plex Mono', monospace; }
-  .wake-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; padding: 2px; margin-top: 12px; }
-  .wake-pick { display: flex; gap: 14px; align-items: center; }
-  .wake-current { flex: 0 0 auto; width: 132px; height: 176px; padding: 0; border: 2px solid var(--accent); border-radius: 10px; overflow: hidden; background: var(--raised); cursor: pointer; }
-  .wake-current img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .wake-open { padding: 9px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font: inherit; }
   .wake-dialog { margin: auto; width: min(860px, calc(100vw - 32px)); max-height: 84vh; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--text); }
   .wake-dialog { scrollbar-width: none; }
@@ -566,32 +561,16 @@
   .wake-dialog::backdrop { background: rgba(5, 3, 20, .7); }
   .wake-dialog { padding-top: 0; }
   .wake-dialog .gal-head { justify-content: space-between; position: sticky; top: 0; z-index: 1; margin: 0; padding: 18px 0 10px; background: var(--panel); }
-  .wake-pics button { padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); aspect-ratio: 1; cursor: pointer; }
-  .wake-pics button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 12px var(--glow); }
-  .wake-pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .wake-presets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .wake-presets button { text-align: left; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; }
-  .wake-presets button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 12px var(--glow); }
-  .wake-presets b { display: block; } .wake-presets small { color: var(--muted); }
-  .wake-go { margin-top: 18px; width: 100%; padding: 12px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 600 14px/1 Montserrat, sans-serif; cursor: pointer; }
-  .wake-go:disabled { opacity: .45; cursor: not-allowed; }
-  .wake-go.stop { background: var(--raised); color: var(--text); }
-  .wake-run { margin-top: 12px; } .wake-run .bar { display: block; height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin-bottom: 6px; }
-  .wake-run .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
-  .wake-err { color: var(--danger); margin-top: 12px; }
   .sb { --card: 72px; --pic: clamp(130px, calc((100vh - 500px) * .5625), 340px); max-width: 1560px; margin: 0 auto; display: grid; gap: 10px; }
   .sb > * { min-width: 0; }
   .wake:has(.sb) { padding-top: 10px; padding-bottom: 10px; }
-  #sb-board { display: grid; gap: 10px; min-width: 0; }
   .sb input, .sb select, .sb textarea { box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; }
   .sb input, .sb select { padding: 8px 10px; min-width: 0; }
   .sb textarea { display: block; width: 100%; padding: 10px 12px; line-height: 1.5; resize: vertical; }
   .sb :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .sb-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .sb-bar-board { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1; min-width: 0; }
-  .sb-bar-board select { max-width: 280px; font-weight: 600; }
   .sb-saved { font-size: 12px; color: var(--muted); }
-  /* Dawnforge home: the same shelves and peek tiles as Yumeko's start page (yumeko.html .shelf / .peek) */
+  /* Local gallery: the same shelves and peek tiles as Yumeko's start page (yumeko.html .shelf / .peek) */
   .sbh { padding: 6px 0 30px; }
   .sbh-shelf { margin: 0 0 30px; }
   .sbh-head { display: flex; align-items: baseline; gap: 12px; margin: 0 0 12px; }
@@ -636,7 +615,7 @@
   .sbh-cap b { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbh-cap small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sbh-empty { color: var(--muted); font-size: 14px; margin: 0; }
-  /* Dawnforge Playground: fills the window like an app (no page scroll) from 1000x720 up, flows and scrolls below */
+  /* Studio: fills the window like an app (no page scroll) from 1000x720 up, flows and scrolls below */
   .pl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 6px 0 24px; }
   .pl-left, .pl-right { display: grid; gap: 12px; align-content: start; min-width: 0; }
   .pl-box { display: grid; gap: 12px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); min-width: 0; }
@@ -1092,93 +1071,11 @@
   .sb-quiet:hover:not(:disabled) { background: var(--raised); color: var(--text); }
   .sb-quiet:disabled { opacity: .4; cursor: not-allowed; }
   .sb-quiet.danger { color: var(--danger); }
-  .sb-f { display: block; } .sb-f > span { display: block; margin-bottom: 6px; color: var(--muted); font-size: 13px; }
-  .sb-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
-  .sb-settings .sb-f { flex: 1 1 200px; } .sb-settings .grow { flex: 3 1 340px; } .sb-settings input { width: 100%; }
-  .sb-reel { border-radius: 12px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
-  .sb-sum { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
-  .sb-go { display: flex; align-items: center; gap: 6px; }
-  .sb .wake-go { width: auto; margin: 0; padding: 9px 18px; border-radius: 8px; font-size: 14px; }
-  .sb-progress:empty { display: none; } .sb-progress { padding: 10px 14px; border-top: 1px solid var(--line); } .sb-progress .wake-run, .sb-progress .wake-err { margin: 0; }
-  .sb-strip { display: flex; align-items: stretch; overflow-x: auto; padding: 8px 12px; background: var(--bg); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-  .sb-card { position: relative; flex: 0 0 auto; width: var(--card); padding: 0; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; font: inherit; text-align: left; outline: 2px solid transparent; outline-offset: 3px; }
-  .sb-card[aria-pressed="true"] { outline-color: var(--accent); }
-  .sb-card.drop { outline-color: var(--pink); }
-  .sb-card img, .sb-card .sb-empty { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; }
-  .sb-card .sb-empty { background: var(--raised); }
-  .sb-card b { position: absolute; left: 4px; top: 4px; min-width: 18px; padding: 2px 4px; border-radius: 4px; background: rgba(0, 0, 0, .7); color: #fff; font-size: 12px; font-weight: 600; text-align: center; }
-  .sb-card span { display: block; padding-top: 4px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sb-card small { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; }
-  .sb-card small::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
-  .sb-card small.rendered::before { background: var(--accent); } .sb-card small.outdated::before { background: var(--danger); }
-  .sb-gap { position: relative; flex: 0 0 auto; align-self: stretch; width: 18px; }
-  .sb-gap::before { content: ''; position: absolute; left: 0; right: 0; top: calc(var(--card) * 8 / 9 - 1px); height: 2px; background: var(--line); }
-  .sb-gap.set { width: 62px; }
-  .sb-gap button { position: absolute; left: 50%; transform: translateX(-50%); padding: 5px 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; opacity: 0; z-index: 1; }
-  .sb-gap-t { top: calc(var(--card) * 8 / 9 - 26px); } .sb-gap-s { top: calc(var(--card) * 8 / 9 + 4px); }
-  .sb-gap:hover { z-index: 2; }
-  .sb-gap:hover button, .sb-gap button:focus-visible, .sb-gap button[aria-pressed="true"], .sb-gap.set .sb-gap-t { opacity: 1; }
-  .sb-gap button:hover, .sb-gap button[aria-pressed="true"] { border-color: var(--accent); }
-  .sb-gap.outdated .sb-gap-t, .sb-gap.waiting .sb-gap-t { border-color: var(--danger); }
-  .sb-card.running img, .sb-card.running .sb-empty { opacity: .5; }
-  .sb-card.running::before { content: attr(data-p); position: absolute; left: 0; right: 0; top: calc(var(--card) * 8 / 9 - 10px); z-index: 1; color: #fff; font-size: 15px; font-weight: 700; text-align: center; }
-  .sb-card.running::after { content: ''; position: absolute; left: 0; top: calc(var(--card) * 16 / 9 - 5px); width: var(--p, 0%); height: 5px; border-radius: 3px; background: var(--accent); transition: width .4s; }
-  .sb-card .sb-ok { position: absolute; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; line-height: 20px; text-align: center; }
-  .sb-card.running { outline-color: var(--accent); box-shadow: 0 0 14px var(--glow); }
-  .sb-card.queued img, .sb-card.queued .sb-empty { opacity: .35; filter: grayscale(.6); }
-  .sb-card.queued:not([aria-pressed="true"]) { outline: 2px dashed var(--line); }
-  .sb-card.queued::before { content: attr(data-q); position: absolute; left: 0; right: 0; top: calc(var(--card) * 8 / 9 - 10px); z-index: 1; color: #fff; font-size: 13px; font-weight: 600; text-align: center; text-shadow: 0 1px 3px #000; }
-  .sb-gap.queued .sb-gap-t { opacity: 1; border-style: dashed; }
-  .sb-gap.running .sb-gap-t { opacity: 1; border-color: var(--accent); box-shadow: 0 0 10px var(--glow); }
-  .sb-add { flex: 0 0 auto; width: var(--card); margin-left: 14px; aspect-ratio: 9 / 16; align-self: flex-start; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 20px; }
-  .sb-add:hover { border-color: var(--accent); color: var(--text); }
-  .sb-strip > :first-child { margin-left: auto; } .sb-strip > :last-child { margin-right: auto; }
-  .sb-edit { display: grid; grid-template-columns: var(--pic) minmax(0, 1fr); gap: 20px; padding: 12px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); }
-  .sb-side { display: grid; gap: 8px; align-content: start; }
-  .sb-main { display: grid; gap: 14px; align-content: start; min-width: 0; }
-  .sb-pic { width: 100%; aspect-ratio: 9 / 16; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--bg); color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; display: block; box-sizing: border-box; }
-  .sb-pic:disabled { cursor: default; padding: 16px; }
-  .sb-pic img, .sb-pic video { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .sb-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 8px; background: var(--bg); }
-  .sb-seg button { padding: 6px 4px; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; font: inherit; font-size: 13px; }
-  .sb-seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
-  .sb-seg button:disabled { opacity: .4; cursor: not-allowed; }
-  .sb-seg.four { grid-template-columns: repeat(4, 1fr); }
-  .sb-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 2px; }
-  .sb-side > .sb-tools { margin-top: -6px; }
-  .sb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .sb-num { font-size: 22px; font-weight: 700; color: var(--accent); }
-  .sb .sb-name { flex: 1 1 180px; padding: 6px 8px; border-color: transparent; background: none; font-size: 18px; font-weight: 600; }
-  .sb .sb-name:hover, .sb .sb-name:focus { border-color: var(--line); }
-  .sb .sb-lock { padding: 4px 8px; background: none; border: 1px solid transparent; font-size: 16px; opacity: .55; cursor: pointer; }
-  .sb .sb-lock[aria-pressed="true"] { opacity: 1; border-color: var(--line); }
-  .sb .sb-lockmark { font-style: normal; font-size: 11px; margin-right: 3px; }
-  .sb-len { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
-  .sb-foot { display: flex; flex-wrap: wrap; gap: 2px; margin: -4px 0 0 -10px; } .sb-foot .danger { margin-left: auto; }
-  .sb-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .sb-title { margin: 0; font-size: 18px; font-weight: 600; }
-  .sb-ends { display: flex; align-items: center; gap: 8px; color: var(--muted); }
-  .sb-end { flex: 1; margin: 0; min-width: 0; } .sb-end img, .sb-end .sb-empty { display: block; width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; background: var(--raised); }
-  .sb-clips { width: 100%; max-width: 620px; margin: 0 auto; }
   .wake-dialog.watching { width: fit-content; max-width: calc(100vw - 32px); }
-  .sb-watch { display: block; height: 76vh; max-width: 100%; margin: 0 auto; border-radius: 8px; background: #000; }
   .sb [hidden] { display: none; }
-  @media (max-width: 820px) { .sb-edit { grid-template-columns: minmax(0, 1fr); } .sb-side { max-width: 240px; } }
-  .wake .field[hidden], .wake-tabs[hidden] { display: none; }
-  .wake-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 18px; }
-  .wake-tabs button { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font: 500 12px/1 'IBM Plex Mono', monospace; }
-  .wake-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--text); box-shadow: 0 0 10px var(--glow); }
-  .wake-strip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 8px 0 10px; }
-  .wake-strip:empty { display: none; }
-  .wake-strip button { position: relative; flex: 0 0 auto; width: 72px; height: 112px; padding: 0; border: 2px solid transparent; border-radius: 8px; overflow: hidden; background: var(--raised); cursor: pointer; }
-  .wake-strip button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 12px var(--glow); }
-  .wake-strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .wake-strip span { position: absolute; right: 3px; bottom: 3px; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 10px; }
-  .wake-clip { margin-bottom: 20px; } .wake-clip video { width: 100%; max-height: 70vh; border-radius: 10px; background: #000; display: block; }
-  .wake-clip p { margin: 6px 0 0; font-size: 13px; overflow-wrap: anywhere; } .wake-clip .hint { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  .wake-clip .hint button { border: 0; background: none; color: var(--danger); cursor: pointer; font: inherit; }
+  .wake .field[hidden]{ display: none; }
   .forge button { white-space: nowrap; }
-  @media (max-width: 820px) { .wake-in { grid-template-columns: minmax(0, 1fr); } .forge button span { display: none; } }
+  @media (max-width: 820px) { .forge button span { display: none; } }
   .forge { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-left: 14px; background: var(--glass); }
   .forge button { border: 0; background: transparent; color: var(--muted); border-radius: 999px; padding: 5px 12px; font: 600 11px/1 var(--px, monospace); letter-spacing: .08em; }
   .forge button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); box-shadow: 0 0 14px var(--glow); }
@@ -1408,7 +1305,6 @@
     <div class="forge" role="tablist" aria-label="Forge">
       <button type="button" role="tab" data-f="dream" aria-selected="true" title="Pictures and edits, by chat">Dream<span>forge</span></button>
       <button type="button" role="tab" data-f="soul" aria-selected="false" title="Avatars for agents">Soul<span>forge</span></button>
-      <button type="button" role="tab" data-f="wake" aria-selected="false" title="Turn pictures into a storyboard of clips">Dawnforge</button>
       <button type="button" role="tab" data-f="yumeko" aria-selected="false" title="Character LoRAs and manga panels">Yumeko</button>
       <button type="button" role="tab" data-f="mansion" aria-selected="false" title="Krea 2 character LoRAs: import, use, gallery">Mansion</button>
       <button type="button" role="tab" data-f="local" aria-selected="false" title="Playgrounds on this PC's GPU">Local</button>
@@ -1477,7 +1373,7 @@
       </form>
     </div>
   </main>
-  <section class="wake" id="wake" aria-label="Dawnforge" hidden></section>
+  <section class="wake" id="wake" aria-label="Local" hidden></section>
   <iframe class="yumeko-tab" id="yumeko" title="Yumeko" hidden></iframe>
   <iframe class="yumeko-tab" id="mansiontab" title="Mansion" hidden></iframe>
   <iframe class="yumeko-tab" id="cloudtab" title="Cloud" hidden></iframe>
@@ -2050,7 +1946,7 @@
     renderSessions();
     renderThread();
     loadHistory();
-    if (state.forge === 'wake' || state.forge === 'local') renderWake();
+    if (state.forge === 'local') renderWake();
   }
   $('ghost').onclick = () => setGhost(!state.ghost);
 
@@ -2703,16 +2599,14 @@
     }
     state.forge = f; store.set('forge', f);
     document.body.classList.toggle('soul-mode', f === 'soul');
-    const sbF = f === 'wake' || f === 'local';  // Local shares the Dawnforge panel: its gallery and the Playground live in #wake
+    const sbF = f === 'local';  // its gallery and the Studio live in #wake
     if (f === 'local' && (!['local', 'splay', 'siplay'].includes(wake.view) || (['splay', 'siplay'].includes(wake.view) && !wake.playId))) wake.view = 'local';
-    if (f === 'wake' && ['local', 'play', 'iplay', 'splay', 'siplay'].includes(wake.view)) wake.view = 'home';  // play / iplay: the old Video / Image pages (seed studio_only)
     document.body.classList.toggle('wake-mode', sbF);
     document.body.classList.toggle('yumeko-mode', f === 'yumeko');
     $('yumeko').hidden = f !== 'yumeko';
     if (f === 'yumeko' && !$('yumeko').src) $('yumeko').src = '/yumeko' + yumekoDeep();  // stays loaded between tabs; a deep link lands where it points
     else if (f === 'yumeko') { try { $('yumeko').contentWindow.location.hash = ''; } catch {} }  // the Yumeko tab always opens her start page
     if (f !== 'yumeko' && location.pathname.startsWith('/yumeko')) history.replaceState(null, '', '/');
-    if (f !== 'wake' && location.pathname.startsWith('/dawnforge')) history.replaceState(null, '', '/');
     if (f !== 'local' && location.pathname.startsWith('/local')) history.replaceState(null, '', '/');
     document.body.classList.toggle('mansion-mode', f === 'mansion');
     $('mansiontab').hidden = f !== 'mansion';
@@ -2736,7 +2630,6 @@
     if (sbF) renderWake();
   }
   document.querySelectorAll('.forge button').forEach(b => b.onclick = () => {
-    if (b.dataset.f === 'wake') { wake.view = 'home'; store.set('wake.view', 'home'); wake.push = true; }  // the Dawnforge tab always opens on its scenes
     if (b.dataset.f === 'local') { wake.view = 'local'; store.set('wake.view', 'local'); wake.push = true; }  // the Local tab always opens on its gallery
     setForge(b.dataset.f);
   });
@@ -3063,58 +2956,32 @@
     }
   }
 
-  // ---------- Wake your dream: a storyboard of 2 s shots, saved as JSON on the server; finished clips in their own view ----------
-  const wake = { view: store.get('wake.view', 'board'), boards: [], board: null, shot: null, job: store.get('wake.job', null), options: null, clips: [], error: '' };
-  if (wake.job && !wake.job.board) wake.job.board = store.get('wake.board', null);  // jobs from before carried no board: best guess is the one that was open
-  const renderingHere = () => !!wake.job && wake.job.board === wake.board?.id;
+  // ---------- Local: the panel #wake holds its gallery and the Studio pages ----------
+  const wake = { view: store.get('wake.view', 'local') };
   const post = async (path, body) => {
     const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const out = await r.json();
     if (!r.ok) throw new Error(out.error || 'Unknown error');
     return out;
   };
-  // a new shot takes model and character from the shot before it, so a cast or model change carries forward
-  const newShot = (start, prev) => ({ id: `s${Date.now().toString(36)}`, label: '', start, source: null, prompt: '', negative: wake.options.negative, seed: null, length: 2,
-    model: prev?.model || 'ltx', character: prev?.character || '' });
-  const modelOptions = (value, same) => (same ? `<option value="">${esc(same)}</option>` : '')
-    + (wake.models || []).map(m => `<option value="${esc(m.id)}" ${m.id === value ? 'selected' : ''}>${esc(m.label)}</option>`).join('');
-  const currentShot = () => wake.board.shots.find(s => s.id === wake.shot) || wake.board.shots[0];
-  const shotIndex = () => wake.board.shots.indexOf(currentShot());
-  const versioned = (file, s) => `${url(file)}?v=${s.done || ''}`;
-  const listBoards = async () => { wake.boards = await (await fetch('/api/boards')).json(); };
-
   async function renderWake() {
-    wake.options ??= await (await fetch('/api/wake/options')).json();
-    await listBoards();
     if (!state.saved) await loadHistory();
-    if (!$('sb-board')) {
+    if (!$('sb-local')) {
       $('wake').innerHTML = `<div class="sb">
-        <div class="sb-bar"><button type="button" class="sb-quiet" id="sb-back">← Scenes</button>
-          <div class="sb-bar-board" id="sb-bar"></div><div id="sb-play-bar" hidden></div><span id="sb-saved" class="sb-saved" aria-live="polite"></span></div>
-        <div id="sb-home" class="sbh"></div>
+        <div class="sb-bar"><button type="button" class="sb-quiet" id="sb-back">← Playgrounds</button>
+          <div id="sb-play-bar" hidden></div><span id="sb-saved" class="sb-saved" aria-live="polite"></span></div>
         <div id="sb-local" class="sbh" hidden></div>
-        <div id="sb-board"></div>
         <div id="sb-splay" class="pl" hidden></div>
         <div id="sb-siplay" class="pl ipl" hidden></div>
-        <div id="sb-clips" class="sb-clips"><div class="wake-strip" id="wake-strip"></div><div id="wake-player"></div></div>
-      </div><dialog class="wake-dialog" id="wake-dialog"></dialog>`;
-      $('sb-back').onclick = () => showWake(state.forge === 'local' ? 'local' : 'home');
+      </div>`;
+      $('sb-back').onclick = () => showWake('local');
     }
-    if (!wake.board) {
-      const id = store.get('wake.board', null);
-      await openBoard(wake.boards.some(b => b.id === id) ? id : wake.boards[0]?.id);
-    } else paintBoard();
     paintView();
-    if (wake.job) followWake();
   }
   async function paintView() {
-    $('sb-back').hidden = wake.view === 'home' || wake.view === 'local';
-    $('sb-back').textContent = ['splay', 'siplay'].includes(wake.view) ? '← Playgrounds' : '← Scenes';
+    $('sb-back').hidden = wake.view === 'local';
     $('sb-local').hidden = wake.view !== 'local';
     if (wake.view === 'local') paintLocal();
-    if (wake.view === 'board' && !wake.board) await openBoard(wake.boards[0]?.id);
-    $('sb-board').hidden = $('sb-bar').hidden = wake.view !== 'board';
-    $('sb-home').hidden = wake.view !== 'home';
     $('sb-play-bar').hidden = wake.view !== 'splay';
     $('sb-splay').hidden = wake.view !== 'splay';
     $('sb-siplay').hidden = wake.view !== 'siplay';
@@ -3124,19 +2991,9 @@
     $('wake').classList.toggle('pl-on', wake.view === 'splay');
     $('wake').classList.toggle('st-on', wake.view === 'splay' || wake.view === 'siplay');
     wakeUrl();
-    if (wake.view === 'home') paintHome();
     if (wake.view === 'splay') paintSPlay();
     if (wake.view === 'siplay') paintSIPlay();
-    $('sb-clips').hidden = wake.view !== 'clips';
-    if (wake.view === 'clips') {
-      const singles = await (await fetch('/api/wake/clips')).json();
-      await listBoards();
-      const scenes = wake.boards.filter(b => b.scene).map(b => ({ ...b.scene, scene: true, prompt: b.title, preset: 'Scene' }));
-      wake.clips = [...scenes, ...singles];
-      paintClips();
-    }
   }
-  // ---------- Dawnforge home: all scenes. Address: /dawnforge, /dawnforge/<board>, /dawnforge/clips ----------
   function showWake(view, push = true) {
     wake.view = view; store.set('wake.view', view);
     if (view === 'splay') wake.playClips = null;  // the shelf is read again each time the page is opened
@@ -3144,13 +3001,8 @@
     paintView();
   }
   function wakeUrl() {
-    if (state.forge === 'local') {
-      const path = ['splay', 'siplay'].includes(wake.view) ? '/local/studio/' + (wake.playId || '') : '/local';
-      if (location.pathname !== path) history[wake.push ? 'pushState' : 'replaceState'](null, '', path);
-      wake.push = false; return;
-    }
-    if (state.forge !== 'wake') return;
-    const path = wake.view === 'home' ? '/dawnforge' : wake.view === 'clips' ? '/dawnforge/clips' : '/dawnforge/' + (wake.board?.id || '');
+    if (state.forge !== 'local') return;
+    const path = ['splay', 'siplay'].includes(wake.view) ? '/local/studio/' + (wake.playId || '') : '/local';
     if (location.pathname !== path) history[wake.push ? 'pushState' : 'replaceState'](null, '', path);
     wake.push = false;
   }
@@ -3159,55 +3011,7 @@
     const n = Math.max(1, getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean).length);
     [...el.children].forEach((t, i) => { t.classList.toggle('l', i % n === 0); t.classList.toggle('r', i % n === n - 1); t.classList.toggle('t', i < n); });
   }
-  function paintHome() {
-    const box = $('sb-home');
-    const order = list => [...list.filter(b => b.starred), ...list.filter(b => !b.starred)];
-    const when = t => t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
-    const tile = b => {
-      const film = b.scene, secs = film?.length ? ` · ${Math.round(film.length)} s` : '';
-      return `<a class="sbh-card" href="/dawnforge/${esc(b.id)}" data-id="${esc(b.id)}">
-        <span class="sbh-pic">${b.thumb ? `<img src="${esc(url(b.thumb))}" alt="" loading="lazy">` : '<span class="sbh-none">▦</span>'}
-          ${film ? `<video muted loop playsinline preload="none" data-src="${esc(url(film.video))}?v=${esc(film.sig || '')}"></video>` : ''}</span>
-        ${film?.outdated ? '<span class="sbh-tag old" title="The board changed after this film was joined">Out of date</span>' : film ? '<span class="sbh-tag">Film</span>' : ''}
-        <span class="sbh-acts"><button type="button" data-a="star" class="${b.starred ? 'on' : ''}" aria-label="${b.starred ? 'Remove from favourites' : 'Favourite'}" title="Favourite">${b.starred ? '★' : '☆'}</button><button type="button" data-a="del" aria-label="Delete" title="Delete">✕</button></span>
-        <span class="sbh-cap"><b>${esc(b.title)}</b><small>${b.shots} shot${b.shots === 1 ? '' : 's'}${secs} · ${when(b.updated || b.created)}</small></span>
-      </a>`;
-    };
-    const all = order(wake.boards);
-    box.innerHTML = `<section class="sbh-shelf"><div class="sbh-head"><h2>Scenes</h2><span class="count">${all.length} ${all.length === 1 ? 'scene' : 'scenes'}</span>
-        <button type="button" class="sb-quiet" id="sbh-clips" style="margin-left:auto">All clips</button><button type="button" class="add" data-new style="margin-left:0">+ New scene</button></div>
-        ${all.length ? `<div class="sbh-grid">${all.map(tile).join('')}</div>` : '<p class="sbh-empty">No scene yet.</p>'}</section>`;
-    $('sbh-clips').onclick = () => showWake('clips');
-    box.querySelectorAll('[data-new]').forEach(n => n.onclick = async () => { await openBoard(null); showWake('board'); });
-    box.querySelectorAll('.sbh-grid').forEach(sbhEdges);
-    box.querySelectorAll('.sbh-card').forEach(c => {
-      const b = wake.boards.find(x => x.id === c.dataset.id), v = c.querySelector('video');
-      c.onclick = async e => {
-        const a = e.target.closest('[data-a]')?.dataset.a;
-        if (a) e.preventDefault();
-        if (a === 'star') {
-          b.starred = !b.starred;
-          try { await post('/api/board/star', { id: b.id, starred: b.starred }); } catch (err) { b.starred = !b.starred; alert(err.message); }
-          return paintHome();
-        }
-        if (a === 'del') {
-          if (!confirm(`Delete "${b.title}" and all its renders? This can't be undone.`)) return;
-          await post('/api/board/delete', { id: b.id });
-          if (wake.board?.id === b.id) wake.board = null;
-          await listBoards(); return paintHome();
-        }
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;  // a new tab follows the link itself
-        e.preventDefault();
-        await openBoard(b.id); showWake('board');
-      };
-      if (!v) return;
-      const play = () => { if (!canPeek()) return; if (!v.src) v.src = v.dataset.src; v.play().then(() => v.classList.add('on')).catch(() => {}); };
-      const stop = () => { v.pause(); v.classList.remove('on'); try { v.currentTime = 0; } catch {} };
-      c.addEventListener('mouseenter', play); c.addEventListener('mouseleave', stop);
-      c.addEventListener('focus', play); c.addEventListener('blur', stop);
-    });
-  }
-  let sbhResize; addEventListener('resize', () => { clearTimeout(sbhResize); sbhResize = setTimeout(() => document.querySelectorAll('#sb-home .sbh-grid, #sb-local .sbh-grid').forEach(sbhEdges), 120); });
+  let sbhResize; addEventListener('resize', () => { clearTimeout(sbhResize); sbhResize = setTimeout(() => document.querySelectorAll('#sb-local .sbh-grid').forEach(sbhEdges), 120); });
   // ---------- Local: a gallery of Studio playgrounds. Address: /local, /local/studio/<id> ----------
   async function paintLocal() {
     const box = $('sb-local');
@@ -3320,14 +3124,6 @@
       if (state.forge !== 'local') return setForge('local');
       return showWake(wake.view, false);
     }
-    const m = location.pathname.match(/^\/dawnforge(?:\/([^/]+)(?:\/([^/]+))?)?/);
-    if (!m) return;
-    if (state.forge !== 'wake') setForge('wake');
-    const part = m[1];
-    if (!part) return showWake('home', false);
-    if (part === 'clips') return showWake('clips', false);
-    if (wake.board?.id !== part) openBoard(part).then(() => showWake('board', false));
-    else showWake('board', false);
   });
 
   // ---------- Playground (Local tab): /local/playground/<id>, state saved in output/playground/<id>/ ----------
@@ -3643,21 +3439,17 @@
     $('pl-seed').oninput = e => { const v = e.target.value.trim(); p.seed = v === '' ? null : v; persist(); };  // the server checks the number
     // prompt writer: one chat per page session, kept in wake.plChat across repaints; what it knows lives in its task
     // attribute (re-read on every message); frames go over once each as pictures, a changed frame once more
-    // the pictures the chat gets: H3 = every named slot of h3_pictures (key = slot), LTX = start / end
-    const writerPics = () => isH3()
-      ? [...new Map((p.pictures || []).filter(x => x.shown).map(x => [x.slot, x.file])).entries()]
-      : ['start', 'end'].filter(k => p[k]).map(k => [k, p[k]]);
+    // the pictures the chat gets: every named slot of h3_pictures (key = slot)
+    const writerPics = () => [...new Map((p.pictures || []).filter(x => x.shown).map(x => [x.slot, x.file])).entries()];
     const writerTask = () => {
-      const m = modelNow(), h3 = m.id.startsWith('h3'), f = wake.plFrames || {};
+      const m = modelNow(), f = wake.plFrames || {};
       const img = (key, file) => f[key]?.file === file ? f[key].img : 'not handed over';
-      const fr = k => p[k] ? img(k, p[k]) : 'none';
       const ROLE = { start: 'first frame', end: 'last frame', ref: 'reference (look guide, not placed in time)' };
       const slotName = s => s === 'main' ? 'main image' : 'Ref ' + s.slice(3);
       const pics = (p.pictures || []).filter(x => x.shown);
-      return [`Video prompt for the Dawnforge Playground. Model: ${m.label} — ${h3 ? 'MiniMax H3 Ref2VA format, h3-prompt-writing skill' : 'LTX 2.3, ltx23-prompt-writing skill'}.`,
+      return [`Video prompt for the Morpheus Studio. Model: ${m.label} — MiniMax H3 Ref2VA format, h3-prompt-writing skill.`,
         `Duration ${p.duration} s, aspect ${p.aspect}, ${p.resolution}.`,
-        h3 ? (pics.length ? `Pictures, named as the prompt must name them (this list is current; names change when the user flips a toggle, older names are outdated):\n${pics.map(x => `${x.tag} = ${ROLE[x.role]} (${slotName(x.slot)}): ${img(x.slot, x.file)}`).join('\n')}\nThe newest picture of a slot wins; older ones are outdated.` : 'No pictures yet.')
-          : `Start frame: ${fr('start')}. End frame: ${fr('end')}. The newest picture of a frame wins; older ones are outdated.`,
+        pics.length ? `Pictures, named as the prompt must name them (this list is current; names change when the user flips a toggle, older names are outdated):\n${pics.map(x => `${x.tag} = ${ROLE[x.role]} (${slotName(x.slot)}): ${img(x.slot, x.file)}`).join('\n')}\nThe newest picture of a slot wins; older ones are outdated.` : 'No pictures yet.',
         p.prompt.trim() ? `Current prompt in the Playground:\n${p.prompt.trim()}` : 'The Playground prompt is empty.'].join('\n');
     };
     wake.plTask = () => wake.plChat?.setAttribute('task', writerTask());
@@ -5068,426 +4860,6 @@
     });
   }
 
-  async function openBoard(id) {
-    wake.models ??= await (await fetch('/api/video_models')).json();
-    if (id) wake.board = await (await fetch('/api/board/' + id)).json();
-    else {
-      wake.board = await post('/api/board/save', { title: 'New board', shots: [newShot('picture')] });
-      await listBoards();
-    }
-    // older boards kept model and character board-wide: hand them down to every shot
-    for (const s of wake.board.shots) { s.model ||= wake.board.model || 'ltx'; s.character ??= wake.board.character || ''; }
-    wake.shot = wake.board.shots[0]?.id;
-    store.set('wake.board', wake.board.id);
-    paintBoard();
-    if (wake.view === 'board') wakeUrl();  // the board picker moves the address along
-  }
-  // edits save themselves; the answer only updates what the server owns, so typing is never disturbed
-  let saving;
-  function saveBoard() {
-    clearTimeout(saving);
-    $('sb-saved').textContent = 'Saving …';
-    saving = setTimeout(async () => {
-      try {
-        mergeBoard(await post('/api/board/save', wake.board));
-        $('sb-saved').textContent = 'Saved';
-      } catch (e) { $('sb-saved').textContent = e.message; }
-    }, 500);
-  }
-  function mergeBoard(fresh) {
-    if (fresh.id !== wake.board.id) return;
-    wake.board.scene = fresh.scene;
-    for (const s of wake.board.shots) {
-      const f = fresh.shots.find(x => x.id === s.id);
-      if (f) for (const k of ['seed', 'clip', 'last', 'thumb', 'seconds', 'done', 'status', 'bridge', 'bridge_done', 'bridge_seconds', 'bridge_status', 'stats']) s[k] = f[k];
-      if (f && f.locked !== undefined && (f.done !== s._done || s.locked === undefined)) { s.locked = f.locked; s._done = f.done; }
-      if (f && s.transition && f.transition) s.transition.seed = f.transition.seed;
-    }
-    paintStrip(); paintActions(); paintPicture();
-  }
-  function paintBoard() {
-    const b = wake.board;
-    $('sb-bar').innerHTML = `<select id="sb-pick" aria-label="Board">${wake.boards.map(x => `<option value="${esc(x.id)}" ${x.id === b.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>
-      <button type="button" class="sb-quiet" id="sb-new">New board</button>
-      <button type="button" class="sb-quiet" id="sb-set" aria-expanded="${!!wake.settings}">Board settings</button>
-      <p class="sb-sum" id="sb-sum"></p><div class="sb-go" id="sb-go"></div>`;
-    $('sb-board').innerHTML = `<div class="sb-settings" id="sb-settings" ${wake.settings ? '' : 'hidden'}>
-        <label class="sb-f grow"><span>Title</span><input type="text" id="sb-title"></label>
-        <button type="button" class="sb-quiet danger" id="sb-del">Delete board</button></div>
-      <section class="sb-reel" aria-label="Shots">
-        <div class="sb-strip" id="sb-strip"></div><div class="sb-progress" id="sb-progress"></div></section>
-      <section class="sb-edit" id="sb-edit" aria-label="Selected shot"></section>`;
-    $('sb-title').value = b.title;
-    $('sb-title').oninput = e => { b.title = e.target.value; saveBoard(); };
-    $('sb-pick').onchange = e => openBoard(e.target.value);
-    $('sb-new').onclick = () => openBoard(null);
-    $('sb-set').onclick = () => { wake.settings = !wake.settings; $('sb-settings').hidden = !wake.settings; $('sb-set').setAttribute('aria-expanded', wake.settings); };
-    $('sb-del').onclick = async () => {
-      if (!confirm(`Delete "${b.title}" and all its renders?`)) return;
-      await post('/api/board/delete', { id: b.id });
-      await listBoards();
-      await openBoard(wake.boards[0]?.id);
-    };
-    paintStrip(); paintShot(); paintActions();
-  }
-  const fixFirst = () => { const f = wake.board.shots[0]; if (f) f.start = 'picture'; };
-  const shotChanged = () => { fixFirst(); saveBoard(); paintStrip(); paintShot(); paintActions(); };
-  const gapWords = { cut: 'Cut', fade: 'Fade', flash: 'Flash', bridge: 'Bridge' };
-  function paintStrip() {
-    const box = $('sb-strip');
-    if (!box) return;
-    const words = { rendered: 'Rendered', outdated: 'Needs render', waiting: 'Waiting' };
-    box.replaceChildren(...wake.board.shots.map((s, i) => {
-      const c = Object.assign(document.createElement('button'), { type: 'button', className: `sb-card${i && s.start === 'picture' ? ' cut' : ''}`, draggable: true });
-      const pic = s.thumb ? versioned(s.thumb, s) : s.source ? url(s.source) : '', status = s.status || 'waiting';
-      c.dataset.shot = s.id;
-      c.setAttribute('aria-pressed', !wake.gap && s.id === currentShot().id);
-      c.innerHTML = `${pic ? `<img src="${pic}" alt="" loading="lazy">` : '<div class="sb-empty"></div>'}<b>${i + 1}</b>
-        ${status === 'rendered' ? '<i class="sb-ok" title="Rendered">✓</i>' : ''}
-        <span>${s.locked ? '<i class="sb-lockmark" title="Locked">🔒</i>' : ''}${esc(s.label || s.prompt || 'Empty shot')}</span><small class="${status}" title="${words[status]}">${s.length || 2} s</small>`;
-      c.onclick = () => { wake.shot = s.id; wake.gap = null; paintStrip(); paintShot(); };
-      c.ondragstart = e => e.dataTransfer.setData('text/plain', s.id);
-      c.ondragover = e => { e.preventDefault(); c.classList.add('drop'); };
-      c.ondragleave = () => c.classList.remove('drop');
-      c.ondrop = e => {
-        e.preventDefault();
-        const list = wake.board.shots, from = list.findIndex(x => x.id === e.dataTransfer.getData('text/plain'));
-        c.classList.remove('drop');
-        if (from < 0 || from === i) return;
-        list.splice(i, 0, list.splice(from, 1)[0]);
-        shotChanged();
-      };
-      if (!i) return [c];
-      const t = s.start === 'picture' ? s.transition?.type || 'cut' : null, set = t && t !== 'cut';
-      const gap = Object.assign(document.createElement('div'), { className: `sb-gap${set ? ' set' : ''} ${s.bridge_status || ''}` });
-      gap.innerHTML = `<button type="button" class="sb-gap-t" aria-pressed="${wake.gap === s.id}" title="Transition between shot ${i} and shot ${i + 1}">${set ? gapWords[t] : 'Transition'}</button>
-        <button type="button" class="sb-gap-s" title="Add a shot between shot ${i} and shot ${i + 1}">+ Shot</button>`;
-      gap.dataset.bridge = s.id;
-      gap.querySelector('.sb-gap-t').onclick = () => { wake.shot = wake.gap = s.id; paintStrip(); paintShot(); };
-      gap.querySelector('.sb-gap-s').onclick = () => insertShot(i, 'picture');
-      return [gap, c];
-    }).flat(), Object.assign(document.createElement('button'), {
-      type: 'button', className: 'sb-add', textContent: '+', title: 'Add a shot',
-      onclick: () => { const s = newShot('continue', wake.board.shots.at(-1)); wake.board.shots.push(s); wake.shot = s.id; shotChanged(); },
-    }));
-  }
-  function paintPicture() {
-    const s = currentShot(), box = $('sb-pic-box');
-    if (!s || !box) return;
-    const i = shotIndex(), key = `${s.id}:${s.status}:${s.done || ''}:${s.start}:${s.source || ''}:${i}`;
-    if (box.dataset.key === key) return;
-    box.dataset.key = key;
-    if (s.status === 'rendered') {
-      box.innerHTML = `<div class="sb-pic"><video src="${versioned(s.clip, s)}" controls loop playsinline preload="metadata" aria-label="Shot ${i + 1}"></video></div>`;
-      const first = s.start === 'continue' && i ? wake.board.shots[i - 1].last : s.source;
-      box.insertAdjacentHTML('beforeend', `<div class="sb-tools">${first ? `<a class="sb-quiet" href="${versioned(first, s)}" download="shot${i + 1}_first.png">First frame</a>` : ''}
-        <a class="sb-quiet" href="${versioned(s.last, s)}" download="shot${i + 1}_last.png">Last frame</a></div>`);
-    } else if (s.start === 'continue') {
-      box.innerHTML = `<button type="button" class="sb-pic" disabled>Starts on the last frame of shot ${i}</button>`;
-    } else {
-      box.innerHTML = `<button type="button" class="sb-pic" id="sb-pic" title="Choose from the gallery">${s.source ? `<img src="${url(s.source)}" alt="Start picture">` : 'Choose a picture'}</button>`;
-      $('sb-pic').onclick = openPicker;
-    }
-  }
-  function paintShot() {
-    const s = currentShot(), box = $('sb-edit');
-    if (!s) { box.innerHTML = '<p class="hint">Add a shot to begin.</p>'; return; }
-    const i = shotIndex();
-    if (wake.gap === s.id && i) return paintGap(s, i);
-    wake.gap = null;
-    box.innerHTML = `<div class="sb-side">
-        <div class="sb-seg" role="group" aria-label="How the shot starts">
-          <button type="button" data-s="continue" aria-pressed="${s.start === 'continue'}" ${i ? '' : 'disabled'}>Continue</button>
-          <button type="button" data-s="picture" aria-pressed="${s.start === 'picture'}">New picture</button></div>
-        <div id="sb-pic-box"></div>
-        ${s.start === 'picture' ? '<div class="sb-tools"><button type="button" class="sb-quiet" id="sb-change">Gallery</button><button type="button" class="sb-quiet" id="sb-open">From PC</button></div>' : ''}
-        <input type="file" id="sb-file" accept="image/*" hidden></div>
-      <div class="sb-main">
-        <div class="sb-head"><b class="sb-num">${i + 1}</b><input type="text" id="sb-label" class="sb-name" aria-label="Shot name" placeholder="Name this shot">
-          ${s.clip ? `<button type="button" class="sb-lock" id="sb-lock" aria-pressed="${!!s.locked}" title="${s.locked ? 'Locked: Render shot and Render all leave this shot alone. Click to unlock' : 'Lock this shot so it is not rendered again'}">${s.locked ? '🔒' : '🔓'}</button>` : ''}
-          <label class="sb-len">Length <select id="sb-length">${[2, 3, 4, 5].map(x => `<option value="${x}" ${x === (s.length || 2) ? 'selected' : ''}>${x} s</option>`).join('')}</select></label>
-          ${(s.model || wake.board.model) === 'ltx' ? '' : `<label class="sb-len" title="More steps on Wan's motion expert: more action, slightly fewer fine details. Same render time.">Motion <select id="sb-motion">${[['normal', 'Normal · 2 + 2'], ['more', 'More · 3 + 1'], ['wild', 'Wild · 3 + 1, shift 4']].map(([k, t]) => `<option value="${k}" ${k === (s.motion || wake.board.motion || 'normal') ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`}
-          <label class="sb-len" title="Against Wan's slow motion: renders more frames and plays them in the shot's length. 1.5× renders half as many frames again.">Tempo <select id="sb-tempo">${[1, 1.25, 1.5].map(x => `<option value="${x}" ${x === (s.tempo || 1) ? 'selected' : ''}>${x}×</option>`).join('')}</select></label>
-          <label class="sb-len">Model <select id="sb-model">${modelOptions(s.model)}</select></label>
-          <button type="button" class="wake-go" id="sb-one">Render shot</button></div>
-        <label class="sb-f"><span>Character, added to this shot's prompt</span><input type="text" id="sb-char" placeholder="A woman with wavy chestnut hair, cream sweater, blue jeans"></label>
-        <label class="sb-f"><span>Motion prompt</span><textarea id="sb-prompt" rows="6" placeholder="She blows a kiss to the camera and smiles. Static camera."></textarea></label>
-        <div class="sb-foot"><button type="button" class="sb-quiet" id="sb-left" ${i ? '' : 'disabled'}>Move left</button>
-          <button type="button" class="sb-quiet" id="sb-right" ${i < wake.board.shots.length - 1 ? '' : 'disabled'}>Move right</button>
-          <button type="button" class="sb-quiet" id="sb-copy">Duplicate</button>
-          <button type="button" class="sb-quiet" id="sb-seed" title="The same settings give the same render, a new take gives a new one">New take</button>
-          <button type="button" class="sb-quiet danger" id="sb-remove">Delete shot</button></div></div>`;
-    paintPicture();
-    paintActions();
-    $('sb-label').value = s.label; $('sb-prompt').value = s.prompt; $('sb-char').value = s.character || '';
-    $('sb-char').oninput = e => { s.character = e.target.value; saveBoard(); };
-    $('sb-model').onchange = e => { s.model = e.target.value; saveBoard(); paintStrip(); paintShot(); };  // paintShot: Motion shows only for Wan
-    const text = (id, key) => { $(id).oninput = e => { s[key] = e.target.value; saveBoard(); }; };
-    $('sb-length').onchange = e => { s.length = +e.target.value; saveBoard(); paintStrip(); paintActions(); };
-    if ($('sb-motion')) $('sb-motion').onchange = e => { s.motion = e.target.value; saveBoard(); paintStrip(); paintActions(); };
-    $('sb-tempo').onchange = e => { s.tempo = +e.target.value; saveBoard(); paintStrip(); paintActions(); };
-    text('sb-label', 'label'); text('sb-prompt', 'prompt');
-    if ($('sb-lock')) $('sb-lock').onclick = () => { s.locked = !s.locked; saveBoard(); paintStrip(); paintShot(); };
-    if (s.locked) ['sb-prompt', 'sb-char', 'sb-model', 'sb-length', 'sb-motion', 'sb-tempo', 'sb-seed', 'sb-change', 'sb-open'].forEach(id => { if ($(id)) $(id).disabled = true; });
-    if (s.locked) box.querySelectorAll('.sb-seg button').forEach(b => b.disabled = true);
-    box.querySelectorAll('.sb-seg button').forEach(b => b.onclick = () => { s.start = b.dataset.s; shotChanged(); });
-    const move = by => { const l = wake.board.shots; l.splice(i + by, 0, l.splice(i, 1)[0]); shotChanged(); };
-    $('sb-left').onclick = () => move(-1);
-    $('sb-right').onclick = () => move(1);
-    $('sb-copy').onclick = () => {
-      const c = { ...newShot(s.start, s), label: s.label, source: s.source, prompt: s.prompt, negative: s.negative, length: s.length };
-      wake.board.shots.splice(i + 1, 0, c); wake.shot = c.id; shotChanged();
-    };
-    $('sb-seed').onclick = () => { s.seed = null; saveBoard(); };
-    $('sb-remove').onclick = () => {
-      if (s.clip && !confirm(`Delete shot ${i + 1} and its render?`)) return;
-      wake.board.shots.splice(i, 1); wake.shot = wake.board.shots[Math.max(0, i - 1)]?.id;
-      shotChanged();
-    };
-    if ($('sb-change')) $('sb-change').onclick = openPicker;
-    if ($('sb-open')) $('sb-open').onclick = () => $('sb-file').click();
-    $('sb-file').onchange = async e => {
-      const f = e.target.files[0];
-      if (!f) return;
-      try {
-        const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
-        const out = await r.json();
-        if (!r.ok) throw new Error(out.error || 'Upload failed');
-        setPicture((await post('/api/board/picture', { upload: out.id })).source);
-      } catch (err) { wake.error = err.message; paintActions(); }
-    };
-  }
-  const insertShot = (i, start) => {
-    const n = newShot(start, wake.board.shots[i - 1] || wake.board.shots[i]);
-    wake.board.shots.splice(i, 0, n); wake.shot = n.id; wake.gap = null; shotChanged();
-    if (start === 'picture') openPicker();
-  };
-  // the settings of the space between two shots, in place of the shot editor
-  function paintGap(s, i) {
-    const box = $('sb-edit'), before = wake.board.shots[i - 1];
-    const end = x => x.thumb ? versioned(x.thumb, x) : x.source ? url(x.source) : '';
-    const tile = (x, n) => `<figure class="sb-end">${end(x) ? `<img src="${end(x)}" alt="">` : '<div class="sb-empty"></div>'}<figcaption class="hint">Shot ${n}</figcaption></figure>`;
-    box.innerHTML = `<div class="sb-ends sb-side">${tile(before, i)}<span aria-hidden="true">→</span>${tile(s, i + 1)}</div>
-      <div class="sb-main"><h3 class="sb-title">Between shot ${i} and shot ${i + 1}</h3>${s.start === 'picture'
-        ? `<div id="sb-trans"><div class="sb-seg four" role="group" aria-label="Transition">${Object.entries(gapWords).map(([k, w]) => `<button type="button" data-t="${k}">${w}</button>`).join('')}</div><div id="sb-trans-more"></div></div>`
-        : `<p class="hint">Shot ${i + 1} continues from the last frame of shot ${i}, so there is nothing to bridge. Give it a new picture to add a transition.</p>
-           <div class="sb-row"><button type="button" class="sb-quiet" id="sb-to-pic">Use a new picture</button></div>`}
-        <div class="sb-f"><span>Add a shot here</span><div class="sb-row">
-          <button type="button" class="sb-quiet" id="sb-ins-pic">New scene, with a picture</button>
-          <button type="button" class="sb-quiet" id="sb-ins-cont">Continue from shot ${i}</button></div></div></div>`;
-    paintTransition();
-    $('sb-ins-pic').onclick = () => insertShot(i, 'picture');
-    $('sb-ins-cont').onclick = () => insertShot(i, 'continue');
-    if ($('sb-to-pic')) $('sb-to-pic').onclick = () => { s.start = 'picture'; saveBoard(); paintStrip(); paintShot(); openPicker(); };
-  }
-  function paintTransition() {
-    const s = currentShot(), box = $('sb-trans-more');
-    if (!box) return;
-    s.transition ??= { type: 'cut', seconds: 0.5, color: 'violet', prompt: '', seed: null, model: '' };
-    const t = s.transition, change = () => { saveBoard(); paintStrip(); paintActions(); };
-    document.querySelectorAll('#sb-trans .sb-seg button').forEach(b => {
-      b.setAttribute('aria-pressed', b.dataset.t === t.type);
-      b.onclick = () => { t.type = b.dataset.t; paintTransition(); change(); };
-    });
-    box.innerHTML = t.type === 'bridge' ? `<label class="sb-f"><span>Bridge motion, a new 2 s clip between the shots</span><textarea id="sb-t-prompt" rows="2" placeholder="The camera pushes in to her face as she turns."></textarea></label>
-        <label class="sb-f"><span>Bridge model</span><select id="sb-t-model">${modelOptions(t.model || '', `Same as shot ${shotIndex() + 1}`)}</select></label>
-        <div class="sb-row"><button type="button" class="sb-quiet" id="sb-t-take">New bridge take</button>${s.bridge ? `<a class="hint" href="${url(s.bridge)}?v=${s.bridge_done || ''}" target="_blank">Open the bridge clip</a>` : ''}</div>`
-      : t.type === 'cut' ? '' : `<div class="sb-row"><label class="hint">Length <select id="sb-t-sec">${[0.25, 0.5, 0.75, 1, 1.5].map(x => `<option value="${x}" ${x === t.seconds ? 'selected' : ''}>${x} s</option>`).join('')}</select></label>
-        ${t.type === 'flash' ? `<label class="hint">Colour <select id="sb-t-col">${['violet', 'pink', 'cyan', 'white', 'black'].map(x => `<option ${x === t.color ? 'selected' : ''}>${x}</option>`).join('')}</select></label>` : ''}</div>`;
-    if ($('sb-t-prompt')) { $('sb-t-prompt').value = t.prompt; $('sb-t-prompt').oninput = e => { t.prompt = e.target.value; saveBoard(); }; }
-    if ($('sb-t-model')) $('sb-t-model').onchange = e => { t.model = e.target.value; change(); };
-    if ($('sb-t-take')) $('sb-t-take').onclick = () => { t.seed = null; change(); };
-    if ($('sb-t-sec')) $('sb-t-sec').onchange = e => { t.seconds = +e.target.value; change(); };
-    if ($('sb-t-col')) $('sb-t-col').onchange = e => { t.color = e.target.value; change(); };
-  }
-  function setPicture(source) {
-    currentShot().source = source;
-    saveBoard(); paintStrip(); paintPicture();
-    if (wake.gap) paintShot();
-  }
-  function paintActions() {
-    const box = $('sb-go');
-    if (!box) return;
-    const b = wake.board, r = wake.run || {}, shots = b.shots, todo = shots.filter(s => s.status !== 'rendered');
-    const bridges = shots.filter((s, i) => i && s.start === 'picture' && s.transition?.type === 'bridge');
-    const open = bridges.filter(s => s.bridge_status !== 'rendered').length, n = todo.length + open;
-    const seconds = shots.reduce((m, s) => m + (s.length || 2), 0) + bridges.length * 2;
-    const mins = Math.round(todo.reduce((m, s) => m + (s.length || 2) * 2, 0) + open * 10), stale = b.scene?.outdated || !b.scene;
-    $('sb-sum').textContent = `${shots.length} ${shots.length === 1 ? 'shot' : 'shots'}, about ${seconds} s. ${n ? `${n} to render, about ${mins} min.` : stale ? 'Ready to join.' : 'All rendered.'}`;
-    const blocked = wake.options.installed ? '' : 'LTX 2.3 is not installed in WSL (/root/wangp/ckpts).';
-    const progress = $('sb-progress');
-    if ($('sb-one')) { $('sb-one').disabled = !!wake.job || !!blocked || !!currentShot()?.locked; $('sb-one').title = currentShot()?.locked ? 'Locked: unlock it to render again' : ''; $('sb-one').onclick = () => startRender(currentShot().id); }
-    if (wake.job && !renderingHere()) {
-      // one GPU: another board is rendering, so this one waits, without that board's progress
-      const other = wake.boards.find(x => x.id === wake.job.board);
-      box.innerHTML = `<button type="button" class="sb-quiet" id="sb-other">Show ${esc(other?.title || 'the rendering board')}</button>`;
-      progress.innerHTML = `<p class="hint">Another board is rendering${other ? `: ${esc(other.title)}` : ''}. Render this one when it is done.</p>`;
-      $('sb-other').onclick = () => openBoard(wake.job.board);
-      return;
-    }
-    if (wake.job) {
-      box.innerHTML = `${previewParts(b).length ? '<button type="button" class="sb-quiet" id="sb-preview">Preview</button>' : ''}<button type="button" class="sb-quiet" id="wake-stop">Stop</button>`;
-      if ($('sb-preview')) $('sb-preview').onclick = () => previewScene(b);
-      progress.innerHTML = `<div class="wake-run"><span class="bar"><i id="wake-bar" style="width:${r.total ? 100 * r.step / r.total : 0}%"></i></span><p class="hint" id="wake-phase" aria-live="polite"></p></div>`;
-      $('wake-stop').onclick = stopWake;
-      return paintWakePhase();
-    }
-    progress.innerHTML = blocked || wake.error ? `<p class="wake-err" role="alert">${esc(blocked || wake.error)}</p>` : '';
-    const watch = b.scene && !b.scene.outdated;
-    const pv = previewParts(b).length && (n || !watch);  // once the scene is joined, Watch scene says it all
-    box.innerHTML = `${pv ? '<button type="button" class="sb-quiet" id="sb-preview">Preview</button>' : ''}${watch ? `<button type="button" class="${n ? 'sb-quiet' : 'wake-go'}" id="sb-watch">Watch scene</button>` : ''}
-      ${n || !watch ? `<button type="button" class="wake-go" id="sb-all">Render all</button>` : ''}`;
-    if ($('sb-all')) { $('sb-all').disabled = !!blocked || !shots.length; $('sb-all').onclick = () => startRender(null); }
-    if ($('sb-watch')) $('sb-watch').onclick = () => watchScene(b);
-    if ($('sb-preview')) $('sb-preview').onclick = () => previewScene(b);
-  }
-  // what is rendered so far, in timeline order; plays the clip files only, never renders or joins
-  const previewParts = b => b.shots.flatMap((s, i) => [
-    ...(i && s.start === 'picture' && s.transition?.type === 'bridge' && s.bridge ? [{ src: s.bridge, v: s.bridge_done, name: `Bridge into shot ${i + 1}` }] : []),
-    ...(s.clip ? [{ src: s.clip, v: s.done, name: `Shot ${i + 1}${s.label ? ` · ${s.label}` : ''}${s.status === 'outdated' ? ' (older render)' : ''}` }] : [])]);
-  function previewScene(b) {
-    const parts = previewParts(b), dlg = $('wake-dialog');
-    if (!parts.length) return;
-    dlg.innerHTML = `<div class="gal-head"><h2 class="h">${esc(b.title)} · rendered so far</h2><button type="button" class="wake-open" id="wake-close">Close</button></div>
-      <video class="sb-watch" id="sb-pv" autoplay playsinline controls aria-label="Preview"></video>
-      <div class="sb-row" id="sb-pv-chips"></div>`;
-    let at = 0;
-    const play = n => {
-      at = n; const p = parts[n], v = $('sb-pv');
-      v.src = `${url(p.src)}?v=${encodeURIComponent(p.v || '')}`; v.play().catch(() => {});
-      $('sb-pv-chips').querySelectorAll('button').forEach((c, k) => c.setAttribute('aria-pressed', k === n));
-    };
-    $('sb-pv-chips').append(...parts.map((p, k) => Object.assign(document.createElement('button'), { type: 'button', className: 'sb-quiet', textContent: p.name, onclick: () => play(k) })));
-    $('sb-pv').onended = () => play((at + 1) % parts.length);
-    dlg.classList.add('watching');
-    dlg.addEventListener('close', () => { dlg.classList.remove('watching'); dlg.innerHTML = ''; }, { once: true });
-    $('wake-close').onclick = () => dlg.close();
-    dlg.showModal();
-    play(0);
-  }
-  function watchScene(b) {
-    const dlg = $('wake-dialog');
-    dlg.innerHTML = `<div class="gal-head"><h2 class="h">${esc(b.title)}</h2><button type="button" class="wake-open" id="wake-close">Close</button></div>
-      <video class="sb-watch" src="${url(b.scene.video)}?v=${encodeURIComponent(b.scene.created)}" poster="${url(b.scene.thumb)}" controls autoplay loop playsinline aria-label="${esc(b.title)}"></video>`;
-    dlg.classList.add('watching');
-    dlg.addEventListener('close', () => { dlg.classList.remove('watching'); dlg.innerHTML = ''; }, { once: true });  // stops the playback too
-    $('wake-close').onclick = () => dlg.close();
-    dlg.showModal();
-  }
-  function openPicker() {
-    const dlg = $('wake-dialog');
-    dlg.innerHTML = `<div class="gal-head"><h2 class="h">Choose a picture</h2><button type="button" class="wake-open" id="wake-close">Close</button></div>
-      <div class="wake-pics" id="wake-pics"></div><button type="button" class="more-btn" id="wake-more" hidden>Load more</button>`;
-    $('wake-close').onclick = () => dlg.close();
-    const add = list => $('wake-pics').append(...list.filter(h => h.image).map(h => {
-      const b = Object.assign(document.createElement('button'), { type: 'button', title: h.prompt || '' });
-      b.innerHTML = `<img src="${url(h.image)}" alt="" loading="lazy">`;
-      b.setAttribute('aria-pressed', h.image === currentShot().source);
-      b.onclick = () => { dlg.close(); setPicture(h.image); };
-      return b;
-    }));
-    const more = () => { $('wake-more').hidden = state.saved.length >= (state.savedTotal || 0); };
-    add(state.saved || []);
-    more();
-    $('wake-more').onclick = async () => {
-      const next = await (await fetch(`/api/history?offset=${state.saved.length}`)).json();
-      state.saved.push(...next); state.history.push(...next);
-      add(next); more();
-    };
-    dlg.showModal();
-  }
-  function paintClips() {
-    if (!wake.clips.some(c => c.video === wake.clip)) wake.clip = wake.clips[0]?.video;
-    $('wake-strip').replaceChildren(...wake.clips.map(c => {
-      const b = Object.assign(document.createElement('button'), { type: 'button', title: c.prompt });
-      b.setAttribute('aria-pressed', c.video === wake.clip);
-      b.innerHTML = `<img src="${url(c.thumb || c.source)}" alt="" loading="lazy"><span>${Math.round(c.length) || 2} s</span>`;
-      b.onclick = () => { wake.clip = c.video; paintClips(); };
-      return b;
-    }));
-    const c = wake.clips.find(x => x.video === wake.clip), box = $('wake-player');
-    if (!c) { box.dataset.clip = ''; box.innerHTML = '<p class="hint">Finished scenes and clips will appear here.</p>'; return; }
-    if (box.dataset.clip === c.video + c.created) return;  // the one already on screen keeps playing
-    box.dataset.clip = c.video + c.created;
-    box.innerHTML = `<div class="wake-clip"><video src="${url(c.video)}?v=${encodeURIComponent(c.created || '')}" poster="${url(c.thumb || c.source)}" controls loop playsinline preload="metadata"></video><p>${esc(c.prompt)}</p>
-      <div class="hint"><span>${esc(c.preset)} · ${Math.round(c.length) || 2} s${c.width ? ` · ${c.width}×${c.height}` : ''} · ${Math.round(c.seconds / 6) / 10} min</span>${c.scene ? '' : '<button type="button">Delete</button>'}</div></div>`;
-    const del = box.querySelector('.hint button');
-    if (del) del.onclick = async () => { await post('/api/wake/delete', { video: c.video }); paintView(); };
-  }
-  // renders run in board order: shots first, then bridges
-  // the running job's work in order: the first is rendering, the rest are queued
-  function jobQueue() {
-    const shots = wake.board?.shots || [], one = shots.findIndex(s => s.id === wake.job?.shot);
-    let first = Math.max(0, one);  // "Render shot" covers only that shot's chain, back to its picture
-    while (one >= 0 && first > 0 && shots[first].start === 'continue') first--;
-    const todo = shots.slice(first, one >= 0 ? one + 1 : undefined).filter(s => s.status !== 'rendered' && !(s.locked && s.clip))
-      .map(s => ({ el: document.querySelector(`.sb-card[data-shot="${s.id}"]`), name: `shot ${shots.indexOf(s) + 1}` }));
-    if (one < 0) shots.forEach((s, i) => {
-      if (i && s.start === 'picture' && s.transition?.type === 'bridge' && s.bridge_status !== 'rendered')
-        todo.push({ el: document.querySelector(`.sb-gap[data-bridge="${s.id}"]`), name: `the bridge into shot ${i + 1}` });
-    });
-    return todo;
-  }
-  function paintWakePhase() {
-    const r = wake.run, el = $('wake-phase');
-    if (!el || !renderingHere()) return;
-    if (r?.total) $('wake-bar').style.width = `${100 * r.step / r.total}%`;
-    const queue = jobQueue(), now = queue[0], part = r?.step ? (r.step % 4 || 4) : 0, percent = part * 25;
-    document.querySelectorAll('.running, .queued').forEach(x => { if (!queue.some(q => q.el === x)) x.classList.remove('running', 'queued'); });
-    if (now?.el) { now.el.classList.remove('queued'); now.el.classList.add('running'); now.el.style.setProperty('--p', `${percent}%`); now.el.dataset.p = `${percent}%`; }
-    queue.slice(1).forEach((q, k) => { if (q.el) { q.el.classList.remove('running'); q.el.classList.add('queued'); q.el.dataset.q = `Queued ${k + 1}`; } });
-    const mins = Math.floor((Date.now() - (wake.job?.since || Date.now())) / 60000);
-    const text = `${r?.phase || 'Starting'}${now ? `, ${now.name}` : ''}${part ? `, ${percent}%` : ''}. ${mins} min so far.`;
-    el.textContent = text;
-    if ($('sb-sum')) $('sb-sum').textContent = text;
-  }
-  async function startRender(shot) {
-    wake.error = '';
-    try {
-      clearTimeout(saving);
-      mergeBoard(await post('/api/board/save', wake.board));  // render what is on screen, not what was last autosaved
-      const out = await post('/api/board/render', { id: wake.board.id, shot, background: true });
-      wake.job = { id: out.job, since: Date.now(), board: wake.board.id, shot }; store.set('wake.job', wake.job);
-    } catch (e) { wake.error = e.message; }
-    paintActions();
-    if (wake.job) followWake();
-  }
-  function stopWake() {
-    if ($('wake-stop')) { $('wake-stop').disabled = true; $('wake-stop').textContent = 'Stopping …'; }
-    post('/api/wake/stop', { job: wake.job.id });
-  }
-  async function refreshBoard() {
-    if (wake.board) mergeBoard(await (await fetch('/api/board/' + wake.board.id)).json());
-  }
-  async function followWake() {
-    if (wake.following) return;
-    wake.following = true;
-    let seen = -1;
-    try {
-      paintActions();
-      while (wake.job) {
-        const r = await fetch('/api/job/' + wake.job.id);
-        if (r.status === 404) throw new Error('The job got lost, probably because the server restarted. Please start it again.');
-        const job = await r.json();
-        if (job.state === 'error') throw new Error(job.error);
-        if (job.state === 'done') break;
-        wake.run = job;
-        if ((job.rendered ?? -1) !== seen) { seen = job.rendered ?? -1; if (renderingHere()) await refreshBoard(); }  // a shot just finished
-        tabTitle(job.total ? `${Math.round(100 * job.step / job.total)}% · Morpheus` : '⋯ Morpheus');
-        paintWakePhase();
-        await new Promise(res => setTimeout(res, 1000));
-      }
-      wake.error = '';
-      tabTitle(document.hidden ? '✓ Ready · Morpheus' : null);
-    } catch (e) {
-      wake.error = e.message === 'Stopped.' ? '' : e.message;
-      tabTitle(null);
-    }
-    wake.job = wake.run = null; wake.following = false; store.set('wake.job', null);
-    await refreshBoard();
-    paintActions();
-  }
-
   // ---------- The host: Morpheus answers in Dreamforge, in a dialogue box with her living face ----------
   // She comes as an agent package (agents/<id>/agent.json, "glia-agent/2"): the persona, the overlays, the mood
   // recipes. One living face is made once and moved into whichever box is speaking, so it never restarts.
@@ -5797,19 +5169,13 @@
   }
   if (location.pathname.startsWith('/mansion/')) state.forge = 'mansion';
   {
-    const old = location.pathname.match(/^\/dawnforge\/playground\/([^/]+)/);  // the Playground moved to Local (2026-11-15)
-    if (old) history.replaceState(null, '', '/local');
+    if (/^\/dawnforge(\/|$)/.test(location.pathname)) history.replaceState(null, '', '/local');  // Dawnforge is gone (Glia seed dawnforge_removal)
     if (/^\/local\/(playground|image)\//.test(location.pathname)) history.replaceState(null, '', '/local');  // the old Video / Image pages are gone: the gallery (seed studio_only)
     const lm = location.pathname.match(/^\/local(?:\/(studio)\/([^/]+))?\/?$/);
     if (lm?.[1] === 'studio') { state.forge = 'local'; wake.view = 'splay'; wake.playId = wake.studio = lm[2]; }
     else if (lm) { state.forge = 'local'; wake.view = 'local'; }
-    const m = location.pathname.match(/^\/dawnforge(?:\/([^/]+)(?:\/([^/]+))?)?/);
-    if (m) {
-      state.forge = 'wake';
-      wake.view = !m[1] ? 'home' : m[1] === 'clips' ? 'clips' : 'board';
-      if (wake.view === 'board') store.set('wake.board', m[1]);
-    }
   }
+  if (state.forge === 'wake') state.forge = 'dream';  // a browser that last had Dawnforge open
   setForge(state.forge);
   if (soul.job) followSoul();
 </script>

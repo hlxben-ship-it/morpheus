@@ -1,7 +1,7 @@
 #!/bin/bash
 # Started by engine/wsl_runner.py: wsl.exe -d Ubuntu-24.04 -u root -- bash <this> <keep_warm_seconds> <preload_mb> [stack]
 # Two Python stacks, same WanGP copy /root/wangp (Glia seeds spike_wsl2_rocm_triton, challenge_spike_h3_tuning):
-#   7  (default) /root/venv: torch 2.10 on the system ROCm 7.2.4 + librocdxg. LTX and upscales.
+#   7  (default) /root/venv: torch 2.10 on the system ROCm 7.2.4 + librocdxg. Upscales and the own image pipelines.
 #   10 /root/venv10: torch 2.13 + triton 3.8 on the ROCm 10 pip wheels (they carry their own runtime). H3: ~15-20 % faster per step.
 PY=/root/venv/bin/python
 if [ "$3" = "10" ] && [ -x /root/venv10/bin/python ]; then
@@ -16,7 +16,7 @@ else
 fi
 export FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE HSA_ENABLE_DXG_DETECTION=1 MIOPEN_FIND_MODE=FAST HF_HUB_DISABLE_XET=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8
 # VRAM preload: 0. Until 2026-11-15 the 14000 passed here never reached WanGP (warm_worker.py imported wgp before init). Now that it
-# does: it buys no speed (the step is compute-bound) and leaves LTX too little VRAM ("unsufficient VRAM" at 512x896). $2 is ignored.
+# does: it buys no speed (the step is compute-bound). $2 is ignored.
 export WARM_PRELOAD=0
 pkill -f warm_worker.py 2>/dev/null   # never two: each holds ~23 GB
 sync; echo 3 > /proc/sys/vm/drop_caches

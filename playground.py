@@ -1,8 +1,8 @@
-"""Dawnforge Playground: one free local-video page per folder, output/playground/<id>/.
+"""Studio video side (the old Playground): one free local-video page per folder, output/playground/<id>/.
 
 The page's state lives here (model, selects, prompt, frames, two LoRA slots: library id + strength), the LoRA header read and the
 clip shelf. Rendering runs in the WSL engine worker (engine/wsl_runner.py), started by server.py. The id is the folder name, so
-/dawnforge/playground/<id> can be rebuilt from a folder on disk.
+/local/studio/<id> can be rebuilt from a folder on disk.
 """
 import base64
 import json
@@ -310,8 +310,7 @@ def summarize(meta: dict | None, ranks: list) -> list:
 
     add("Title", pick("modelspec.title", "ss_output_name"))
     base = pick("ss_sd_model_name", "ss_base_model_version", "modelspec.architecture")
-    version = pick("ss_ltx_version")
-    add("Base model", " · ".join(x for x in (("LTX " + version) if version else None, base) if x))
+    add("Base model", base)
     kind = pick("modelspec.architecture")
     preset = pick("ss_lora_target_preset")
     add("Type", " · ".join(x for x in (kind, f"trained for {preset}" if preset else None) if x))
@@ -560,7 +559,7 @@ def clips(play_id: str | None = None) -> list:
 
 
 def delete_clip(req: dict) -> dict:
-    """A Playground clip, its sidecar and thumbnail. (Dawnforge's own clips go through /api/wake/delete.)"""
+    """A Playground clip, its sidecar and thumbnail."""
     clips_dir = (folder(str(req.get("id", ""))) / "clips").resolve()
     mp4 = (morpheus.OUTPUT / str(req.get("video", ""))).resolve()
     if mp4.parent != clips_dir or mp4.suffix != ".mp4" or not mp4.is_file():

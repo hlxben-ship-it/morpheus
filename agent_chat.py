@@ -132,7 +132,7 @@ class Session:
             if self.fake:
                 time.sleep(0.4)
                 seen = " and the picture" if images else ""
-                return (f"(fake) Here is a 5 s LTX 2.3 prompt from your words{seen}.\n\n```prompt\n"
+                return (f"(fake) Here is a 5 s video prompt from your words{seen}.\n\n```prompt\n"
                         f"The subject slowly turns toward the camera while a light wind moves the hair. {message.strip()[:200]}"
                         "\n```")
             if self.proc.poll() is not None:
@@ -260,7 +260,7 @@ def send(req: dict) -> dict:
     if not s:
         raise ValueError("this chat has ended — start a new one")
     message = str(req.get("message", "")).strip()
-    if req.get("task"):  # what the host page wants, e.g. "LTX 2.3 video prompt for the Playground"; room for the full
+    if req.get("task"):  # what the host page wants, e.g. "Video prompt for the Morpheus Studio"; room for the full
         # Playground state (model, frames, picture list, then the current prompt last; 300 used to cut the prompt off)
         message = f"[Context from the page: {str(req['task'])[:4000]}]\n\n{message}"
     urls = list(req.get("images") or ([req["image"]] if req.get("image") else []))[:MAX_IMAGES]

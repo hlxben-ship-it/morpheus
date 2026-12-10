@@ -11,8 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import lora_library as lib  # noqa: E402
 import playground  # noqa: E402
 
-LTX_KEYS = ["diffusion_model.transformer_blocks.0.attn1.to_q.lora_A.weight",
-            "diffusion_model.transformer_blocks.0.audio_attn1.to_k.lora_B.weight"]
+KREA_KEYS = ["diffusion_model.blocks.0.attn.wq.lora_A.weight", "diffusion_model.txtfusion.layerwise_blocks.1.mlp.down.lora_B.weight"]
+REMOVED_KEYS = ["diffusion_model.transformer_blocks.0.attn1.to_q.lora_A.weight",  # an LTX 2.3 LoRA: no family takes it any more
+                "diffusion_model.transformer_blocks.0.audio_attn1.to_k.lora_B.weight"]
 H3_KEYS = ["diffusion_model.blocks.0.attn.q_proj.lora_A.weight", "diffusion_model.blocks.3.mlp.fc1.lora_B.weight"]
 
 
@@ -42,15 +43,16 @@ class LibraryTest(unittest.TestCase):
         fake_lora(self.tmp / "up" / name, keys, payload=payload)
         return name
 
-    def add(self, keys=LTX_KEYS, name="Dream", payload=b"x" * 64, **kw):
+    def add(self, keys=H3_KEYS, name="Dream", payload=b"x" * 64, **kw):
         return lib.add({"upload_id": self.upload(name.replace(" ", "_") + str(len(payload)), keys, payload), "name": name,
                         "keywords": "dr34m", "info": "long notes", "strength_min": 0.6, "strength_max": 0.9, **kw})
 
     def test_detect_family(self):
-        self.assertEqual(lib.detect_family(LTX_KEYS), "ltx2")
+        self.assertIsNone(lib.detect_family(REMOVED_KEYS))
+        self.assertNotIn("ltx2", lib.FAMILIES)
         self.assertEqual(lib.detect_family(H3_KEYS), "minimax_h3")
         self.assertIsNone(lib.detect_family(["unet.down.0.weight"]))
-        self.assertIsNone(lib.detect_family(LTX_KEYS + H3_KEYS))
+        self.assertIsNone(lib.detect_family(KREA_KEYS + H3_KEYS))
         self.assertEqual(lib.detect_family(["lora_unet_blocks_2_attn_q_proj.lora_down.weight"]), "minimax_h3")
 
     def test_detect_image_families(self):
@@ -61,7 +63,6 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(lib.detect_family(qwen), "qwen_edit")
         self.assertEqual(lib.detect_family(["diffusion_model.transformer_blocks.3.img_mod.1.lora_B.weight"]), "qwen_edit")
         self.assertIsNone(lib.detect_family(sdxl + qwen))        # two families: the user picks
-        self.assertNotEqual(lib.detect_family(LTX_KEYS), "qwen_edit")  # LTX's transformer_blocks are no Qwen blocks
         self.assertIn("h3_image", lib.FAMILIES)                   # H3-Image: picked by hand (its keys look like H3 video)
 
     def test_detect_krea2(self):
@@ -70,16 +71,15 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(lib.detect_family(krea), "krea2")
         self.assertEqual(lib.detect_family(["lora_unet_blocks_3_attn_wk.lora_down.weight"]), "krea2")
         self.assertNotEqual(lib.detect_family(H3_KEYS), "krea2")   # H3: attn.q_proj, not attn.wq
-        self.assertNotEqual(lib.detect_family(LTX_KEYS), "krea2")  # LTX: to_gate_logits is no attn.gate
         self.assertIsNone(lib.detect_family(krea + H3_KEYS))
 
     def test_model_families(self):
-        self.assertEqual(lib.family_of_model("ltx23"), "ltx2")
+        self.assertIsNone(lib.family_of_model("ltx23"))
         self.assertEqual(lib.family_of_model("h3_10eros"), "minimax_h3")
 
     def test_add_moves_file_and_indexes(self):
         e = self.add()
-        self.assertEqual((e["id"], e["family"], e["family_source"]), ("dream", "ltx2", "header"))
+        self.assertEqual((e["id"], e["family"], e["family_source"]), ("dream", "minimax_h3", "header"))
         self.assertTrue(lib.file_path(e).is_file())
         self.assertEqual(lib.get("dream")["keywords"], "dr34m")
         self.assertFalse(any((self.tmp / "up").iterdir()))
@@ -97,8 +97,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_mismatch_needs_force(self):
         with self.assertRaisesRegex(ValueError, "use anyway"):
-            self.add(family="minimax_h3")
-        self.assertEqual(self.add(family="minimax_h3", force=True, payload=b"z" * 5)["family"], "minimax_h3")
+            self.add(keys=KREA_KEYS, family="minimax_h3")
+        self.assertEqual(self.add(keys=KREA_KEYS, family="minimax_h3", force=True, payload=b"z" * 5)["family"], "minimax_h3")
 
     def test_strength_range_checked(self):
         with self.assertRaisesRegex(ValueError, "Strength range"):
@@ -135,7 +135,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_slots_and_delete(self):
         self.add()
-        pg = playground.save({"id": playground.new({})["id"], "model": "ltx23"})
+        pg = playground.save({"id": playground.new({})["id"], "model": "h3_10eros"})
         state = playground.save({"id": pg["id"], "loras": [{"id": "dream", "strength": 0.75}, {"id": "", "strength": 1}]})
         self.assertEqual(state["loras"][0]["id"], "dream")
         snap = playground.snapshot(pg["id"])
@@ -148,11 +148,12 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(playground.load(pg["id"])["loras"][0]["id"], "")
 
     def test_wrong_family_refused_and_cleared(self):
-        self.add()
-        pg = playground.save({"id": playground.new({})["id"], "model": "ltx23"})
+        self.add(keys=KREA_KEYS)
+        pg = playground.save({"id": playground.new({})["id"], "model": "h3_10eros"})
         with self.assertRaisesRegex(ValueError, "this model takes"):
             playground.save({"id": pg["id"], "model": "h3_10eros", "loras": [{"id": "dream", "strength": 1}, {"id": "", "strength": 1}]})
-        playground.save({"id": pg["id"], "loras": [{"id": "dream", "strength": 1}, {"id": "", "strength": 1}]})
+        with mock.patch.object(playground.lora_library, "family_of_model", lambda m: "krea2"):  # there is one video model: pretend it took this family before
+            playground.save({"id": pg["id"], "loras": [{"id": "dream", "strength": 1}, {"id": "", "strength": 1}]})
         self.assertEqual(playground.save({"id": pg["id"], "model": "h3_10eros"})["loras"][0]["id"], "")
 
     def test_old_free_paths_dropped(self):

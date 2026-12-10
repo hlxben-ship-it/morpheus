@@ -15,18 +15,16 @@ its `defaults/*.json`, `profiles/`, the docs inside `models/<family>/*_handler.p
 
 | Path | Origin |
 |---|---|
-| `wangp/wgp.py` | WanGP `wgp.py`. **One edit:** `family_handlers` lists only `models.ltx2.ltx2_handler` and `models.minimax_h3.minimax_h3_handler` (marked `# Morpheus`) |
+| `wangp/wgp.py` | WanGP `wgp.py`. **One edit:** `family_handlers` lists only `models.minimax_h3.minimax_h3_handler` (marked `# Morpheus`) |
 | `wangp/shared/` | WanGP `shared/`, whole (slim later) |
 | `wangp/mmgp/` | WanGP's in-tree `mmgp/` (memory manager: the reason 22B models run on 20 GB VRAM + 32 GB RAM) |
-| `wangp/models/ltx2/` | WanGP `models/ltx2/` (LTX 2.3 two-stage pipeline, GGUF loading, distill LoRA, latent upscaler, Gemma encoder, audio) |
 | `wangp/models/minimax_h3/` | WanGP `models/minimax_h3/` (H3 HyperFlow Ref2VA, Qwen3-VL-4B encoder, LightVAE, audio VAE) |
 | `wangp/models/wan/`, `wangp/models/ideogram4/` | WanGP, only because `minimax_h3` imports modules from them |
 | `wangp/models/__init__.py`, `model_metadata.py`, `help_shared.py`, `_settings.json` | WanGP `models/` top level |
 | `wangp/postprocessing/` | WanGP `postprocessing/`, whole (RelayVSR, SeedVR2, the LTX upsampler, the upsampler catalog) |
 | `wangp/preprocessing/` | WanGP `preprocessing/`, whole (imported at start) |
 | `wangp/plugins/`, `plugins.json`, `profiles/`, `setup_config.json`, `requirements.txt` | WanGP, whole |
-| `wangp/defaults/` | WanGP `defaults/`, only `ltx2*.json` and `minimax_h3*.json` (+ `ReadMe.txt`) |
-| `wangp/finetunes/ltx2_22B_dev_q6.json` | **ours**: LTX 2.3 dev Q6_K GGUF as a WanGP finetune (from the spike) |
+| `wangp/defaults/` | WanGP `defaults/`, only `minimax_h3*.json` (+ `ReadMe.txt`) |
 | `wangp/wgp_config.json` | WanGP's config from the spike, **paths changed**: checkpoints in `../../models/{ltx,h3,upscale}`, LoRAs in `../../models/loras`, output `../../output/engine` |
 | `wangp/ffmpeg_bins/` | downloaded by WanGP on the first start (not in git) |
 | `jobs.py`, `worker.py`, `runner.py`, `__init__.py` | **ours**: Playground snapshot → WanGP settings; the one-job worker process; the server-side launcher |
@@ -35,7 +33,8 @@ its `defaults/*.json`, `profiles/`, the docs inside `models/<family>/*_handler.p
 ## Models (G12)
 
 **Since 2026-11-14 every render runs in WSL** (`engine/wsl_runner.py` + `engine/wsl/`); its checkpoints live on the WSL ext4
-disk: `/root/wangp/ckpts` (LTX dev Q6 GGUF + VAE/audio/vocoder/connector/projection/upscalers, Gemma 3 12B, H3 10Eros,
-`minimax_h3/`, `P-H3-Image-Qwen3-VL-4B/`), `/root/wangp/loras/ltx2/`, `/root/wangp/finetunes/ltx2_22B_dev_q6.json`.
+disk: `/root/wangp/ckpts` (H3 10Eros,
+`minimax_h3/`, `P-H3-Image-Qwen3-VL-4B/`).
+**LTX 2.3 was removed 2026-12-10** (code and 50 GB of files, Glia seed ltx_removal); other LTX mentions in `wangp/` are unused WanGP code.
 Upscalers (`RelayVSR/`, `SeedVR2/`) too. Nothing video is left on Windows: `models/{ltx,h3,upscale,loras/ltx2}`, `C:/dev/wangp`,
 the engine venv and ComfyUI's video models are deleted. `engine/wangp/` here stays as the reviewed source copy.

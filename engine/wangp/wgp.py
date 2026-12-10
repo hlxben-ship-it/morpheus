@@ -2750,8 +2750,8 @@ def update_generation_status(html_content):
     if(html_content):
         return gr.update(value=html_content)
 
-# Morpheus: only the two families the render worker uses (WanGP lists ~50 here)
-family_handlers = ["models.ltx2.ltx2_handler", "models.minimax_h3.minimax_h3_handler"]
+# Morpheus: only the family the render worker uses (WanGP lists ~50 here)
+family_handlers = ["models.minimax_h3.minimax_h3_handler"]
 DEFAULT_LORA_ROOT = "loras" #"models.cosmos3.cosmos3_handler",
 
 def get_lora_root():

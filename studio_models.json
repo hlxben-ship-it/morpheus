@@ -6,7 +6,7 @@
     "references.label": "box title",
     "references.main": "a main image slot",
     "references.slots": "reference slots beside the main image",
-    "references.toggles": "first = the main image can be the first frame or just a reference; last = a reference can be the last frame (LTX: the one slot is the end frame)",
+    "references.toggles": "first = the main image can be the first frame or just a reference; last = a reference can be the last frame",
     "loras.slots": "LoRA slots"
   },
   "defaults": {
@@ -18,7 +18,6 @@
               "loras": {"slots": 4}}
   },
   "models": {
-    "ltx23": {"references": {"label": "Frames", "main": true, "slots": 1, "toggles": ["last"]}},
     "h3_10eros": {},
     "janku_v5": {"prompt": {"negative": true},
                  "references": {"label": "Start image (img2img)", "main": true, "slots": 0}},

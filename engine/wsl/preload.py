@@ -1,6 +1,6 @@
 """VRAM preload per job (Glia seed h3_image_edit_speed). Pure, so it is testable on Windows.
 
-WanGP reads its --preload at model load. The worker runs with 0 (LTX needs the VRAM; H3 video is compute-bound, preload bought
+WanGP reads its --preload at model load. The worker runs with 0 (H3 video is compute-bound, preload bought
 nothing there). H3-Image is different: its int8 transformer (~20 GB) is streamed from RAM every step and uses only ~2.5 GB of VRAM,
 so keeping 14 GB of it on the card cut a 1-ref edit at 1664x2496 from 131 s to 92 s cold, same picture (SSIM 1.0, bench img_pre1).
 """

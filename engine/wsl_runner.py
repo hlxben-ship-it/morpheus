@@ -1,13 +1,13 @@
-"""Render video (H3 10Eros, LTX 2.3) in WSL2 (ROCm + Triton: Sol sparse attention, ~2x faster per step) with a warm worker that keeps the model loaded.
+"""Render video (H3 10Eros) in WSL2 (ROCm + Triton: Sol sparse attention, ~2x faster per step) with a warm worker that keeps the model loaded.
 
 The only video engine since 2026-11-14 (the Windows worker engine/runner.py + worker.py is gone). One worker process lives inside
 WSL (engine/wsl/warm_worker.py) and takes job after job over stdin; it keeps the last model in RAM/VRAM and ends itself after
 keep_warm seconds without a job (so the ~23 GB go back to Windows). release() ends it at once: Stop, and before ComfyUI starts.
 
 Setup inside WSL (not code): Ubuntu-24.04, ROCm 7.2.4 + librocdxg, /root/venv (torch 2.10 + triton 3.6), WanGP copy at
-/root/wangp with the H3 + LTX checkpoints on ext4 (finetunes/ltx2_22B_dev_q6.json, loras/ltx2/), two AMD patches. See the Glia seed spike_wsl2_rocm_triton.
+/root/wangp with the H3 checkpoints on ext4, two AMD patches. See the Glia seed spike_wsl2_rocm_triton.
 Second stack /root/venv10 (torch 2.13 + ROCm 10 pip wheels + triton 3.8, bench/h3tune/setup/venv10.sh): H3 renders there, ~15-20 % faster
-per step; LTX stays on /root/venv (its upscaler + VAE convolutions are slower on ROCm 10). See the Glia seed challenge_spike_h3_tuning.
+per step; upscales stay on /root/venv (their convolutions are slower on ROCm 10). See the Glia seed challenge_spike_h3_tuning.
 """
 import json
 import queue
@@ -23,7 +23,7 @@ DISTRO = "Ubuntu-24.04"
 START = ENGINE / "wsl" / "start_warm.sh"
 JOBS_DIR = ENGINE.parent / "output" / "engine" / "jobs"
 RAM_WAIT = 90  # seconds to wait for the RAM (the last worker's memory takes a moment to come back)
-WSL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k", "ltx2_22B_dev_q6"}  # checkpoints on the WSL disk: all video renders here (2026-11-14)
+WSL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k"}  # checkpoints on the WSL disk: all video renders here (2026-11-14)
 SOL = {"overrides": "attention_mode='sol'", "attention_sparsity": 1.3}  # tau 1.3: 2x per step; 1.6/2.0 bought ~0-6 % more
 SOL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k"}  # Sol sparse attention is an H3 path in WanGP
 ROCM10_MODELS = SOL_MODELS  # rendered on the ROCm 10 stack (start_warm.sh falls back to /root/venv when /root/venv10 is missing)
@@ -34,7 +34,7 @@ def with_sol(settings: dict) -> dict:
     override the job already carries (e.g. the bf16 text encoder) instead of replacing it."""
     own = (settings.get("overrides") or "").strip()
     return {**settings, **SOL, "overrides": f"{own}, {SOL['overrides']}" if own else SOL["overrides"]}
-NEED_GB = 14       # Windows RAM the VM needs to grow into: measured peak use 2026-11-15 with pinned RAM capped: H3 ~6 GB, LTX ~12 GB (+2 swap)
+NEED_GB = 14       # Windows RAM the VM needs to grow into: measured peak use 2026-11-15 with pinned RAM capped: H3 ~6 GB
 READY_WAIT = 240   # VM boot + WanGP import
 
 
@@ -167,7 +167,7 @@ def wait_for_ram(stopped=lambda: False) -> None:
 def run(job: dict, on_event, stopped, idle_timeout: float = 900, keep_warm: int = 600, preload_mb: int = 14000) -> dict:
     """Run one render in the warm WSL worker (started if needed) and return its done/error object, like runner.run."""
     with WARM.lock:
-        # H3 (video and H3-Image) on the ROCm 10 stack; LTX, upscales and the own image pipelines (SDXL, Qwen-Edit) on ROCm 7
+        # H3 (video and H3-Image) on the ROCm 10 stack; upscales and the own image pipelines (SDXL, Qwen-Edit) on ROCm 7
         # Krea 2: ROCm 7 plus transformers 4.57 from /root/k2site (Qwen3-VL), its own stack so the others keep transformers 4.54
         stack = "10" if job.get("settings", {}).get("model_type") in ROCM10_MODELS or job.get("family") == "h3_image" else             "k2" if job.get("family") == "krea2" else "7"
         if WARM.alive() and (WARM.keep_warm != keep_warm or WARM.stack != stack):
@@ -177,7 +177,7 @@ def run(job: dict, on_event, stopped, idle_timeout: float = 900, keep_warm: int 
             WARM.start(keep_warm, preload_mb, stopped, stack)
         name = uuid.uuid4().hex[:12]
         work = {**job, "id": name, "out_dir": str(JOBS_DIR / name), "result": str(JOBS_DIR / f"{name}.result.json")}
-        if work.get("settings", {}).get("model_type") in SOL_MODELS:  # LTX rejects the sol override; an upscale has no settings
+        if work.get("settings", {}).get("model_type") in SOL_MODELS:  # an upscale has no settings
             work["settings"] = with_sol(work["settings"])
         WARM.proc.stdin.write(json.dumps(work) + "\n"); WARM.proc.stdin.flush()
         last = time.time()

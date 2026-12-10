@@ -1,4 +1,4 @@
-"""The model schema of the Dawnforge Playground: what each model's pipeline is made of and what can be set.
+"""The model schema of the Studio video side: what each model's pipeline is made of and what can be set.
 
 The data is playground_models.json (edit it, no restart: it is read on every request). The page draws its
 "Pipeline" block from it and the server validates against it, so a new model or variant is one JSON entry.

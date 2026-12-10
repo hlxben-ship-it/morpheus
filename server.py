@@ -738,7 +738,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         route = self.path.split("?")[0]
         if (route.startswith("/yumeko/") or route == "/dawnforge" or route.startswith("/dawnforge/")
-             or route == "/local" or route.startswith("/local/") or route.startswith("/mansion/")) and "." not in route:  # a deep link into the Yumeko or Dawnforge tab: the outer page, which opens it there
+             or route == "/local" or route.startswith("/local/") or route.startswith("/mansion/")) and "." not in route:  # a deep link into a tab: the outer page, which opens it there (old Dawnforge links: the Local gallery)
             route = "/"
         if route == "/":  # the moods and worlds go in inline, so the page's first render already has them
             page = (WEB / "index.html").read_text(encoding="utf-8")
@@ -787,8 +787,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(404)
         if route == "/yumeko-head.png":
             return self.send_file(WEB / "yumeko-head.png", WEB)
-        if route == "/api/video_models":
-            return self.send_json(morpheus.video_models())
         if route == "/api/yumeko/state":
             return self.send_json(yumeko.state())
         if route == "/api/yumeko/tags":
@@ -797,8 +795,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/yumeko/catalog":
             return self.send_json(yumeko.CATALOG)
         if route == "/api/yumeko/manga":
-            return self.send_json({"panels": yumeko.panels(), "books": yumeko.books(), "loras": yumeko.finished(), "pass_fixed": yumeko.pass_fixed(),
-                                   "animating": {k: {x: y for x, y in v.items() if x != "stop"} for k, v in yumeko.ANIMATING.items()}})
+            return self.send_json({"panels": yumeko.panels(), "books": yumeko.books(), "loras": yumeko.finished(), "pass_fixed": yumeko.pass_fixed()})
         if route.startswith("/api/yumeko/live/"):  # the newest preview frame of a Use render
             frame = yumeko.LIVE.get(route.rsplit("/", 1)[1], {}).get("frame")
             if not frame:
@@ -821,9 +818,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": str(e)}, 500)
             return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()],
                                    "chat_models": chat})
-        if route == "/api/wake/options":
-            return self.send_json({"presets": [{"key": k, "label": v["label"], "note": v["note"]} for k, v in morpheus.VIDEO_PRESETS.items()],
-                                   "negative": morpheus.VIDEO_NEGATIVE, "installed": morpheus.video_installed()})
         if route == "/api/playground/options":
             try:
                 return self.send_json(playground.options())
@@ -863,21 +857,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(playground.load(route.removeprefix("/api/playground/")))
             except ValueError as e:
                 return self.send_json({"error": str(e)}, 404)
-        if route == "/api/boards":
-            return self.send_json(morpheus.board_list())
-        if route.startswith("/api/board/"):
-            try:
-                return self.send_json(morpheus.board_view(morpheus.board_load(route.removeprefix("/api/board/"))))
-            except ValueError as e:
-                return self.send_json({"error": str(e)}, 404)
-        if route == "/api/wake/clips":
-            clips = []
-            for f in sorted(morpheus.VIDEO_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-                try:
-                    clips.append(json.loads(f.read_text(encoding="utf-8")))
-                except (OSError, json.JSONDecodeError):
-                    continue
-            return self.send_json(clips)
         if route == "/api/host":
             h = host()
             return self.send_json({**h, "root": f"/agents/{h['id']}/"} if h else None)
@@ -982,17 +961,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.agent_export()
         handlers ={"/api/generate": self.generate, "/api/chat": self.chat, "/api/edit": self.edit,
                     "/api/ghost/clear": self.ghost_clear, "/api/delete": self.delete,
-                    "/api/soul/new": self.soul_new, "/api/soul/chat": self.soul_chat, "/api/wake": self.wake,
-                    "/api/wake/stop": self.wake_stop, "/api/wake/delete": self.wake_delete,
-                    "/api/board/save": morpheus.board_store, "/api/board/delete": self.board_delete,
-                    "/api/board/star": self.board_star,
-                    "/api/board/render": self.board_render, "/api/board/picture": self.board_picture,
+                    "/api/soul/new": self.soul_new, "/api/soul/chat": self.soul_chat,
                     "/api/playground/render": self.playground_render, "/api/playground/upscale": self.playground_upscale,
                     "/api/playground/remaster": self.playground_remaster,
-                    "/api/playground/stop": self.wake_stop,
+                    "/api/playground/stop": self.job_stop,
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
-                    "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.wake_stop,
-                    "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.wake_stop,
+                    "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
+                    "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
                     **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
         if self.path not in handlers:
@@ -1000,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             handler = handlers[self.path]
-            if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat", "/api/wake", "/api/board/render",
+            if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat",
                                                      "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
@@ -1560,98 +1535,6 @@ class Handler(BaseHTTPRequestHandler):
         meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, out.get("seconds"), ghost, source_ref)
         return ghost_keep(meta) if ghost else meta
 
-    def wake(self, req):
-        """Wake your dream: a gallery picture, a motion prompt and a negative prompt become a 2 s clip."""
-        source, preset = str(req.get("source", "")), req.get("preset")
-        sets = req.get("sets")
-        if not isinstance(sets, list) or not 1 <= len(sets) <= 5:
-            raise ValueError("Please use one to five prompt tabs.")
-        sets = [{"prompt": str(x.get("prompt", "")).strip(), "negative": str(x.get("negative", "")).strip()} for x in sets]
-        if not all(x["prompt"] for x in sets):
-            raise ValueError("Please describe the motion in every tab.")
-        if preset not in morpheus.VIDEO_PRESETS:
-            raise ValueError("Please pick Low or High.")
-        if not morpheus.video_installed():
-            raise ValueError("LTX 2.3 is not installed in WSL (/root/wangp/ckpts).")
-        if source.startswith("upload:"):
-            source = self.keep_upload(source.removeprefix("upload:"))
-        picture = (morpheus.OUTPUT / source).resolve()
-        if source.startswith("ghost/") or morpheus.OUTPUT.resolve() not in picture.parents or not picture.is_file():
-            raise ValueError("Please pick a saved picture.")
-        if preset != "low":  # chaining is Low only
-            sets = sets[:1]
-        length = len(sets) * 2  # each tab is one 2 s part
-        job = req.get("_job", {})
-        job["phase"] = "Waiting for the GPU"
-        on_part, progress = self.wake_stage(job)
-        with gpu:
-            if job.get("_stop"):
-                raise ValueError("Stopped.")
-            job["phase"] = "Starting the engine"
-            return morpheus.run_video(picture, source, sets, preset, length, lambda: job.get("_stop"), progress, on_part)
-
-    def wake_stage(self, job):
-        """The job's progress across 2 s parts; returns on_part and the step callback."""
-        stage = {"offset": 0, "last": 0, "label": "Rendering"}
-
-        def on_part(n, parts):
-            stage["label"] = f"Rendering part {n} of {parts}" if parts > 1 else "Rendering"
-            stage["total"] = parts * morpheus.VIDEO_STEPS
-            job["phase"] = "Loading models" if n == 1 else stage["label"]
-
-        def progress(step=None, total=None, preview=None):
-            if step is None:
-                return
-            if step < stage["last"]:  # the second expert counts from 1 again
-                stage["offset"] += stage["last"]
-            stage["last"] = step
-            job["step"], job["total"] = min(stage["offset"] + step, stage["total"]), stage["total"]
-            job["phase"] = stage["label"]
-        return on_part, progress
-
-    def keep_upload(self, upload_id):
-        """A picture from the PC, copied to output/uploads so it outlives the temp folder; returns its path under output."""
-        upload = UPLOADS / Path(upload_id).name
-        try:
-            with Image.open(upload) as im:
-                (morpheus.OUTPUT / "uploads").mkdir(exist_ok=True)
-                source = f"uploads/wake_{upload.name}.png"
-                im.convert("RGB").save(morpheus.OUTPUT / source)
-        except OSError:
-            raise ValueError("This file is not a picture, or it is gone. Please open it again.")
-        return source
-
-    def board_picture(self, req):
-        return {"source": self.keep_upload(str(req.get("upload", "")))}
-
-    def board_star(self, req):
-        morpheus.board_star(str(req.get("id", "")), bool(req.get("starred")))
-        return {"ok": True}
-
-    def board_delete(self, req):
-        morpheus.board_delete(str(req.get("id", "")))
-        return {"ok": True}
-
-    def board_render(self, req):
-        """Render a storyboard, all of it or up to one shot. Stops through /api/wake/stop like a clip."""
-        if not morpheus.video_installed():
-            raise ValueError("LTX 2.3 is not installed in WSL (/root/wangp/ckpts).")
-        board_id, shot = str(req.get("id", "")), req.get("shot")
-        job = req.get("_job", {})
-        job["phase"] = "Waiting for the GPU"
-        on_part, progress = self.wake_stage(job)
-
-        def part(n, parts):
-            on_part(n, parts)
-            job["rendered"] = n - 1  # tells the page to fetch the board again
-
-        with gpu:
-            if job.get("_stop"):
-                raise ValueError("Stopped.")
-            job["phase"] = "Starting the engine"
-            morpheus.board_render(board_id, shot, lambda: job.get("_stop"), progress, part)
-        return morpheus.board_view(morpheus.board_load(board_id))
-
     ENGINE_PHASES = {"loading_model": "Loading the models", "encoding_text": "Reading the prompt", "inference": "Rendering",
                      "decoding": "Decoding the video", "postprocessing": "Upscaling", "starting_wsl": "Starting WSL"}
 
@@ -1661,7 +1544,7 @@ class Handler(BaseHTTPRequestHandler):
     def engine_job(self, job: dict, work: dict, total: int | None, engine: str = "wsl10") -> dict:
         """One render or upscale in the WSL worker (engine/wsl_runner.py) under the GPU lock, ComfyUI stopped first: the engine
         and ComfyUI never share the GPU. Progress goes to the job the page polls; the worker's per-phase steps are summed
-        over phases (LTX: main pass, then refine). Stop (/api/playground/stop) kills the worker."""
+        over phases. Stop (/api/playground/stop) kills the worker."""
         stopped = lambda: job.get("_stop")
         job.update(phase="Waiting for the GPU", step=0, total=total)
         seen = {"offset": 0, "key": None, "step": 0}
@@ -1704,7 +1587,7 @@ class Handler(BaseHTTPRequestHandler):
             return engine_wsl.run(work, progress, stopped, keep_warm=keep)
 
     def playground_render(self, req):
-        """Render the Playground with the engine (LTX 2.3 / H3 10Eros). The settings are frozen when Render is
+        """Render the Playground with the engine (H3 10Eros). The settings are frozen when Render is
         pressed (snapshot); the finished clip moves into the playground's clips/ with its meta json."""
         play_id = str(req.get("id", ""))
         snap = playground.snapshot(play_id)
@@ -1775,22 +1658,11 @@ class Handler(BaseHTTPRequestHandler):
         snap = playground.upscaled_snap(meta, video, method, engine_jobs.UPSCALERS[method], float(req.get("factor")))
         return playground.add_clip(play_id, Path(out["file"]), snap, seed=meta.get("seed"), seconds=out["seconds"])
 
-    def wake_stop(self, req):
+    def job_stop(self, req):
         job = JOBS.get(str(req.get("job", "")))
         if job:
             job["_stop"] = True
         return {"ok": bool(job)}
-
-    def wake_delete(self, req):
-        """A clip and its sidecar. The source picture stays in the gallery."""
-        name = Path(str(req.get("video", ""))).name
-        clip = (morpheus.VIDEO_DIR / name).resolve()
-        if clip.parent != morpheus.VIDEO_DIR.resolve() or clip.suffix != ".mp4" or not clip.is_file():
-            raise ValueError("This clip is gone.")
-        clip.with_suffix(".json").unlink(missing_ok=True)
-        clip.with_name(f"{clip.stem}_thumb.jpg").unlink(missing_ok=True)
-        clip.unlink()
-        return {"ok": True}
 
     def upload(self):
         """Store a raw upload (the video) in chunks and hand back its id."""
@@ -1842,7 +1714,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 yumeko.ask_claude, yumeko.ensure_comfy, yumeko.CHAT_DIR = ask_claude, ensure_comfy, CHAT_DIR
-yumeko.SERVER_GPU = gpu  # Animate that: the same GPU lock as Dawnforge
+
 yumeko._unstick()  # panels cut off by the last restart are free again
 yumeko.register_all()
 yumeko_auto.resume_all()

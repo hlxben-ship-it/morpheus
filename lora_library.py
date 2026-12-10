@@ -20,17 +20,15 @@ import morpheus
 
 DIR = morpheus.ROOT / "models" / "loras" / "video"
 UPLOADS = Path(tempfile.gettempdir()) / "morpheus-uploads"  # where server.py's /api/upload stores raw bytes
-FAMILIES = {"ltx2": "LTX 2.3", "minimax_h3": "MiniMax H3",
+FAMILIES = {"minimax_h3": "MiniMax H3",
             # Image Playground (Glia seed image_playground G6): one library, a family per image model kind
             "sdxl": "SDXL", "qwen_edit": "Qwen-Image-Edit", "h3_image": "H3-Image", "krea2": "Krea 2"}
 HEADER_MAX = 64 << 20
 PICTURES = {"data:image/png;base64": "png", "data:image/jpeg;base64": "jpg", "data:image/webp;base64": "webp"}
 LOCK = threading.Lock()
 
-# Header fingerprints, pinned from real files (2026-11-15): an LTX 2.3 LoRA (DR34ML4Y, the distill LoRA) names
-# diffusion_model.transformer_blocks.N.{attn1,attn2,audio_attn1,...}.to_{q,k,v,gate_logits}; the H3 HyperFlow
+# Header fingerprints, pinned from real files (2026-11-15): the H3 HyperFlow
 # checkpoint names blocks.N.{attn.q_proj,mlp.fc1,adaln_proj}, so an H3 LoRA carries those module names.
-LTX = re.compile(r"(^|[._])(audio_attn\d|to_gate_logits|audio_to_video_attn|video_to_audio_attn)([._]|$)")
 H3 = re.compile(r"(^|[._])blocks[._]\d+[._](attn[._](q|k|v|out)_proj|mlp[._]fc[12]|adaln_proj)([._]|$)")
 # kohya SDXL LoRAs name lora_unet_* / lora_te1_* / lora_te2_*; diffusers-style ones the UNet's down/up/mid blocks
 SDXL = re.compile(r"^lora_unet_(input_blocks|output_blocks|middle_block|down_blocks|up_blocks|mid_block)_|^lora_te[12]_text_model|(^|[._])(down_blocks|up_blocks|mid_block)[._]\d")
@@ -125,9 +123,9 @@ def read_header(path: Path) -> dict:
 
 
 def detect_family(keys) -> str | None:
-    """ltx2 / minimax_h3 / sdxl / qwen_edit / krea2 from the tensor names, None when they say none or several. An H3-Image LoRA
+    """minimax_h3 / sdxl / qwen_edit / krea2 from the tensor names, None when they say none or several. An H3-Image LoRA
     looks like an H3 video one (same block names): the user picks h3_image by hand."""
-    hits = {f for f, rx in (("ltx2", LTX), ("minimax_h3", H3), ("sdxl", SDXL), ("qwen_edit", QWEN), ("krea2", KREA2)) if any(rx.search(k) for k in keys)}
+    hits = {f for f, rx in (("minimax_h3", H3), ("sdxl", SDXL), ("qwen_edit", QWEN), ("krea2", KREA2)) if any(rx.search(k) for k in keys)}
     return hits.pop() if len(hits) == 1 else None
 
 

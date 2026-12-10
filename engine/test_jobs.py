@@ -12,7 +12,7 @@ from engine import jobs
 DIR = Path("C:/play")
 
 
-def snap(model="ltx23", steps=8, res="720p", aspect="16:9", start="start_1.png", end=None, loras=(), render=None, prompt="A fox runs.",
+def snap(model="h3_10eros", steps=8, res="720p", aspect="16:9", start="start_1.png", end=None, loras=(), render=None, prompt="A fox runs.",
          refs=(None,) * 4, main_first=True, last_ref=None):
     r = {"id": res, "label": res, "target": res}
     if render:
@@ -24,12 +24,12 @@ def snap(model="ltx23", steps=8, res="720p", aspect="16:9", start="start_1.png",
 
 
 class Sizes(unittest.TestCase):
-    def test_every_size_fits_ltx(self):
+    def test_every_size_fits_the_budget(self):
         for res, table in jobs.SIZES.items():
             for aspect, (w, h) in table.items():
                 with self.subTest(res=res, aspect=aspect):
                     self.assertEqual((w % 64, h % 64), (0, 0))
-                    self.assertLessEqual(w * h, jobs.LTX_BUDGET)
+                    self.assertLessEqual(w * h, 1920 * 1088)
                     a, b = (int(x) for x in aspect.split(":"))
                     self.assertAlmostEqual(w / h, a / b, delta=0.1)
 
@@ -52,43 +52,7 @@ class Sizes(unittest.TestCase):
             self.assertEqual((jobs.frames(s) - 1) % 8, 0)
 
 
-class Ltx(unittest.TestCase):
-    def test_8_steps_is_the_spike_setup(self):
-        s = jobs.render_settings(snap(), DIR, seed=7)
-        self.assertEqual(s["model_type"], "ltx2_22B_dev_q6")
-        self.assertEqual((s["sample_solver"], s["num_inference_steps"], s["guidance_phases"], s["guidance_scale"]), ("distilled_8_steps", 8, 2, 1.0))
-        self.assertEqual((s["resolution"], s["video_length"], s["force_fps"], s["seed"]), ("1280x704", 73, 24, 7))
-        self.assertEqual(s["image_prompt_type"], "S")
-        self.assertEqual(Path(s["image_start"]), DIR / "start_1.png")
-        self.assertNotIn("activated_loras", s)  # WanGP loads the distill LoRA itself at 8
-        self.assertEqual(s["prompt"], "A fox runs.")
-
-    def test_more_steps_is_the_dev_schedule_with_the_distill_lora_in_phase_2(self):
-        s = jobs.render_settings(snap(steps=20, loras=[{"path": "C:/l/a.safetensors", "strength": 0.8, "name": "a"}]), DIR)
-        self.assertEqual((s["sample_solver"], s["num_inference_steps"], s["guidance_scale"]), ("euler", 20, 3.0))
-        self.assertEqual(s["activated_loras"], [jobs.DISTILL_LORA, "C:/l/a.safetensors"])
-        self.assertEqual(s["loras_multipliers"], "0;1 0.8")
-
-    def test_steps_out_of_range(self):
-        for bad in (7, 31):
-            with self.assertRaises(ValueError):
-                jobs.render_settings(snap(steps=bad), DIR)
-
-    def test_start_and_end(self):
-        s = jobs.render_settings(snap(end="end_1.png"), DIR)
-        self.assertEqual(s["image_prompt_type"], "SE")
-        self.assertEqual(Path(s["image_end"]), DIR / "end_1.png")
-
-    def test_refs_are_h3_only(self):
-        s = jobs.render_settings(snap(refs=("r1.png", None, None, None), last_ref=0), DIR)
-        self.assertNotIn("image_refs", s)
-        self.assertEqual(s["image_prompt_type"], "S")
-
-    def test_text_only(self):
-        s = jobs.render_settings(snap(start=None), DIR)
-        self.assertEqual(s["image_prompt_type"], "")
-        self.assertNotIn("image_start", s)
-
+class Common(unittest.TestCase):
     def test_loras_and_strengths(self):
         s = jobs.render_settings(snap(loras=[{"path": "C:/l/a.safetensors", "strength": 1.0, "name": "a"},
                                              {"path": "C:/l/b.safetensors", "strength": 0.55, "name": "b"}]), DIR)
@@ -110,7 +74,7 @@ class Ltx(unittest.TestCase):
 
 class H3(unittest.TestCase):
     def test_removed_models_are_refused(self):  # 10Eros is the only H3 model (seed studio_model_trim)
-        for gone in ("h3_minimax", "h3_gguf_q4", "h3_gguf_q6"):  # saved sessions naming a deleted model get a clear error, not a crash
+        for gone in ("ltx23", "h3_minimax", "h3_gguf_q4", "h3_gguf_q6"):  # saved sessions naming a deleted model get a clear error, not a crash
             with self.assertRaisesRegex(ValueError, "does not render"):
                 jobs.render_settings(snap(model=gone), DIR)
 
@@ -169,7 +133,7 @@ class H3(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "main image or a reference"):
             jobs.render_settings(snap(model="h3_10eros", start=None), DIR)
 
-    def test_stored_end_frame_is_not_sent(self):  # H3 has no End slot; an LTX end stays saved, unused
+    def test_stored_end_frame_is_not_sent(self):  # H3 has no End slot; an end frame from the LTX days stays saved, unused
         s = jobs.render_settings(snap(model="h3_10eros", end="end_1.png"), DIR)
         self.assertEqual(s["image_prompt_type"], "S")
         self.assertNotIn("image_end", s)

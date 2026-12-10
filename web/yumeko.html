@@ -1106,12 +1106,10 @@ async function openBook(id, page) {
   const at = Math.min(Math.max(1, page || bookAt[id] || 1), pages); bookAt[id] = at;
   const img = pid => { const p = byId[pid], f = shownOf(p); return f ? `<img src="${file('_manga/' + pid, f)}" alt="${esc(p.title)}">` : '<span class="startp">Empty panel<br>Open it to write the scene</span>'; };
   const others = mangaData.books.filter(x => x.id !== id).flatMap(x => x.panels.filter(pid => byId[pid]).map(pid => ({ pid, from:x.title })));
-  const slots = ids.slice((at - 1) * 4, at * 4), anim = mangaData.animating?.[id];
+  const slots = ids.slice((at - 1) * 4, at * 4);
   app.innerHTML = `<div class="bookbar"><select id="bsel" aria-label="Pick a manga">${mangaData.books.map(x => `<option value="${x.id}" ${x.id === id ? 'selected' : ''}>${esc(x.title)}</option>`).join('')}</select>
       <input id="btitle" value="${esc(b.title)}" aria-label="Manga title"><button id="newb">New manga</button><button class="danger" id="delb" title="Its panels move to Loose panels">Delete manga</button>
-      ${anim && !anim.done ? `<button id="animstop">Stop</button>` : `<button class="go" id="animate" ${ids.length ? '' : 'disabled'} title="Every panel's picture becomes a 2 s clip from its Motion text (LTX), joined into one film. Unchanged panels are not rendered again.">Animate that</button>`}</div>
-    ${anim && !anim.done ? `<div class="filmbar" role="status"><b>Animating panel ${anim.at || 1} of ${anim.of}</b>${anim.panel ? ` · ${esc(anim.panel)}` : ''}<span class="bar"><i style="width:${Math.round(100 * ((anim.at || 1) - 1 + (anim.step || 0) / (anim.total || 12)) / anim.of)}%"></i></span><span class="note">about 2½ min per panel</span></div>` : ''}
-    ${anim?.error ? `<p class="note err" role="alert">Animate stopped: ${esc(anim.error)}</p>` : ''}
+      <button class="go" id="animate" disabled aria-describedby="animnote">Animate that</button><span class="note" id="animnote">Temporarily not available</span></div>
     ${b.film ? `<figure class="film"><video src="${file('_manga', b.film)}" controls playsinline preload="metadata"></video><figcaption class="note">${esc(b.title)} · the film, ${new Date(b.film_at * 1000).toLocaleString()}</figcaption></figure>` : ''}
     <div class="book"><nav class="pages" aria-label="Pages">${Array.from({ length:pages }, (_, i) => `<button data-page="${i + 1}" aria-current="${i + 1 === at}"><span class="mini">${[0, 1, 2, 3].map(k => { const pid = ids[i * 4 + k]; return `<i>${pid ? img(pid) : ''}</i>`; }).join('')}</span>Page ${i + 1}</button>`).join('')}</nav>
     <div class="reader"><div class="paper">${[0, 1, 2, 3].map(k => { const pid = slots[k], n = (at - 1) * 4 + k;
@@ -1125,9 +1123,6 @@ async function openBook(id, page) {
   $('btitle').onchange = e => act('book_edit', { id, title:e.target.value });
   $('newb').onclick = async () => { const nb = await act('book_new', { title:'New manga' }); if (nb) location.hash = 'book/' + nb.id; };
   $('delb').onclick = async () => { if (confirm(`Delete "${b.title}"? Its panels move to Loose panels.`)) { await act('book_delete', { id }); location.hash = 'manga'; } };
-  if ($('animate')) $('animate').onclick = async () => { if (await act('book_animate', { id })) openBook(id, at); };
-  if ($('animstop')) $('animstop').onclick = async () => { await act('book_animate_stop', { id }); };
-  if (anim && !anim.done) timer = setTimeout(() => { if (location.hash.startsWith('#book/' + id)) openBook(id, at); }, 3000);
   app.querySelectorAll('[data-page]').forEach(x => x.onclick = () => go(+x.dataset.page));
   app.querySelectorAll('[data-open]').forEach(x => x.onclick = () => location.hash = ((mangaData?.panels || []).find(q => q.id === x.dataset.open)?.flow === 'create' ? 'create/' : 'panel/') + x.dataset.open);
   app.querySelectorAll('[data-move]').forEach(x => x.onclick = async () => { const i = +x.dataset.move, j = i + +x.dataset.by, o = [...ids]; [o[i], o[j]] = [o[j], o[i]];
@@ -1255,7 +1250,7 @@ function paintPanel() {
       <button class="go" id="comp" ${p.busy ? 'disabled' : ''}>Render sketch</button>${top ? '<button id="lock" title="Keep this composition; character passes then use the pass tags and negative below">Lock composition</button>' : ''}<button id="tog" ${p.busy || p.characters.length < 1 ? 'disabled' : ''} title="Experimental: LoRAs together often mix identities">With LoRAs</button><button id="showprompt" title="The exact words, LoRAs and negatives each button sends">Show prompt</button></div><div id="promptview" hidden></div>
 </section>`}
     <section class="box${folded('motion')}" data-box="motion"><div class="lockhead boxhead">${foldBtn('motion')}<h3>Comes alive</h3></div>
-      <label class="note" for="pmotion">Motion for <b>Animate that</b>: what moves in this panel's 2 s clip</label><textarea id="pmotion" rows="3" placeholder="Anime style. Kiri's goggles slip down her nose, Nova laughs, a slow camera push-in.">${esc(p.motion || '')}</textarea></section></div>
+      <label class="note" for="pmotion">Motion for <b>Animate that</b>: what moves in this panel's 2 s clip (temporarily not available; the text is kept)</label><textarea id="pmotion" rows="3" placeholder="Anime style. Kiri's goggles slip down her nose, Nova laughs, a slow camera push-in.">${esc(p.motion || '')}</textarea></section></div>
     <div class="pside">      <section class="box qbox${folded('qwen')}" data-box="qwen"><div class="lockhead boxhead">${foldBtn('qwen')}<h3>Qwen edit</h3></div>
         <p class="note">One sentence for the whole panel. Paint its own mask to edit only that area; without a mask Qwen gets the whole picture.</p>
         <div class="qrow"><textarea id="qtext" rows="3" placeholder="The three women laugh, a pillow flies through the air.">${esc(tool.qwen.text)}</textarea>

@@ -214,7 +214,6 @@ class Studio(unittest.TestCase):
 
     def test_clip_of_a_removed_model_opens_on_10eros(self):
         clip = self.add_clip("old", model={"id": "h3_gguf_q6", "label": "HyperFlow"}, params={"main.steps": 4})
-        playground.save({"id": self.id, "model": "ltx23"})  # not whatever is current
         i = studio.open_tile({"id": self.id, "tile": clip})
         st = self.raw()
         self.assertEqual((st["model"], st["params"]["main.steps"], st["prompt"]), ("h3_10eros", 8, "old"))
@@ -222,7 +221,7 @@ class Studio(unittest.TestCase):
 
     def test_loras_of_another_family_are_dropped_matching_ones_stay(self):
         import lora_library
-        lib = [{"id": i, "family": f, "file": "x", "name": i} for i, f in (("m", "moss"), ("k", "krea2"), ("l", "ltx2"), ("h", "minimax_h3"))]
+        lib = [{"id": i, "family": f, "file": "x", "name": i} for i, f in (("m", "moss"), ("k", "krea2"), ("l", "krea2"), ("h", "minimax_h3"))]
         used = lambda *ids: [{"slot": n + 1, "id": i, "strength": 0.5} for n, i in enumerate(ids)]
         with mock.patch.object(lora_library, "entries", lambda: lib):
             tile = self.add_render("moss_realism_v20", "Moss", "832x1216", {})
@@ -264,7 +263,7 @@ class Studio(unittest.TestCase):
         import studio_models as sm
         ms = sm.models()
         self.assertEqual(set(ms), {m["id"] for m in pm.models()} | {m["id"] for m in im.models()})
-        self.assertEqual(ms["ltx23"]["references"]["slots"], 1)
+        self.assertNotIn("ltx23", ms)
         self.assertTrue(ms["janku_v5"]["prompt"]["negative"])
         self.assertTrue(ms["janku_v5"]["prompt"]["default"])  # from image_models.json's prompt_default
         self.assertFalse(ms["h3_image"]["prompt"]["negative"])
@@ -298,8 +297,9 @@ class Studio(unittest.TestCase):
 
     def test_model_switch_drops_tile_defaults(self):
         playground.save({"id": self.id, "defaults": {"prompt": "x", "negative": None}})
-        other = [m["id"] for m in pm.models() if m["id"] != self.raw()["model"]][0]
-        playground.save({"id": self.id, "model": other})
+        two = pm.models() + [{**pm.models()[0], "id": "other"}]  # there is one video model: a second one for the switch
+        with mock.patch.object(pm, "models", lambda: two):
+            playground.save({"id": self.id, "model": "other"})
         self.assertNotIn("defaults", self.raw())
 
     def test_reopen_gives_prompt_without_defaults(self):

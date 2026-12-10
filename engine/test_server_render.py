@@ -1,5 +1,5 @@
 """server.py's Playground render path without the GPU: the WSL engine runner is replaced by a replay of the progress lines a
-real LTX run printed (2026-11-13), ComfyUI stop and the RAM wait are no-ops. python -m unittest engine.test_server_render"""
+real two-phase run printed (2026-11-13, LTX), ComfyUI stop and the RAM wait are no-ops. python -m unittest engine.test_server_render"""
 import json
 import shutil
 import tempfile
@@ -28,7 +28,10 @@ class RenderPath(unittest.TestCase):
         for p in self.patches:
             p.start()
         self.play = playground.new({})["id"]
-        playground.save({"id": self.play, "model": "ltx23", "prompt": "A fox runs.", "duration": 2})
+        playground.save({"id": self.play, "model": "h3_10eros", "prompt": "A fox runs.", "duration": 2})
+        (playground.folder(self.play) / "start_1.png").write_bytes(b"png")
+        f = playground.folder(self.play) / "playground.json"
+        f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "start": "start_1.png"}), encoding="utf-8")
         self.handler = server.Handler.__new__(server.Handler)  # only its methods are used
 
     def tearDown(self):
@@ -56,12 +59,12 @@ class RenderPath(unittest.TestCase):
         with mock.patch.object(server.engine_wsl, "run", self.fake_run(seen)):
             meta = self.handler.playground_render({"id": self.play, "_job": self.job})
         self.assertEqual(seen[0]["kind"], "render")
-        self.assertEqual(seen[0]["settings"]["model_type"], "ltx2_22B_dev_q6")
-        self.assertEqual(seen[0]["settings"]["video_length"], 49)
+        self.assertEqual(seen[0]["settings"]["model_type"], "minimax_h3_ref2va_10eros_turbo_q6_k")
+        self.assertEqual(seen[0]["settings"]["video_length"], 56)
         steps = [s for _, s, _ in self.trace]
         self.assertEqual(max(steps), 10)  # the last refine step reported is 2 of 3 (0-based) → 8 + 2
         self.assertEqual(steps, sorted(steps))  # the bar never runs backwards across main → refine
-        self.assertEqual({t for _, _, t in self.trace}, {11})  # LTX: 8 main + 3 refine, as the schema says
+        self.assertEqual(self.trace[-1][2], 11)  # 8 main, then the 3 of the second phase count on top
         self.assertIn("Rendering", {p for p, _, _ in self.trace})
         self.assertEqual(meta["render_seconds"], 188.4)
         self.assertEqual(meta["seed"], seen[0]["settings"]["seed"])
@@ -80,7 +83,7 @@ class RenderPath(unittest.TestCase):
         # a library entry whose file went missing from models/loras/video after it was picked
         import lora_library
         with mock.patch.object(lora_library, "DIR", self.tmp / "loras"):
-            lora_library.write_entries([{"id": "gone", "name": "Gone LoRA", "family": "ltx2", "file": "gone.safetensors",
+            lora_library.write_entries([{"id": "gone", "name": "Gone LoRA", "family": "minimax_h3", "file": "gone.safetensors",
                                          "strength_min": 0.5, "strength_max": 1.0}])
             playground.save({"id": self.play, "loras": [{"id": "gone", "strength": 1}, {"id": "", "strength": 1}]})
             seen, self.trace, self.job = [], [], {}

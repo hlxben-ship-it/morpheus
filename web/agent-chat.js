@@ -1,5 +1,5 @@
 // <morpheus-agent-chat> — the prompt-writer chat, for any Morpheus page.
-//   attributes: task="LTX 2.3 video prompt for the Playground"  (context the agent gets with every message)
+//   attributes: task="Video prompt for the Morpheus Studio"  (context the agent gets with every message)
 //               fake                                           (no pi, no OpenRouter, no cost)
 //               model="deepseek/deepseek-v4.1-flash"          (start model; the server default otherwise)
 //               use                                            (a Use button next to Copy, see "prompt-use")
@@ -106,7 +106,7 @@ class AgentChat extends HTMLElement {
       <div class="log"></div>
       <footer><div class="box">
         <div class="chips"></div>
-        <textarea rows="1" placeholder="${(this.getAttribute("placeholder") || "Look at this, write me an LTX 2.3 prompt…").replace(/"/g, "&quot;")}"></textarea>
+        <textarea rows="1" placeholder="${(this.getAttribute("placeholder") || "Look at this, write me a video prompt…").replace(/"/g, "&quot;")}"></textarea>
         <div class="row">
           <button class="icon pick" title="Add pictures — img1, img2 … (or drop / paste)">${svg("image")}</button>
           <span class="hint">Enter to send · Shift+Enter new line</span>

@@ -18,7 +18,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 import agents
 import csv
@@ -1182,98 +1182,9 @@ def book_delete(req: dict) -> dict:
     return {"ok": True}
 
 
-# ---------- Animate that: a manga becomes a film, every panel a 2 s living picture (LTX, see the vault seed manga_comes_alive) ----------
-SERVER_GPU = threading.Lock()
-MOTION_DEFAULT = "Subtle living motion: hair and clothes sway gently, she breathes and blinks, a slow camera push-in. Anime style."
-FILM_SIZE = (768, 512)  # 3:2 like the 1216x832 panels; LTX pass 1 then runs at 576x384
-ANIMATING: dict[str, dict] = {}  # book id -> {"at": n, "of": N, "panel": title, "step": s, "total": t, "error": ...}
-
-
-def _clip_key(pid: str, picture: str, motion: str) -> str:
-    import hashlib
-    return hashlib.sha1(f"{pid}|{picture}|{motion}|ltx1".encode()).hexdigest()[:12]
-
-
-def _letterbox(frame: Image.Image) -> Image.Image:
-    """A portrait clip in the landscape film: fitted, black bars left and right."""
-    if frame.size == FILM_SIZE:
-        return frame
-    f = frame.copy()
-    f.thumbnail(FILM_SIZE, Image.LANCZOS)
-    out = Image.new("RGB", FILM_SIZE)
-    out.paste(f, ((FILM_SIZE[0] - f.width) // 2, (FILM_SIZE[1] - f.height) // 2))
-    return out
-
-
+# ---------- Animate that: switched off since its video model LTX was removed (Glia seed ltx_removal). Finished films stay ----------
 def book_animate(req: dict) -> dict:
-    """Render every panel's shown picture as a 2 s LTX clip from its Motion text and join them into the manga's film.
-    A clip stays per panel (keyed by picture and Motion), so animating again only renders what changed."""
-    data = books()
-    b = next((x for x in data if x["id"] == req.get("id")), None)
-    if not b:
-        raise ValueError("Unknown manga.")
-    if b["id"] in ANIMATING and not ANIMATING[b["id"]].get("done"):
-        raise ValueError("This manga is already being animated.")
-    if not morpheus.video_installed("ltx"):
-        raise ValueError("The LTX video model is not installed.")
-    todo = []
-    for pid in b["panels"]:
-        try:
-            p = panel_load(pid)
-        except (OSError, ValueError):
-            continue
-        shown = p.get("current") or (p["versions"][0]["file"] if p.get("versions") else None)
-        if shown and (panel_dir(pid) / shown).exists():
-            todo.append((p, shown))
-    if not todo:
-        raise ValueError("No panel has a picture yet.")
-    if training_now():
-        raise ValueError("A LoRA is training; the GPU is taken until it finishes.")
-    state = ANIMATING[b["id"]] = {"at": 0, "of": len(todo), "panel": "", "step": 0, "total": morpheus.VIDEO_STEPS, "error": None, "done": False}
-
-    def progress(step=None, total=None, preview=None):
-        if step is not None:
-            state["step"], state["total"] = step, total or state["total"]
-
-    def run():
-        try:
-            frames = []
-            with GPU, SERVER_GPU:  # Yumeko's lock first, then the server's: the order a panel render takes them (ensure_comfy), or two jobs deadlock
-                for n, (p, shown) in enumerate(todo, 1):
-                    motion = (p.get("motion") or "").strip() or MOTION_DEFAULT
-                    state.update(at=n, panel=p.get("title", ""), step=0)
-                    clip = panel_dir(p["id"]) / f"anim_{_clip_key(p['id'], shown, motion)}.mp4"
-                    if not clip.exists():
-                        with Image.open(panel_dir(p["id"]) / shown) as im:
-                            w, h = FILM_SIZE if im.width >= im.height else FILM_SIZE[::-1]
-                            src = ImageOps.fit(im.convert("RGB"), (w, h), Image.LANCZOS)
-                        made = morpheus.video_clip(src, motion, w, h, random.randrange(2 ** 31), frames=morpheus.VIDEO_FRAMES,
-                                                   stopped=lambda: state.get("stop"), progress=progress)
-                        for old in panel_dir(p["id"]).glob("anim_*.mp4"):
-                            old.unlink(missing_ok=True)  # an older clip of this panel: its picture or Motion changed
-                        morpheus.video_write(made, clip)
-                    frames += [_letterbox(f) for f in morpheus.video_frames(clip)]
-            name = f"film_{time.time_ns():x}.mp4"
-            morpheus.video_write(frames, MANGA / name)
-            now = books()
-            for x in now:
-                if x["id"] == b["id"]:
-                    if x.get("film"):
-                        (MANGA / x["film"]).unlink(missing_ok=True)
-                    x["film"], x["film_at"] = name, time.time()
-            _books_save(now)
-        except Exception as e:
-            state["error"] = str(e)
-        state["done"] = True
-    threading.Thread(target=run, daemon=True).start()
-    return {"ok": True, "of": len(todo)}
-
-
-def book_animate_stop(req: dict) -> dict:
-    s = ANIMATING.get(str(req.get("id", "")))
-    if s and not s.get("done"):
-        s["stop"] = True
-    return {"ok": bool(s)}
+    raise ValueError("Animate that is temporarily not available.")
 
 
 PANEL_NEGATIVE = "nsfw, nude, nipples, see-through, lingerie, cleavage, text, speech bubble, watermark, signature, extra person"  # loli, child are locked anyway
@@ -2504,7 +2415,7 @@ ACTIONS = {"start_over": start_over, "outfits": _locked(set_outfits), "create": 
            "stage_test": compare_stages, "stage": choose_stage, "use": use, "use_remove": _locked(use_remove),
            "stop": lambda r: stop_training(load(r.get("id"))), "pause": pause_training, "resume": resume_training,
            "panel_new": panel_new, "panel_edit": panel_edit, "panel_compose": panel_compose, "panel_prompt": panel_prompt, "create_prompt": create_prompt, "create_compose": create_compose, "create_pick": create_pick, "create_unpick": create_unpick, "panel_mask": panel_mask,
-           "panel_pass": panel_pass, "panel_delete": panel_delete, "panel_version_delete": panel_version_delete, "panel_fix": panel_fix, "panel_ref": panel_ref, "panel_qwen": panel_qwen, "panel_cast": panel_cast, "panel_sketch": panel_sketch, "panel_finish": panel_finish, "panel_stage": panel_stage, "panel_magic": panel_magic, "panel_qwen_ref": panel_qwen_ref, "panel_inpaint": panel_inpaint, "panel_pose_ref": panel_pose_ref,"book_new": book_new, "book_edit": book_edit, "book_delete": book_delete, "book_animate": book_animate, "book_animate_stop": book_animate_stop}
+           "panel_pass": panel_pass, "panel_delete": panel_delete, "panel_version_delete": panel_version_delete, "panel_fix": panel_fix, "panel_ref": panel_ref, "panel_qwen": panel_qwen, "panel_cast": panel_cast, "panel_sketch": panel_sketch, "panel_finish": panel_finish, "panel_stage": panel_stage, "panel_magic": panel_magic, "panel_qwen_ref": panel_qwen_ref, "panel_inpaint": panel_inpaint, "panel_pose_ref": panel_pose_ref,"book_new": book_new, "book_edit": book_edit, "book_delete": book_delete, "book_animate": book_animate}
 
 
 def job_view(job_id: str) -> dict:
