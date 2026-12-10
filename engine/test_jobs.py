@@ -109,9 +109,8 @@ class Ltx(unittest.TestCase):
 
 
 class H3(unittest.TestCase):
-    def test_models_after_the_shootout(self):  # seed h3_shootout_rebuild: 10Eros Q6_K + HyperFlow Q6_K draft, nothing else
-        self.assertEqual(jobs.render_settings(snap(model="h3_gguf_q6"), DIR)["model_type"], "minimax_h3_ref2va_hyperflow_gguf_q6_k")
-        for gone in ("h3_minimax", "h3_gguf_q4"):  # saved sessions naming a deleted model get a clear error, not a crash
+    def test_removed_models_are_refused(self):  # 10Eros is the only H3 model (seed studio_model_trim)
+        for gone in ("h3_minimax", "h3_gguf_q4", "h3_gguf_q6"):  # saved sessions naming a deleted model get a clear error, not a crash
             with self.assertRaisesRegex(ValueError, "does not render"):
                 jobs.render_settings(snap(model=gone), DIR)
 

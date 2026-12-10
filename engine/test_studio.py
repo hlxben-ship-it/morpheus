@@ -185,6 +185,65 @@ class Studio(unittest.TestCase):
         i = studio.info({"id": self.id})
         self.assertEqual((i["open"], i["readonly"], len(i["drafts"])), (a, True, 1))
 
+    # ---- removed models (seed studio_model_trim): their tiles open on the first model in the file ----
+    def add_render(self, model, label, size, params):
+        self.add_picture("r1")
+        f = self.tmp / self.id / "images" / "r1.json"
+        f.write_text(json.dumps({"created": "2026-01-01T00:00:00", "model": {"id": model, "label": label}, "size": size,
+                                 "params": params, "prompt": "a castle", "seed": 42,
+                                 "loras": [{"slot": 1, "id": "gone_lora", "strength": 1.0}]}), encoding="utf-8")
+        return "images/r1.png"
+
+    def test_picture_of_a_removed_model_opens_on_muse(self):
+        tile = self.add_render("moss_realism_v20", "Moss Realism v2.0 (spike)", "832x1216", {"steps": 8, "sampler": "euler"})
+        i = studio.open_tile({"id": self.id, "tile": tile})
+        st, muse = self.raw()["image"], im.get("muse_krea2")
+        self.assertEqual((st["model"], st["prompt"], st["seed"]), ("muse_krea2", "a castle", 42))
+        self.assertEqual(st["params"], im.defaults(muse))  # steps 8 was MOSS's value, not Muse's
+        self.assertEqual(st["size"], "1024x1536")          # Muse has no 832x1216: the closest shape
+        self.assertFalse(any(l["id"] for l in st["loras"]))
+        self.assertEqual(i["banner"], "Rendered with Moss Realism v2.0 (spike) (removed), now set to Muse V4 (Krea 2)")
+        d = studio.new_draft({"id": self.id, "tile": tile})
+        self.assertEqual((d["readonly"], d["banner"], self.raw()["image"]["model"]), (False, "", "muse_krea2"))
+
+    def test_picture_of_a_kept_model_keeps_its_settings(self):
+        tile = self.add_render("janku_v5", "JANKU", "832x1216", {"steps": 22})
+        i = studio.open_tile({"id": self.id, "tile": tile})
+        st = self.raw()["image"]
+        self.assertEqual((st["model"], st["params"]["steps"], st["size"], i["banner"]), ("janku_v5", 22, "832x1216", ""))
+
+    def test_clip_of_a_removed_model_opens_on_10eros(self):
+        clip = self.add_clip("old", model={"id": "h3_gguf_q6", "label": "HyperFlow"}, params={"main.steps": 4})
+        playground.save({"id": self.id, "model": "ltx23"})  # not whatever is current
+        i = studio.open_tile({"id": self.id, "tile": clip})
+        st = self.raw()
+        self.assertEqual((st["model"], st["params"]["main.steps"], st["prompt"]), ("h3_10eros", 8, "old"))
+        self.assertIn("Rendered with HyperFlow (removed), now set to H3 10Eros", i["banner"])
+
+    def test_loras_of_another_family_are_dropped_matching_ones_stay(self):
+        import lora_library
+        lib = [{"id": i, "family": f, "file": "x", "name": i} for i, f in (("m", "moss"), ("k", "krea2"), ("l", "ltx2"), ("h", "minimax_h3"))]
+        used = lambda *ids: [{"slot": n + 1, "id": i, "strength": 0.5} for n, i in enumerate(ids)]
+        with mock.patch.object(lora_library, "entries", lambda: lib):
+            tile = self.add_render("moss_realism_v20", "Moss", "832x1216", {})
+            f = self.tmp / self.id / "images" / "r1.json"
+            f.write_text(json.dumps({**json.loads(f.read_text(encoding="utf-8")), "loras": used("m", "k")}), encoding="utf-8")
+            clip = self.add_clip("old", model={"id": "gone_video", "label": "Gone"}, loras=used("l", "h"))
+            studio.open_tile({"id": self.id, "tile": tile})
+            studio.open_tile({"id": self.id, "tile": clip})
+        st = self.raw()
+        self.assertEqual([l["id"] for l in st["image"]["loras"]][:2], ["", "k"])
+        self.assertEqual([l["id"] for l in st["loras"]], ["", "h"])
+
+    def test_loop_of_a_removed_model_names_both(self):
+        clip = self.add_clip("x", model={"id": "h3_gguf_q6", "label": "HyperFlow"}, loop={"source": "clips/a.mp4"})
+        self.assertTrue(studio.banner_of(self.id, clip).startswith("Loop of a.mp4 · Rendered with HyperFlow (removed)"))
+
+    def test_studio_set_to_a_removed_model_loads_on_the_first(self):
+        st = self.raw(); st["model"] = "h3_gguf_q6"; st["image"]["model"] = "moss_realism_v20"
+        (self.tmp / self.id / "playground.json").write_text(json.dumps(st), encoding="utf-8")
+        self.assertEqual((playground.load(self.id)["model"], ip.load(self.id)["model"]), ("h3_10eros", "muse_krea2"))
+
     def test_old_clip_with_stale_params_opens(self):
         clip = self.add_clip("old", params={**playground.load(self.id)["params"], "length": 3})
         studio.open_tile({"id": self.id, "tile": clip})
@@ -258,6 +317,7 @@ class Studio(unittest.TestCase):
         playground.save({"id": vid, "prompt": "plain"})
         self.assertEqual(playground.snapshot(vid)["prompt"], "plain")
         img = ip.new({})["id"]
+        ip.save({"id": img, "model": "janku_v5"})
         self.assertTrue(ip.load(img)["prompt"].startswith("masterpiece"))  # the image playground still prefills its prompt
 
     # ---- stage 4: stills in the Remix timeline ----

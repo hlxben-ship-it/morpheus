@@ -21,9 +21,7 @@ LTX_BUDGET = 1920 * 1088
 
 MODELS = {"ltx23": "ltx2_22B_dev_q6",  # finetune in engine/wangp/finetunes/
           # the H3 model since the shootout (Glia seed h3_shootout_rebuild): 10Eros-Max TURBO, ready GGUF Q6_K, 8 steps
-          "h3_10eros": "minimax_h3_ref2va_10eros_turbo_q6_k",
-          # fast draft: Video Rebirth's own HyperFlow GGUF, converted by engine/wsl/gguf_to_wangp.py
-          "h3_gguf_q6": "minimax_h3_ref2va_hyperflow_gguf_q6_k"}
+          "h3_10eros": "minimax_h3_ref2va_10eros_turbo_q6_k"}
 
 UPSCALERS = {"relayvsr": "RelayVSR", "seedvr2": "SeedVR2 3B"}
 FACTORS = (1.5, 2.0, 2.5, 3.0, 3.5, 4.0)  # RelayVSR refuses anything not x1.0-4.0 in 0.5 steps (x1.534 failed)

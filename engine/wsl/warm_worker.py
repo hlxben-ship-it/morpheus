@@ -53,22 +53,7 @@ def mem():
         return {}
 
 
-class _NoWanGP:
-    """The image-only worker (stack "moss"): WanGP is never imported. Its extensions register transformers configs that the
-    newer transformers in /root/mosssite already has (higgs_audio_v2_tokenizer: ValueError at start, 2026-12-09)."""
-    server_config = {}
-
-    class args:
-        preload = 0
-
-    @staticmethod
-    def release_model():
-        pass
-
-
 def main():
-    if os.environ.get("MORPHEUS_NO_WANGP"):
-        return loop(_NoWanGP)
     os.chdir(WANGP); sys.path.insert(0, str(WANGP))
     from shared.api import init
     # --perc-reserved-mem-max: the share of RAM WanGP pins for transfers. Its Linux default (0.6) held ~12 GB for nothing here: the
@@ -97,11 +82,6 @@ def main():
     for mod in ("sol_kernel", "sol_route"):
         try: __import__(mod)
         except Exception as e: print(f"[Morpheus] {mod} not loaded: {type(e).__name__}: {e}", file=sys.__stderr__, flush=True)
-    loop(wgp, base_preload, ref_cap_now, preload_for)
-
-
-def loop(wgp, base_preload=0, ref_cap_now=None, preload_for=None):
-    import ref_cap  # noqa: F401  (video jobs only; the moss worker never gets one)
     jobs = queue.Queue()
     threading.Thread(target=lambda: [jobs.put(l) for l in sys.stdin], daemon=True).start()
     say({"event": "ready", "keep_warm": KEEP_WARM})

@@ -31,7 +31,7 @@ COMFY_TEMP = ROOT / "ComfyUI" / "temp"
 def flux2_klein_workflow(prompt: str, width: int, height: int, seed: int, steps: int) -> dict:
     """FLUX.2 [klein] 4B, distilled: 4 steps, cfg 1, after ComfyUI's image_flux2_klein_text_to_image template.
 
-    It shares the Qwen3-4B text encoder file with Z-Image. Unlike Z-Image, the encoder stays on the
+    Its text encoder is the Qwen3-4B file. The encoder stays on the
     GPU: FLUX.2's text encoding on the CPU did not finish in 13 minutes, and model (7.7 GB) plus
     encoder (8 GB) fit the 20 GB card together.
     """
@@ -236,8 +236,6 @@ LORAS = {
         "strength": 0.85,
         "default": False,
     },
-    # civitai.com/models/667086 "NSFW MASTER", Z-Image Turbo V2; author: weight 0.8. Never on by default: the chat
-    # only ever runs the defaults.
     # fal/Qwen-Image-Edit-2511-Multiple-Angles-LoRA; prompt as "<sks> [azimuth] [elevation] [distance]"
     "qwen-multiple-angles": {
         "label": "Multiple Angles",

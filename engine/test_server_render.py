@@ -28,7 +28,7 @@ class RenderPath(unittest.TestCase):
         for p in self.patches:
             p.start()
         self.play = playground.new({})["id"]
-        playground.save({"id": self.play, "prompt": "A fox runs.", "duration": 2})
+        playground.save({"id": self.play, "model": "ltx23", "prompt": "A fox runs.", "duration": 2})
         self.handler = server.Handler.__new__(server.Handler)  # only its methods are used
 
     def tearDown(self):

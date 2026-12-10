@@ -488,8 +488,15 @@ def reuse(req: dict) -> dict:
     except (OSError, ValueError):
         raise ValueError("This picture has no settings to take.")
     mid = (meta.get("model") or {}).get("id")
-    if not im.get(mid):
-        raise ValueError("Its model is no longer in image_models.json.")
+    gone = not im.get(mid)
+    if gone:  # a removed model (Z-Image, MOSS ...): its picture still opens, on the first model in the file with that model's settings
+        if not mid:
+            raise ValueError("This picture has no settings to take.")
+        first = im.models()[0]
+        mid, old = first["id"], im.SIZE.fullmatch(str(meta.get("size")))
+        size = "%dx%d" % im.closest_size([im.wh(s) for s in first["sizes"]], int(old[1]), int(old[2])) if old else None
+        fits = lambda l: (lora_library.get(str(l.get("id", ""))) or {}).get("family") == first["family"]
+        meta = {**meta, "params": {}, "size": size, "loras": [l for l in meta.get("loras") or [] if fits(l)]}
     by_slot = {l.get("slot"): l for l in meta.get("loras") or [] if lora_library.get(str(l.get("id", "")))}
     loras = [{"id": by_slot[n]["id"], "strength": by_slot[n]["strength"]} if n in by_slot else {"id": "", "strength": 1.0} for n in range(1, LORAS + 1)]
     m = im.get(mid)

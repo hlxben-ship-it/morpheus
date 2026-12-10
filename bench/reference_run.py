@@ -2,7 +2,7 @@
 
     python bench/reference_run.py                      every installed image model
     python bench/reference_run.py --video              every video model (start frame + motion prompt, 5 s)
-    python bench/reference_run.py --model z-image-turbo --model h3_image    just these (image or video ids)
+    python bench/reference_run.py --model muse_krea2 --model h3_image    just these (image or video ids)
     python bench/reference_run.py --grid output/reference/2026-11-17       rebuild the grid of a run, render nothing
     python bench/reference_run.py --dry                print what would render (resolved prompts), render nothing
 

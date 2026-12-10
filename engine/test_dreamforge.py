@@ -294,19 +294,21 @@ class ChatModel(Fixture):
 
 
 class Registry(unittest.TestCase):
-    def test_z_image_is_a_studio_model_without_negative(self):
-        self.assertEqual(im.get("z_image_turbo")["family"], "z_image")
-        self.assertFalse(studio_models.get("z_image_turbo")["prompt"]["negative"])
+    def test_removed_models_are_gone_and_the_start_models_come_first(self):
+        import playground_models as pm
+        for gone in ("z_image_turbo", "moss_realism_v20", "h3_gguf_q6"):
+            self.assertIsNone(studio_models.get(gone), gone)
+        self.assertEqual((im.models()[0]["id"], pm.models()[0]["id"]), ("muse_krea2", "h3_10eros"))
+        self.assertFalse({"z_image", "moss"} & set(lora_library.FAMILIES))
 
     def test_studio_defaults_do_not_leak_between_models(self):
         ms = studio_models.models()
         self.assertFalse(ms["h3_image"]["prompt"]["negative"])
         self.assertTrue(ms["janku_v5"]["prompt"]["negative"])
 
-    def test_z_image_lora_header_is_detected(self):
+    def test_z_image_lora_header_is_no_family(self):
         keys = ["diffusion_model.layers.0.attention.qkv.lora_A.weight", "diffusion_model.layers.3.feed_forward.w2.lora_B.weight"]
-        self.assertEqual(lora_library.detect_family(keys), "z_image")
-        self.assertNotEqual(lora_library.detect_family(["lora_unet_input_blocks_1_0_proj.lora_down.weight"]), "z_image")
+        self.assertIsNone(lora_library.detect_family(keys))
 
 
 if __name__ == "__main__":

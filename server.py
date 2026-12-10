@@ -1704,7 +1704,7 @@ class Handler(BaseHTTPRequestHandler):
             return engine_wsl.run(work, progress, stopped, keep_warm=keep)
 
     def playground_render(self, req):
-        """Render the Playground with the engine (LTX 2.3 / H3 HyperFlow). The settings are frozen when Render is
+        """Render the Playground with the engine (LTX 2.3 / H3 10Eros). The settings are frozen when Render is
         pressed (snapshot); the finished clip moves into the playground's clips/ with its meta json."""
         play_id = str(req.get("id", ""))
         snap = playground.snapshot(play_id)

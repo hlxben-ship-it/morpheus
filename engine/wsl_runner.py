@@ -1,4 +1,4 @@
-"""Render video (H3 HyperFlow, LTX 2.3) in WSL2 (ROCm + Triton: Sol sparse attention, ~2x faster per step) with a warm worker that keeps the model loaded.
+"""Render video (H3 10Eros, LTX 2.3) in WSL2 (ROCm + Triton: Sol sparse attention, ~2x faster per step) with a warm worker that keeps the model loaded.
 
 The only video engine since 2026-11-14 (the Windows worker engine/runner.py + worker.py is gone). One worker process lives inside
 WSL (engine/wsl/warm_worker.py) and takes job after job over stdin; it keeps the last model in RAM/VRAM and ends itself after
@@ -23,9 +23,9 @@ DISTRO = "Ubuntu-24.04"
 START = ENGINE / "wsl" / "start_warm.sh"
 JOBS_DIR = ENGINE.parent / "output" / "engine" / "jobs"
 RAM_WAIT = 90  # seconds to wait for the RAM (the last worker's memory takes a moment to come back)
-WSL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k", "minimax_h3_ref2va_hyperflow_gguf_q6_k", "ltx2_22B_dev_q6"}  # checkpoints on the WSL disk: all video renders here (2026-11-14)
+WSL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k", "ltx2_22B_dev_q6"}  # checkpoints on the WSL disk: all video renders here (2026-11-14)
 SOL = {"overrides": "attention_mode='sol'", "attention_sparsity": 1.3}  # tau 1.3: 2x per step; 1.6/2.0 bought ~0-6 % more
-SOL_MODELS = {"minimax_h3_ref2va_hyperflow_gguf_q6_k", "minimax_h3_ref2va_10eros_turbo_q6_k"}  # Sol sparse attention is an H3 path in WanGP
+SOL_MODELS = {"minimax_h3_ref2va_10eros_turbo_q6_k"}  # Sol sparse attention is an H3 path in WanGP
 ROCM10_MODELS = SOL_MODELS  # rendered on the ROCm 10 stack (start_warm.sh falls back to /root/venv when /root/venv10 is missing)
 
 
@@ -169,7 +169,7 @@ def run(job: dict, on_event, stopped, idle_timeout: float = 900, keep_warm: int 
     with WARM.lock:
         # H3 (video and H3-Image) on the ROCm 10 stack; LTX, upscales and the own image pipelines (SDXL, Qwen-Edit) on ROCm 7
         # Krea 2: ROCm 7 plus transformers 4.57 from /root/k2site (Qwen3-VL), its own stack so the others keep transformers 4.54
-        stack = "10" if job.get("settings", {}).get("model_type") in ROCM10_MODELS or job.get("family") == "h3_image" else             "k2" if job.get("family") == "krea2" else "moss" if job.get("family") == "moss" else "7"
+        stack = "10" if job.get("settings", {}).get("model_type") in ROCM10_MODELS or job.get("family") == "h3_image" else             "k2" if job.get("family") == "krea2" else "7"
         if WARM.alive() and (WARM.keep_warm != keep_warm or WARM.stack != stack):
             WARM.release()  # the idle timer and the Python stack are fixed at start
         if not WARM.alive():

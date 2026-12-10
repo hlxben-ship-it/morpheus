@@ -778,7 +778,7 @@ def remaster_snap(play_id: str, ref_: str, meta: dict) -> dict:
 
 
 def remaster_plan(req: dict) -> dict:
-    """What Remaster would do for this playground's timeline. Allowed only if every timeline clip is an H3 HyperFlow GGUF Q4_K_M
+    """What Remaster would do for this playground's timeline. Allowed only if every timeline clip is an H3 10Eros
     render (an upscale or loop of one does not count) or already a remaster. Each distinct clip renders once; one that
     already has a remaster on the shelf is only swapped (that is how a cancelled run resumes)."""
     play_id = str(req.get("id", ""))
@@ -986,8 +986,11 @@ def use_clip(req: dict) -> dict:
     params = pm.resolve(schema, meta.get("params") or {}) if schema else meta.get("params") or {}  # an old clip's stale params are dropped
     upd = {"id": play_id, "model": model["id"], "params": params, "prompt": meta.get("prompt", ""),
            "loras": loras, "seed": meta.get("seed"), "main_first": meta.get("main_first", True)}
-    if not schema:  # a model taken out since (e.g. the H3 shootout losers): the rest still opens, on the current model
-        del upd["model"], upd["params"]
+    if not schema:  # a model taken out since (e.g. the H3 shootout losers): the rest still opens, on the first model in the file
+        schema = pm.models()[0]
+        upd["model"], upd["params"] = schema["id"], pm.resolve(schema, {})
+        family = lora_library.family_of_model(schema["id"])  # a LoRA of another family would refuse the save
+        upd["loras"] = [l if (lora_library.get(l["id"]) or {}).get("family") == family else {"id": "", "strength": 1.0} for l in loras]
     if isinstance(res, dict) and res.get("id"):
         upd["resolution"] = res["id"]
     if duration in LISTS["durations"]:

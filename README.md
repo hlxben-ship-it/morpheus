@@ -84,7 +84,6 @@ attached; the picture is copied into that folder for the turn and deleted right 
   (17.0.1, 19.x); older ones lack APIs ComfyUI imports at startup. Don't let pip upgrade it.
 - **Models as fp8.** With models at full precision, ComfyUI streams weights between RAM and VRAM and
   a picture takes minutes instead of seconds.
-- **Z-Image's text encoder runs on the GPU** (a new prompt 59 s → ~20 s).
 - **Reserve VRAM for the desktop.** Without `--reserve-vram`, a render that spills over what Windows
   and other apps hold slowed from 1.2 s to 81 s per step.
 - The first runs after a fresh install are slower while ROCm warms up its kernels.

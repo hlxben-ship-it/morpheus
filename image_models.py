@@ -3,11 +3,12 @@
 Same rules as playground_models.py: strict on what the page sends (unknown key, out of range, not a choice -> error), lenient
 on what was saved earlier (keep what fits, clamp a range, else the default)."""
 import json
+import math
 import re
 from pathlib import Path
 
 FILE = Path(__file__).parent / "image_models.json"
-FAMILIES = ("sdxl", "qwen_edit", "h3_image", "krea2", "z_image", "moss")
+FAMILIES = ("sdxl", "qwen_edit", "h3_image", "krea2")
 ID = re.compile(r"[a-z0-9_]{1,40}")
 SIZE = re.compile(r"(\d{3,4})x(\d{3,4})")
 
@@ -105,6 +106,11 @@ def resolve_size(model, size, strict=False) -> str:
     if strict:
         raise ValueError(f"{model['label']}: size one of {', '.join(model['sizes'])}.")
     return model["sizes"][0]
+
+
+def closest_size(sizes, width, height) -> tuple:
+    """Of sizes [(w, h), ..]: that size, else the closest shape (then area)."""
+    return min(sizes, key=lambda s: (round(abs(math.log(s[0] / s[1] * height / width)), 3), abs(s[0] * s[1] - width * height)))
 
 
 def wh(size: str) -> tuple:

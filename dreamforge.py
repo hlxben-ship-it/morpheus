@@ -5,7 +5,6 @@ own loops, no ComfyUI). The chat has no LoRA choice; a model's own default_loras
 of it. Results land in output/ with a sidecar, like every gallery picture.
 """
 import json
-import math
 import random
 import time
 from pathlib import Path
@@ -71,7 +70,7 @@ def fit_size(width, height) -> tuple:
     portrait on Again. No usable wish: the default."""
     if not (isinstance(width, int) and isinstance(height, int) and width > 0 and height > 0):
         return sizes()[0]
-    return min(sizes(), key=lambda s: (round(abs(math.log(s[0] / s[1] * height / width)), 3), abs(s[0] * s[1] - width * height)))
+    return im.closest_size(sizes(), width, height)
 
 
 def generate_job(prompt: str, width: int, height: int, seed: int) -> dict:

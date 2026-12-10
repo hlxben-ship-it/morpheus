@@ -35,7 +35,7 @@ its `defaults/*.json`, `profiles/`, the docs inside `models/<family>/*_handler.p
 ## Models (G12)
 
 **Since 2026-11-14 every render runs in WSL** (`engine/wsl_runner.py` + `engine/wsl/`); its checkpoints live on the WSL ext4
-disk: `/root/wangp/ckpts` (LTX dev Q6 GGUF + VAE/audio/vocoder/connector/projection/upscalers, Gemma 3 12B, H3 HyperFlow,
+disk: `/root/wangp/ckpts` (LTX dev Q6 GGUF + VAE/audio/vocoder/connector/projection/upscalers, Gemma 3 12B, H3 10Eros,
 `minimax_h3/`, `P-H3-Image-Qwen3-VL-4B/`), `/root/wangp/loras/ltx2/`, `/root/wangp/finetunes/ltx2_22B_dev_q6.json`.
 Upscalers (`RelayVSR/`, `SeedVR2/`) too. Nothing video is left on Windows: `models/{ltx,h3,upscale,loras/ltx2}`, `C:/dev/wangp`,
 the engine venv and ComfyUI's video models are deleted. `engine/wangp/` here stays as the reviewed source copy.

@@ -33,7 +33,7 @@ class Variants(unittest.TestCase):
         for mid, j in jobs.items():
             if j["style"] == "anime":
                 self.assertNotIn("Photorealistic", j["prompt"], mid)
-            if mid in ("z-image-turbo", "flux2-klein-4b", "h3_image", "muse_krea2"):
+            if mid in ("flux2-klein-4b", "h3_image", "muse_krea2"):
                 self.assertEqual(j["prompt"], REF["master"]["prompt"], mid)
 
     def test_all_prompts_resolve_and_sizes_are_portrait_and_offered(self):
@@ -77,7 +77,7 @@ class Resolve(unittest.TestCase):
 
     def test_distilled_models_get_no_negative(self):
         jobs = {j["id"]: j for j in rr.image_jobs(REF)}
-        for mid in ("z-image-turbo", "flux2-klein-4b", "h3_image"):
+        for mid in ("flux2-klein-4b", "h3_image"):
             self.assertIsNone(jobs[mid]["negative"], mid)
         self.assertTrue(jobs["noobai-xl"]["negative"].endswith("nipples, smile, tongue, text, logo"))
 

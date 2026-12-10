@@ -269,13 +269,23 @@ def run_source(play_id: str):
 
 
 def banner_of(play_id: str, ref: str) -> str:
-    """"Loop of …", "Cut of …", "Upscale of …", "Remaster of …" for a tile made from another one."""
-    if not ref.startswith("clips/"):
+    """"Loop of …", "Cut of …", "Upscale of …", "Remaster of …" for a tile made from another one; for a tile of a removed
+    model, which one made it and which one is selected instead."""
+    if is_draft(ref):
         return ""
     try:
         meta = json.loads((playground.folder(play_id) / ref).with_suffix(".json").read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return ""
+    made_from = _made_from(meta) if ref.startswith("clips/") else ""
+    model, now = meta.get("model") or {}, (pm if ref.startswith("clips/") else im).models()
+    if not isinstance(model, dict) or not model.get("id") or any(m["id"] == model["id"] for m in now):
+        return made_from
+    gone = f"Rendered with {model.get('label') or model['id']} (removed), now set to {now[0]['label']}"
+    return f"{made_from} · {gone}" if made_from else gone
+
+
+def _made_from(meta: dict) -> str:
     name = lambda s: str(s or "").split("/")[-1]
     for key, label in (("loop", "Loop"), ("cut", "Cut"), ("upscale", "Upscale")):
         if isinstance(meta.get(key), dict):

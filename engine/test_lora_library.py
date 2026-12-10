@@ -75,7 +75,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_model_families(self):
         self.assertEqual(lib.family_of_model("ltx23"), "ltx2")
-        self.assertEqual(lib.family_of_model("h3_gguf_q6"), "minimax_h3")
+        self.assertEqual(lib.family_of_model("h3_10eros"), "minimax_h3")
 
     def test_add_moves_file_and_indexes(self):
         e = self.add()
@@ -135,8 +135,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_slots_and_delete(self):
         self.add()
-        pg = playground.new({})
-        self.assertEqual(pg["model"], "ltx23")
+        pg = playground.save({"id": playground.new({})["id"], "model": "ltx23"})
         state = playground.save({"id": pg["id"], "loras": [{"id": "dream", "strength": 0.75}, {"id": "", "strength": 1}]})
         self.assertEqual(state["loras"][0]["id"], "dream")
         snap = playground.snapshot(pg["id"])
@@ -150,7 +149,7 @@ class LibraryTest(unittest.TestCase):
 
     def test_wrong_family_refused_and_cleared(self):
         self.add()
-        pg = playground.new({})
+        pg = playground.save({"id": playground.new({})["id"], "model": "ltx23"})
         with self.assertRaisesRegex(ValueError, "this model takes"):
             playground.save({"id": pg["id"], "model": "h3_10eros", "loras": [{"id": "dream", "strength": 1}, {"id": "", "strength": 1}]})
         playground.save({"id": pg["id"], "loras": [{"id": "dream", "strength": 1}, {"id": "", "strength": 1}]})
