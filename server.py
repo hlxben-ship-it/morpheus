@@ -101,13 +101,12 @@ CHAT_SCHEMA = {
         "reply": {"type": "string"},
         "action": {"type": "string", "enum": ["generate", "edit", "none"]},
         "prompt": {"type": "string"},
-        "loras": {"type": "array", "items": {"type": "string"}},
         "width": {"type": "integer"},
         "height": {"type": "integer"},
         "mood": {"type": "string", "enum": agents.MOODS},
         "choices": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
     },
-    "required": ["reply", "action", "prompt", "loras", "width", "height", "mood", "choices"],
+    "required": ["reply", "action", "prompt", "width", "height", "mood", "choices"],
 }
 
 
@@ -138,8 +137,9 @@ def chat_system_prompt() -> str:
 The user describes what they want to see.
 
 Decide for every message:
-- action "generate": a new picture with Z-Image-Turbo (photoreal, painting styles, lettering; about 20 s). prompt is a
-  detailed English image prompt in natural sentences: subject, setting, light, art style, composition. For follow-ups
+- action "generate": a new picture with Muse, a Krea 2 model (photoreal at heart, other styles when the prompt
+  names them; about 40 s). prompt is a detailed English image prompt in natural sentences, no tag lists and no "no X"
+  (there is no negative prompt): subject, setting, light, art style, composition. For follow-ups
   ("brighter", "with a hat") rewrite the previous prompt accordingly. For lettering put the exact words in quotes.
 - action "edit": the user wants an existing picture changed ("make it night", "give her a hat", "full body"): the
   attached picture if there is one, otherwise the latest picture in this session. Qwen-Image-Edit does it. prompt is
@@ -152,13 +152,10 @@ Decide for every message:
 - With an attached picture and a wish for a new picture in its style or with its subject: action "generate", and
   describe the attached picture's style, colours, subject and composition in detail in the prompt.
 - Always look at an attached picture first with the Read tool.
-- action "none": only answer or ask, no picture. Leave prompt empty and loras empty.
-
-loras: the ids of the LoRAs below whose rule fits this wish, for the action you chose (generate or edit); usually none.
-Never one whose rule does not fit.
-{dreamforge.prompt_section()}
+- action "none": only answer or ask, no picture. Leave prompt empty.
 
 Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
+Sizes above 1.6 megapixels take several times longer: only when the user asks for a large picture.
 
 reply: one or two sentences about what you are doing or what you need to know. No Markdown.
 
@@ -175,11 +172,10 @@ REFINE_SCHEMA = {
         "verdict": {"type": "string", "enum": ["good", "retry"]},
         "critique": {"type": "string"},
         "prompt": {"type": "string"},
-        "loras": {"type": "array", "items": {"type": "string"}},
         "width": {"type": "integer"},
         "height": {"type": "integer"},
     },
-    "required": ["verdict", "critique", "prompt", "loras", "width", "height"],
+    "required": ["verdict", "critique", "prompt", "width", "height"],
 }
 
 
@@ -190,13 +186,12 @@ clothing, accessories, pose, background) and the composition.
 
 verdict "good": the result hits the style and the essential details. Be honest, but not pedantic.
 verdict "retry": say in critique what is furthest off, and write an improved English prompt that corrects exactly
-that. You may change width and height, or the LoRAs, if it helps.
-With "good", repeat prompt, loras, width, height unchanged.
+that. You may change width and height if it helps.
+With "good", repeat prompt, width, height unchanged.
 
 critique: one or two sentences, always in English, no Markdown.
 
-LoRAs (generate):
-""" + dreamforge.prompt_section() + "\n\nFormats: " + ", ".join(f"{w}x{h}" for w, h in dreamforge.sizes())
+Formats: """ + ", ".join(f"{w}x{h}" for w, h in dreamforge.sizes())
 
 
 SOUL_SCHEMA = {
@@ -803,11 +798,10 @@ class Handler(BaseHTTPRequestHandler):
         if route.startswith("/yumeko-file/"):
             return self.send_file(yumeko.ROOT / urllib.parse.unquote(route[len("/yumeko-file/"):]), yumeko.ROOT)
         if route == "/api/options":
-            # labels for the gallery (older pictures carry the ComfyUI keys) + Dreamforge's LoRAs for the composer's list
+            # labels for the gallery (older pictures carry the ComfyUI keys)
             labels = {k: m["label"] for k, m in {**morpheus.MODELS, **morpheus.EDIT_MODELS}.items()}
-            labels.update({dreamforge.KEYS["generate"]: "Z-Image-Turbo", dreamforge.KEYS["edit"]: "Qwen-Image-Edit 2511"})
-            return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()],
-                                   "dreamforge": {"loras": dreamforge.loras()}})
+            labels.update(dreamforge.LABELS)
+            return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()]})
         if route == "/api/wake/options":
             return self.send_json({"presets": [{"key": k, "label": v["label"], "note": v["note"]} for k, v in morpheus.VIDEO_PRESETS.items()],
                                    "negative": morpheus.VIDEO_NEGATIVE, "installed": morpheus.video_installed()})
@@ -1071,7 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
                       "mood": answer.get("mood") or "happy", "choices": [c.strip() for c in answer.get("choices") or [] if c.strip()][:3],
                       "image": None}
             if answer["action"] == "edit" and said != self.EDIT_PILL:
-                # before Qwen touches a picture the user picks: a fresh Z-Image render or the edit (the user's call, 2026-12-09)
+                # before Qwen touches a picture the user picks: a fresh Muse render or the edit (the user's call, 2026-12-09)
                 if attach and session:  # the upload's data URL or the gallery path, as the edit route takes them
                     self.PENDING_EDIT[session] = dict(attach)
                 answer["action"] = "none"
@@ -1086,8 +1080,7 @@ class Handler(BaseHTTPRequestHandler):
                 attach = {"source": str(last["image"])}  # no picture attached: the edit is of the latest one
             if answer["action"] == "edit" and attach:
                 # the normal edit route, so the result links back to its source like any edit
-                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "loras": answer.get("loras") or [],
-                                             "ghost": ghost, "_job": req.get("_job")})
+                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "ghost": ghost, "_job": req.get("_job")})
                 result["image"]["edit"] = True
             elif answer["action"] == "generate":
                 result["image"] = self.render(answer, ghost, req)
@@ -1101,14 +1094,13 @@ class Handler(BaseHTTPRequestHandler):
         return result
 
     def render(self, answer: dict, ghost: bool, req: dict, seed=None) -> dict:
-        """A Dreamforge picture: the generate model (Z-Image-Turbo) in the WSL worker, with the LoRAs the agent picked."""
-        sizes = dreamforge.sizes()
-        w, h = next(((w, h) for w, h in sizes if (w, h) == (answer.get("width"), answer.get("height"))), sizes[0])
+        """A Dreamforge picture: the generate model (Muse) in the WSL worker."""
+        w, h = dreamforge.fit_size(answer.get("width"), answer.get("height"))
         seed = dreamforge.new_seed(seed)
-        work, used = dreamforge.generate_job(answer["prompt"], w, h, seed, answer.get("loras"))
+        work = dreamforge.generate_job(answer["prompt"], w, h, seed)
         job = req.get("_job") if req.get("_job") is not None else {}
-        out = self.engine_job(job, work, work["params"].get("steps", 8))
-        meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, used, out.get("seconds"), ghost)
+        out = self.engine_job(job, work, work["params"]["steps"])
+        meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, out.get("seconds"), ghost)
         return ghost_keep(meta) if ghost else meta
 
     def refine(self, target: Path, answer: dict, first: dict, ghost: bool, req: dict) -> dict:
@@ -1126,7 +1118,7 @@ class Handler(BaseHTTPRequestHandler):
                 result_picture(current).save(shot)
                 verdict, _ = ask_claude(
                     f"Target: {target.name}\nResult: {shot.name}\nPrompt of the result: {current['prompt']}\n"
-                    f"LoRAs: {', '.join(current.get('loras') or []) or 'none'}, {current['width']}x{current['height']}\n\n"
+                    f"Size: {current['width']}x{current['height']}\n\n"
                     "Look at both pictures with the Read tool and compare them.", None, ghost=True, see=True,
                     system=refine_prompt(), schema=REFINE_SCHEMA)
             finally:
@@ -1139,8 +1131,7 @@ class Handler(BaseHTTPRequestHandler):
             trail.append({"image": current, "note": f"Round {round_}: {note}"})
             job["status"] = f"Round {round_ + 1} of {REFINE_MAX}: {note[:140]}"
             job.update(step=0, total=0)
-            current = self.render({**answer, **{k: verdict[k] for k in ("prompt", "loras", "width", "height")}},
-                                  ghost, req)
+            current = self.render({**answer, **{k: verdict[k] for k in ("prompt", "width", "height")}}, ghost, req)
         return {"trail": trail, "image": current,
                 "reply": f"{answer['reply']}\n\nReached {REFINE_MAX} rounds. Last: {note}\n"
                          "Shall I keep tuning the prompt?"}
@@ -1491,12 +1482,11 @@ class Handler(BaseHTTPRequestHandler):
         return update
 
     def generate(self, req):
-        """Again on a Dreamforge picture: the same prompt, format and LoRAs, a new seed (or the given one)."""
+        """Again on a Dreamforge picture: the same prompt and format, a new seed (or the given one)."""
         prompt = str(req.get("prompt", "")).strip()
         if not prompt:
             raise ValueError("Please enter a prompt.")
-        answer = {"prompt": prompt, "width": int(req.get("width") or 1024), "height": int(req.get("height") or 1024),
-                  "loras": req["loras"] if isinstance(req.get("loras"), list) else []}
+        answer = {"prompt": prompt, "width": int(req.get("width") or 1024), "height": int(req.get("height") or 1024)}
         return self.render(answer, bool(req.get("ghost")), req, seed=req.get("seed"))
 
     def edit(self, req):
@@ -1534,13 +1524,13 @@ class Handler(BaseHTTPRequestHandler):
                 source_ref = str(source)
         try:
             seed = dreamforge.new_seed(req.get("seed"))
-            work, used, _ = dreamforge.edit_job(prompt, tmp or source, seed, req.get("loras"))
+            work = dreamforge.edit_job(prompt, tmp or source, seed)
             job = req.get("_job") if req.get("_job") is not None else {}
             out = self.engine_job(job, work, work["params"].get("steps", 4))
         finally:
             if tmp:
                 shutil.rmtree(tmp.parent, ignore_errors=True)
-        meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, used, out.get("seconds"), ghost, source_ref)
+        meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, out.get("seconds"), ghost, source_ref)
         return ghost_keep(meta) if ghost else meta
 
     def wake(self, req):

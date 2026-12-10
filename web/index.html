@@ -150,9 +150,6 @@
   .modes [role="tab"] { border: 0; background: transparent; border-radius: 999px; padding: 5px 12px; font: 700 11px/1.4 Montserrat, sans-serif;
     letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .modes [role="tab"][aria-selected="true"] { background: var(--raised); color: var(--accent); }
-  .opts-toggle { margin-left: auto; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 8px; }
-  .opts { max-height: 44vh; overflow-y: auto; padding: 18px 20px 12px; display: grid; gap: 22px 28px; border-bottom: 1px solid var(--line); }
-  .opts.two { grid-template-columns: 1fr 1fr; }
   .field .label { display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
   .field .label.gap { margin-top: 22px; }
   .field .hint { margin-top: 10px; }
@@ -255,7 +252,6 @@
     body.side-open .side { transform: none; }
     .thread { padding: 18px 16px 8px; }
     .composer { padding: 8px 16px 12px; }
-    .opts.two { grid-template-columns: 1fr; }
     .msg { max-width: 92%; }
     .brand small, .pill .lbl { display: none; }
     .top { gap: 8px; padding: 10px 12px; }
@@ -441,10 +437,6 @@
 
   /* the session badge */
   .kind-badge { font: 700 11px/1 var(--px); letter-spacing: .08em; color: var(--cyan); border: 1px solid var(--cyan); padding: 6px 10px; }
-  .df-loras { display: grid; gap: 6px; }
-  .df-loras p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
-  .df-loras b { color: var(--text); }
-  .df-loras em { font-style: normal; color: var(--cyan); font-size: 11px; margin-left: 6px; }
   .lora-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   .lora-chips span { font: 11px/1 var(--px); letter-spacing: .04em; color: var(--cyan); border: 1px solid var(--cyan); padding: 3px 6px; }
 
@@ -1181,7 +1173,7 @@
   .soul-side { display: none; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
   body.soul-mode .soul-side { display: flex; }
   body.soul-mode .side > :not(.soul-side),
-  body.soul-mode .modes, body.soul-mode [id^="opts-"], body.soul-mode #chat-pic,
+  body.soul-mode .modes, body.soul-mode #chat-pic,
   body.soul-mode #chat-attach { display: none !important; }
   .sess .av { flex: none; width: 30px; height: 30px; border-radius: 8px; object-fit: cover; object-position: top; image-rendering: pixelated; background: var(--raised); }
   .soul-card { display: flex; gap: 18px; align-items: flex-start; background: var(--glass); border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: var(--shadow); }
@@ -1456,13 +1448,7 @@
           <!-- the kind is picked once, while the session is empty; afterwards only the badge shows it -->
           <button type="button" role="tab" data-mode="chat" aria-selected="true" title="Alt+1">Chat</button>
           <span class="kind-badge" id="kind-badge" hidden></span>
-          <button type="button" class="opts-toggle" id="opts-toggle" title="The LoRAs the agent may use" aria-expanded="false">⚙ LoRAs</button>
         </div>
-        <div class="opts" id="opts-loras" hidden>
-          <div class="field"><span class="label">LoRAs the agent may turn on</span><div class="df-loras" id="df-loras"></div>
-          <p class="hint">Read only. The list and its rules live in dreamforge.json; Glia keeps it, the files come from Settings.</p></div>
-        </div>
-
         <div class="attached" id="chat-pic" hidden><img alt=""><span>Picture in context</span><button type="button" id="chat-pic-x" aria-label="Remove picture">✕</button></div>
         <div class="input-row">
           <button type="button" class="clip" id="chat-attach" aria-label="Attach picture" title="Attach a picture (or paste / drop one)">
@@ -1526,7 +1512,7 @@
 
   const state = {
     sessions: store.get('sessions', []), currentId: store.get('current', null), ghost: false, ghostSession: null,
-    mode: 'chat', optsOpen: false, view: 'thread',
+    mode: 'chat', view: 'thread',
     history: [], ghostHistory: [], busy: false, forge: store.get('forge', 'dream'),
   };
   let options;
@@ -1860,10 +1846,10 @@
       if ('source' in h) {
         if (!h.source || h.source.includes(':')) throw new Error('The source picture of this edit is gone.');
         addMessage({ role: 'user', kind: 'Again', text: h.prompt, thumb: url(h.source) }, s);
-        await startJob(s, 'edit', '/api/edit', { prompt: h.prompt, loras: h.loras, source: h.source, ghost: state.ghost });
+        await startJob(s, 'edit', '/api/edit', { prompt: h.prompt, source: h.source, ghost: state.ghost });
       } else {
         addMessage({ role: 'user', kind: 'Again', text: h.prompt }, s);
-        await startJob(s, 'again', '/api/generate', { prompt: h.prompt, loras: h.loras, width: h.width, height: h.height, ghost: state.ghost });
+        await startJob(s, 'again', '/api/generate', { prompt: h.prompt, width: h.width, height: h.height, ghost: state.ghost });
       }
     } catch (err) {
       addMessage({ role: 'bot', error: true, text: err.message }, s);
@@ -2059,8 +2045,6 @@
     mode = 'chat';  // the only kind left (an old store or caller may still say manual / swap)
     state.mode = mode;
     document.querySelectorAll('.modes [role="tab"]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === mode)));
-    $('opts-loras').hidden = !state.optsOpen;
-    $('opts-toggle').setAttribute('aria-expanded', String(state.optsOpen));
     $('input').placeholder = PLACEHOLDER.chat;
     $('chat-pic').hidden = !state.chatPic;
   }
@@ -2084,13 +2068,6 @@
     const typing = (e.composedPath()[0] || e.target).closest?.('input, textarea, [contenteditable]');
     if (e.key === '/' && !typing && !lb.open) { e.preventDefault(); $('input').focus(); }
   });
-  $('opts-toggle').onclick = () => { state.optsOpen = !state.optsOpen; setMode(state.mode); };
-  // the Dreamforge LoRAs (dreamforge.json via /api/options), read only: name, model, always / its rule
-  function renderDfLoras() {
-    const list = options?.dreamforge?.loras || [];
-    $('df-loras').innerHTML = list.length ? list.map(l => `<p><b>${esc(l.name)}</b><em>${l.model === 'edit' ? 'edit' : 'generate'}${l.always ? ' · always' : ''}${l.ok ? '' : ' · file missing'}</em><br>${esc(l.when)}</p>`).join('')
-      : '<p>No LoRAs yet.</p>';
-  }
 
   const grow = () => { const t = $('input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; };
   $('input').addEventListener('input', grow);
@@ -2431,7 +2408,6 @@
   async function init() {
     options = await (await fetch('/api/options')).json();
     await loadHost();
-    renderDfLoras();
     // Manual and Guise are gone (Dreamforge rework): their sessions go with them, once
     const kept = state.sessions.filter(s => !['manual', 'swap'].includes(kindOf(s)));
     if (kept.length !== state.sessions.length) { state.sessions = kept; save(); }
@@ -2533,7 +2509,7 @@
     el.innerHTML = '<pre></pre>';
     document.body.append(el);
     const lines = ['MORPHEUS BIOS v0.3', 'GPU ........ RX 7900 XT <b>20 GB</b>', 'ENGINE ..... ComfyUI <b>:8188</b>',
-      'MODELS ..... z-image · flux2 · noobai', 'DREAM ENGINE READY'];
+      'MODELS ..... muse · flux2 · noobai', 'DREAM ENGINE READY'];
     let n = 0, done = false;
     const pre = el.querySelector('pre');
     const end = () => { if (done) return; done = true; el.classList.add('out'); setTimeout(() => el.remove(), 400); removeEventListener('keydown', end); };

@@ -30,34 +30,23 @@ ComfyUI starts only when Soulforge or Yumeko need it (no warm-up render at boot 
 finished picture arrives with a scanline reveal. Jobs run in the background on the server, so a
 reload mid-render picks the result up again.
 
-Dreamforge is a chat (Glia seed `dreamforge_wsl_rework`, 2026-12-09; Manual and Guise are gone): describe the picture,
-Claude (Claude Code CLI, `claude -p --model sonnet`) writes the English prompt and picks format and LoRAs, then the WSL
+Dreamforge is a chat (Glia seeds `dreamforge_wsl_rework`, `dreamforge_muse`; Manual and Guise are gone): describe the picture,
+Claude (Claude Code CLI, `claude -p --model sonnet`) writes the English prompt and picks the format, then the WSL
 engine renders. Two models, nothing else:
 
-- **Generate: Z-Image-Turbo** (`engine/wsl/image/zimage.py`, diffusers ZImagePipeline; DiT stored fp8, encoder bf16, all
-  on the card at ~15 GB). Warm about 13 s per picture, the first one after the worker starts about a minute.
-- **Edit: Qwen-Image-Edit 2511** (the Studio's own loop), Lightning 4-step always on. "make it night" edits the
+- **Generate: Muse V4** (Krea 2, `engine/wsl/image/krea2.py`), 12 steps, CFG 1. Warm about 34 s at 1024x1024. A format
+  Muse doesn't have (Again on an old Z-Image picture) becomes its closest shape.
+- **Edit: Qwen-Image-Edit 2511** (the Studio's own loop), Lightning 4-step built in. "make it night" edits the
   session's latest picture; an attached picture (paperclip, paste or drop) is edited or used as a style reference.
   With a reference picture, generate runs a **refine loop**: Claude compares each result and re-prompts, at most 5 rounds.
 
-Every result has **Again** (same prompt, format and LoRAs, new seed), **Edit**, **Copy prompt** and **Open**, and shows the
-LoRAs it used as chips. **Gallery** (bottom left) shows all saved pictures. **Ctrl+K** opens a command palette.
+Every result has **Again** (same prompt and format, new seed), **Edit**, **Copy prompt** and **Open**.
+**Gallery** (bottom left) shows all saved pictures. **Ctrl+K** opens a command palette.
 
-### LoRAs
-
-`dreamforge.json` lists the LoRAs the agent may turn on: a LoRA library id (Settings), the model (generate / edit),
-strength, `always`, and a rule for **when** it fires. Glia keeps the file; the user adds the files in Settings. The
-composer's **⚙ LoRAs** shows the list read-only. Z-Image LoRAs are merged into the fp8 weights (a weight is rebuilt from
-the checkpoint, so taking one off is exact); ComfyUI-style keys (`layers.N.attention.qkv`) are mapped by hand.
-
-| LoRA | Model | When |
-|---|---|---|
-| Mystic XXX v7 | Z-Image | nudity / explicit adult content wanted, adults only, 0.8 |
-| Comics Factory Opus | Z-Image | comic / graphic-novel look, 0.75 |
-| Instapic v1 | Z-Image | selfie / phone-snapshot look, 0.8 |
-| Lightning 4-step | Qwen-Edit | always |
-| Anything2Real | Qwen-Edit | art → photo |
-| Multiple Angles | Qwen-Edit | another camera angle (`<sks> …`) |
+`dreamforge.json` names the two models. The chat has no LoRA choice; LoRAs return with the ordered library (Glia seed
+`lora_library_order`). Older pictures still show the LoRAs they used as chips. Generate and edit run on different worker
+stacks (`k2` / `7`), so switching between them restarts the WSL worker and reloads the model
+(measured 2026-12-10: Muse to a Qwen edit ~4 min, back ~2 min; warm 34 s / 56 s).
 
 ### Ghost mode
 

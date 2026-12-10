@@ -28,7 +28,7 @@
     {
       "id": "z_image_turbo",
       "label": "Z-Image-Turbo",
-      "note": "Tongyi's distilled 6B text-to-image model, bf16, 8 steps, no CFG. Dreamforge's generate model. Own loop in WSL (diffusers ZImagePipeline, seed dreamforge_wsl_rework).",
+      "note": "Tongyi's distilled 6B text-to-image model, bf16, 8 steps, no CFG. Own loop in WSL (diffusers ZImagePipeline, seed dreamforge_wsl_rework).",
       "family": "z_image",
       "inputs": {"min": 0, "max": 0, "label": ""},
       "negative": false,
