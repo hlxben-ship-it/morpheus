@@ -25,6 +25,7 @@ from PIL import Image
 
 import agent_chat
 import agents
+import chat_models
 import lora_library
 import morpheus
 import playground
@@ -94,6 +95,7 @@ def ensure_comfy(timeout: float = 300) -> None:
 # and --resume only finds a session from the folder it was started in.
 # still named after Imageer: sessions started there before the rename only resume from the same folder
 CHAT_DIR = Path(tempfile.gettempdir()) / "imageer-chat"
+READ_TOOL = " with the Read tool"  # how Claude opens a picture; left out for models that get it in the message
 
 CHAT_SCHEMA = {
     "type": "object",
@@ -151,7 +153,7 @@ Decide for every message:
   "Reprompt", do that change as action "generate" instead: the previous prompt rewritten with the change.
 - With an attached picture and a wish for a new picture in its style or with its subject: action "generate", and
   describe the attached picture's style, colours, subject and composition in detail in the prompt.
-- Always look at an attached picture first with the Read tool.
+- Always look at an attached picture first{READ_TOOL}.
 - action "none": only answer or ask, no picture. Leave prompt empty.
 
 Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
@@ -447,6 +449,18 @@ def ask_claude(message: str, session: str | None, ghost: bool = False, see: bool
     if out.get("is_error") or not out.get("structured_output"):
         raise RuntimeError(f"Claude error: {str(out.get('result'))[:300]}")
     return out["structured_output"], out["session_id"]
+
+
+def ask_dreamforge(via: dict, message: str, session: str | None, ghost: bool, pictures: list, system: str,
+                   schema: dict) -> tuple[dict, str | None]:
+    """One Dreamforge turn on the session's model: Claude's CLI, or OpenRouter, which has no session to resume.
+
+    via: {"model": a chat_models entry or None for Claude, "key": the user's OpenRouter key}."""
+    if not via["model"]:
+        return ask_claude(message, session, ghost, see=bool(pictures), system=system, schema=schema)
+    # the pictures are in the message itself, there is no tool to open them with
+    return chat_models.ask_openrouter(via["model"], via["key"], message, pictures,
+                                      system.replace(READ_TOOL, ""), schema), None
 
 
 # Ghost mode: results live only here, in memory, served under /output/ghost/. Nothing reaches the disk,
@@ -801,7 +815,12 @@ class Handler(BaseHTTPRequestHandler):
             # labels for the gallery (older pictures carry the ComfyUI keys)
             labels = {k: m["label"] for k, m in {**morpheus.MODELS, **morpheus.EDIT_MODELS}.items()}
             labels.update(dreamforge.LABELS)
-            return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()]})
+            try:
+                chat = dreamforge.config()["chat_models"]
+            except ValueError as e:  # a broken dreamforge.json: say what is wrong
+                return self.send_json({"error": str(e)}, 500)
+            return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()],
+                                   "chat_models": chat})
         if route == "/api/wake/options":
             return self.send_json({"presets": [{"key": k, "label": v["label"], "note": v["note"]} for k, v in morpheus.VIDEO_PRESETS.items()],
                                    "negative": morpheus.VIDEO_NEGATIVE, "installed": morpheus.video_installed()})
@@ -1013,7 +1032,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     EDIT_PILL, REPROMPT_PILL = "Edit with Qwen", "Reprompt"
-    PENDING_EDIT: dict = {}  # Claude session -> the picture an asked-about edit was meant for (an attachment is gone next turn)
+    # the page's session id -> the picture an asked-about edit was meant for (an attachment is gone next turn) and
+    # whether it is a ghost's. Not Claude's session id: ghost and OpenRouter turns have none that lasts.
+    PENDING_EDIT: dict = {}
 
     def chat(self, req):
         message = str(req.get("message", "")).strip()
@@ -1021,8 +1042,10 @@ class Handler(BaseHTTPRequestHandler):
         if not message:
             raise ValueError("Please write something.")
         ghost = bool(req.get("ghost"))
-        if ghost and req.get("context"):
-            # No saved session to resume, so the page sends the ghost conversation so far.
+        via = {"model": dreamforge.chat_model(req.get("model")), "key": req.pop("key", None)}
+        look = "" if via["model"] else READ_TOOL
+        if req.get("context"):
+            # No Claude session that knows it (ghost, OpenRouter, or back from there), so the page sends the conversation so far.
             lines = [f"{'User' if m.get('role') == 'user' else 'You'}: {m.get('text', '')}" for m in req["context"][-20:]]
             message = "Conversation so far:\n" + "\n".join(lines) + "\n\nNew message:\n" + message
         last = req.get("last")
@@ -1042,7 +1065,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 copy_picture(attach["source"], seen)
             # spelled out here, because a resumed conversation may come from before "edit" existed and assume it can't
-            message = (f"[Attached picture: {seen.name} — look at it with the Read tool. You can edit this picture "
+            message = (f"[Attached picture: {seen.name} — look at it{look}. You can edit this picture "
                        f"directly: action \"edit\" changes exactly this picture and keeps the rest. Use \"edit\" when the "
                        f"user wants this picture changed; \"generate\" only for a new picture in its style or with its subject.]"
                        f"\n\n{message}")
@@ -1053,29 +1076,31 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 CHAT_DIR.mkdir(exist_ok=True)
                 copy_picture(str(last["image"]), latest)
-                message = (f"[The latest picture is {latest.name}. Look at it with the Read tool when the user asks "
+                message = (f"[The latest picture is {latest.name}. Look at it{look} when the user asks "
                            f"about it or a change needs you to see it; otherwise don't.]\n\n{message}")
             except Exception:
                 latest = None  # deleted meanwhile: chat on without it
         try:
             # per turn, because a resumed conversation that began in German outweighs the system prompt
-            answer, session = ask_claude("[Reply in English.]\n\n" + message, req.get("session") or None, ghost,
-                                         see=bool(seen or latest), system=host_system_prompt())
+            answer, session = ask_dreamforge(via, "[Reply in English.]\n\n" + message, req.get("session") or None, ghost,
+                                             [p for p in (seen, latest) if p], host_system_prompt(), CHAT_SCHEMA)
+            sid = str(req.get("sid") or session or "")
             result = {"session": None if ghost else session, "reply": answer["reply"], "action": answer["action"],
                       "mood": answer.get("mood") or "happy", "choices": [c.strip() for c in answer.get("choices") or [] if c.strip()][:3],
                       "image": None}
             if answer["action"] == "edit" and said != self.EDIT_PILL:
                 # before Qwen touches a picture the user picks: a fresh Muse render or the edit (the user's call, 2026-12-09)
-                if attach and session:  # the upload's data URL or the gallery path, as the edit route takes them
-                    self.PENDING_EDIT[session] = dict(attach)
+                self.PENDING_EDIT.pop(sid, None)
+                if attach and sid:  # the upload's data URL or the gallery path, as the edit route takes them
+                    self.PENDING_EDIT[sid] = {"attach": dict(attach), "ghost": ghost}
                 answer["action"] = "none"
                 result.update(action="none", choices=[self.REPROMPT_PILL, self.EDIT_PILL], mood="thinking", reply="")  # buttons only (user)
                 answer["reply"] = result["reply"]
             if req.get("_job") is not None and answer["reply"]:  # her words go out at once; the picture follows
                 req["_job"]["say"] = {"text": answer["reply"], "mood": result["mood"]}
-            pending = self.PENDING_EDIT.pop(session, None) if session and said == self.EDIT_PILL else None
+            pending = self.PENDING_EDIT.pop(sid, None) if said == self.EDIT_PILL else None
             if answer["action"] == "edit" and not attach and pending:
-                attach = pending
+                attach = pending["attach"]
             if answer["action"] == "edit" and not attach and isinstance(last, dict) and last.get("image"):
                 attach = {"source": str(last["image"])}  # no picture attached: the edit is of the latest one
             if answer["action"] == "edit" and attach:
@@ -1086,7 +1111,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["image"] = self.render(answer, ghost, req)
                 if seen:
                     # a reference picture is the target: look at each result and re-prompt until it matches
-                    result.update(self.refine(seen, answer, result["image"], ghost, req))
+                    result.update(self.refine(seen, answer, result["image"], ghost, req, via))
         finally:
             for f in (seen, latest):
                 if f:
@@ -1103,11 +1128,11 @@ class Handler(BaseHTTPRequestHandler):
         meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, out.get("seconds"), ghost)
         return ghost_keep(meta) if ghost else meta
 
-    def refine(self, target: Path, answer: dict, first: dict, ghost: bool, req: dict) -> dict:
-        """Compare each result with the target picture and render again until Claude is happy, at most REFINE_MAX rounds.
+    def refine(self, target: Path, answer: dict, first: dict, ghost: bool, req: dict, via: dict) -> dict:
+        """Compare each result with the target picture and render again until the session's model is happy, at most REFINE_MAX rounds.
 
         Every round's picture stays in the trail, so the user sees how it converged. Each judgement is a fresh,
-        unsaved Claude call: it sees only target, result and prompt, not the chat it came from.
+        unsaved call: it sees only target, result and prompt, not the chat it came from.
         """
         job = req.get("_job") or {}
         trail, current, note = [], first, ""
@@ -1116,11 +1141,13 @@ class Handler(BaseHTTPRequestHandler):
             shot = CHAT_DIR / f"result-{uuid.uuid4().hex[:8]}.png"
             try:
                 result_picture(current).save(shot)
-                verdict, _ = ask_claude(
-                    f"Target: {target.name}\nResult: {shot.name}\nPrompt of the result: {current['prompt']}\n"
+                verdict, _ = ask_dreamforge(
+                    via, f"Target: {target.name}\nResult: {shot.name}\nPrompt of the result: {current['prompt']}\n"
                     f"Size: {current['width']}x{current['height']}\n\n"
-                    "Look at both pictures with the Read tool and compare them.", None, ghost=True, see=True,
-                    system=refine_prompt(), schema=REFINE_SCHEMA)
+                    f"Look at both pictures{'' if via['model'] else READ_TOOL} and compare them.", None, True, [target, shot],
+                    refine_prompt(), REFINE_SCHEMA)
+            except chat_models.ModelError as e:  # e.g. the key's limit is reached: the picture is there, keep it
+                return {"trail": trail, "image": current, "reply": f"{answer['reply']}\n\nNot compared with the target: {e}"}
             finally:
                 shot.unlink(missing_ok=True)
             note = verdict["critique"]
@@ -1784,6 +1811,8 @@ class Handler(BaseHTTPRequestHandler):
     def ghost_clear(self, req):
         with ghost_lock:
             GHOST.clear()
+        for sid in [k for k, v in self.PENDING_EDIT.items() if v["ghost"]]:
+            self.PENDING_EDIT.pop(sid, None)
         return {"ok": True}
 
     def delete(self, req):

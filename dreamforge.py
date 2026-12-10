@@ -32,7 +32,21 @@ def config() -> dict:
     for role in ("generate", "edit"):
         if not im.get(data.get(role)):
             raise ValueError(f"dreamforge.json: {role} must be a model id from image_models.json.")
+    chat = data.get("chat_models")
+    if not (isinstance(chat, list) and chat and all(isinstance(m, dict) and m.get("id") and m.get("label") for m in chat)):
+        raise ValueError("dreamforge.json: chat_models must be a list of models with id and label.")
     return data
+
+
+def chat_model(wanted=None) -> dict | None:
+    """The OpenRouter model a request names, or None for the default (Sonnet on the Claude login)."""
+    models = config()["chat_models"]
+    if not wanted or wanted == models[0]["id"]:
+        return None
+    for m in models[1:]:
+        if m["id"] == wanted:
+            return m
+    raise ValueError("This session's chat model is no longer offered. Pick another one.")
 
 
 def built_in_loras(m: dict) -> list:

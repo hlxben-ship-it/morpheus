@@ -1,5 +1,10 @@
 {
-  "_about": "Dreamforge (Glia seed dreamforge_muse): the chat's two models, ids from image_models.json. Glia keeps this file. Read on every request.",
+  "_about": "Dreamforge (Glia seeds dreamforge_muse, dreamforge_chat_model): the chat's two picture models, ids from image_models.json, and the models that can talk in it. The first chat model is the default and runs on the Claude login; the others are OpenRouter ids and need the user's key. Glia keeps this file. Read on every request.",
   "generate": "muse_krea2",
-  "edit": "qwen_edit_2511"
+  "edit": "qwen_edit_2511",
+  "chat_models": [
+    {"id": "sonnet", "label": "Sonnet", "price": ""},
+    {"id": "x-ai/grok-4.3", "label": "Grok 4.3", "price": "$1.25 / $2.50"},
+    {"id": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash", "price": "$0.12 / $0.48"}
+  ]
 }

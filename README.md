@@ -43,7 +43,12 @@ engine renders. Two models, nothing else:
 Every result has **Again** (same prompt and format, new seed), **Edit**, **Copy prompt** and **Open**.
 **Gallery** (bottom left) shows all saved pictures. **Ctrl+K** opens a command palette.
 
-`dreamforge.json` names the two models. The chat has no LoRA choice; LoRAs return with the ordered library (Glia seed
+**Who talks:** each session has its own chat model, picked in the composer. Sonnet on the Claude login is the default;
+Grok 4.3 and DeepSeek V4.1 Flash run on OpenRouter (`chat_models.py`) with the user's key and cost credit, also for every
+refine round. The key is pasted or fetched by OpenRouter's login, stays in the browser's `localStorage` and travels with
+each message only; its spending limit at OpenRouter is the money guard. A failed call never falls back to another model.
+
+`dreamforge.json` names the two picture models and the chat models. The chat has no LoRA choice; LoRAs return with the ordered library (Glia seed
 `lora_library_order`). Older pictures still show the LoRAs they used as chips. Generate and edit run on different worker
 stacks (`k2` / `7`), so switching between them restarts the WSL worker and reloads the model
 (measured 2026-12-10: Muse to a Qwen edit ~4 min, back ~2 min; warm 34 s / 56 s).

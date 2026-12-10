@@ -437,6 +437,17 @@
   .out video { max-width: min(100%, 520px); max-height: 420px; }
 
   /* the session badge */
+  /* which model talks in this session, and the OpenRouter key the others need */
+  .chat-via { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+  .chat-via select, .chat-via button { font: 700 11px/1 var(--px); letter-spacing: .04em; color: var(--muted); background: var(--panel); border: 1px solid var(--line); padding: 6px 8px; min-width: 0; }
+  .chat-via select:hover, .chat-via button:hover, .chat-via :focus-visible { color: var(--cyan); border-color: var(--cyan); outline: none; }
+  .chat-via button { position: relative; }
+  .chat-via button[data-left]:is(:hover, :focus-visible)::after { content: attr(data-left); position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 5; width: max-content; max-width: 260px;
+    padding: 7px 10px; background: var(--panel); border: 1px solid var(--cyan); color: var(--text); font: 17px/1.25 var(--term); letter-spacing: 0; text-align: left; pointer-events: none; }
+  .chat-via button.need { color: var(--pink); border-color: var(--pink); }
+  .via-note { padding: 8px 16px 0; font-size: 12.5px; color: var(--pink); }
+  .ask .key-info { min-height: 1.3em; } .ask .key-info.bad, .ask .key-info.warn { color: var(--pink); }
+  .ask-acts .left { margin-right: auto; }
   .kind-badge { font: 700 11px/1 var(--px); letter-spacing: .08em; color: var(--cyan); border: 1px solid var(--cyan); padding: 6px 10px; }
   .lora-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   .lora-chips span { font: 11px/1 var(--px); letter-spacing: .04em; color: var(--cyan); border: 1px solid var(--cyan); padding: 3px 6px; }
@@ -1449,7 +1460,10 @@
           <!-- the kind is picked once, while the session is empty; afterwards only the badge shows it -->
           <button type="button" role="tab" data-mode="chat" aria-selected="true" title="Alt+1">Chat</button>
           <span class="kind-badge" id="kind-badge" hidden></span>
+          <span class="chat-via"><select id="chat-model" aria-label="Chat model of this session" title="Who talks in this session and writes the prompts"></select>
+            <button type="button" id="chat-key" aria-label="OpenRouter key" hidden>Key</button></span>
         </div>
+        <p class="via-note" id="via-note" hidden>Ghost mode keeps nothing on this PC, but the chat and its pictures go to OpenRouter.</p>
         <div class="attached" id="chat-pic" hidden><img alt=""><span>Picture in context</span><button type="button" id="chat-pic-x" aria-label="Remove picture">✕</button></div>
         <div class="input-row">
           <button type="button" class="clip" id="chat-attach" aria-label="Attach picture" title="Attach a picture (or paste / drop one)">
@@ -1546,7 +1560,8 @@
     if (state.ghost) return state.ghostSession;
     let s = current();
     if (!s) {
-      s = { id: uid(), title: '', created: Date.now(), updated: Date.now(), claude: null, messages: [], kind: state.mode };
+      s = { id: uid(), title: '', created: Date.now(), updated: Date.now(), claude: null, messages: [], kind: state.mode, model: state.newModel };
+      state.newModel = null;
       state.sessions.unshift(s);
       state.currentId = s.id;
       store.set('current', s.id);
@@ -1636,8 +1651,8 @@
     if (typeof e.data?.yumekoPath === 'string') { if (state.forge === 'yumeko' && location.pathname !== e.data.yumekoPath) history.replaceState(null, '', e.data.yumekoPath); return; }
   });
   $('new-session').onclick = () => {
-    if (state.ghost) state.ghostSession = { id: 'ghost', title: '', messages: [], claude: null };
-    else { state.currentId = null; store.set('current', null); }
+    if (state.ghost) state.ghostSession = { id: 'ghost', sid: uid(), title: '', messages: [], claude: null };
+    else { state.currentId = null; state.newModel = null; store.set('current', null); }
     state.view = 'thread';
     $('open-gallery').setAttribute('aria-pressed', 'false');
     renderSessions();
@@ -1688,6 +1703,7 @@
       pic ? attachChat(pic, false) : detachChat();
     }
     lockKind();
+    paintVia();
   }
 
   // ---------- Kinds of session: Chat only since the Dreamforge rework (Manual and Guise sessions were dropped) ----------
@@ -1978,7 +1994,7 @@
       }
       const out = job.result;
       if (m.kind === 'chat') {
-        if (s.id !== 'ghost' && out.session) s.claude = out.session;
+        if (s.id !== 'ghost' && out.session && (m.gen || 0) === (s.gen || 0)) s.claude = out.session;  // not if another model spoke meanwhile: that session misses its turn
         if (out.image) await landed(out.image);
         // refine rounds before the final picture: each one stays in the thread with what was off
         (out.trail || []).forEach(t => s.messages.splice(s.messages.indexOf(m), 0, { role: 'bot', text: t.note, image: t.image }));
@@ -1991,7 +2007,7 @@
     } catch (err) {
       Object.assign(m, { error: true, text: err.message, mood: 'sad' });
     }
-    for (const k of ['job', 'kind', 'since', 'status', 'pct', 'label', 'step', 'total', 'previews', 'round', 'said']) delete m[k];
+    for (const k of ['job', 'kind', 'since', 'status', 'pct', 'label', 'step', 'total', 'previews', 'round', 'said', 'gen']) delete m[k];
     following.delete(id);
     tabTitle(following.size ? '⋯ Morpheus' : document.hidden ? (m.error ? '✕ Morpheus' : '✓ Ready · Morpheus') : null);
     fresh = m;
@@ -2023,7 +2039,7 @@
     state.ghost = on;
     document.body.classList.toggle('ghost-mode', on);
     $('ghost').setAttribute('aria-pressed', String(on));
-    if (on) state.ghostSession = { id: 'ghost', title: '', messages: [], claude: null };
+    if (on) state.ghostSession = { id: 'ghost', sid: uid(), title: '', messages: [], claude: null };
     else {
       state.ghostSession = null;
       state.ghostHistory = [];
@@ -2098,26 +2114,129 @@
     await loadHistory();
   }
 
+  // ---------- The chat model: each session has its own (seed dreamforge_chat_model) ----------
+  // The first model is Sonnet on the Claude login. The others run on OpenRouter with the user's key, which lives in this
+  // browser and goes to the server with each message only.
+  const OPENROUTER = 'https://openrouter.ai/api/v1';
+  const chatModels = () => options?.chat_models || [];
+  const modelOf = s => (s ? s.model : state.newModel) || chatModels()[0]?.id;
+  const onClaude = s => modelOf(s) === chatModels()[0]?.id;
+  function paintVia() {
+    const s = current(), id = modelOf(s), list = chatModels();
+    if (!list.length) return;
+    $('chat-model').innerHTML = (list.some(m => m.id === id) ? '' : `<option value="${esc(id)}">${esc(id)} (gone)</option>`)
+      + list.map(m => `<option value="${esc(m.id)}" title="${m.price ? esc(m.price) + ' per 1M tokens in / out' : 'on your Claude login'}">${esc(m.label)}</option>`).join('');
+    $('chat-model').value = id;
+    $('chat-key').hidden = onClaude(s) && !store.get('orKey', null);
+    $('chat-key').classList.toggle('need', !onClaude(s) && !store.get('orKey', null));
+    $('via-note').hidden = !state.ghost || onClaude(s);
+  }
+  $('chat-model').onchange = () => {
+    const s = current(), id = $('chat-model').value;
+    if (s) { s.model = id; save(); } else state.newModel = id;
+    paintVia();
+    if (!onClaude(s) && !store.get('orKey', null)) keyDialog();
+  };
+  $('chat-key').onclick = () => keyDialog();
+  // hovering the button tells what is left on the key, asked anew each time
+  $('chat-key').onmouseenter = $('chat-key').onfocus = async () => {
+    const b = $('chat-key'), key = store.get('orKey', null);
+    b.dataset.left = key ? b.dataset.left || 'Checking the key …' : 'No key yet.';
+    if (!key) return;
+    const { text } = await keyUsage(key);
+    if (store.get('orKey', null) === key) b.dataset.left = text;
+  };
+
+  const keyDlg = Object.assign(document.createElement('dialog'), { className: 'ask' });
+  document.body.append(keyDlg);
+  let pkce = null;
+  function keyDialog() {
+    keyDlg.innerHTML = `<h3>OpenRouter key</h3>
+      <p>Kept in this browser. Give it an expiry date and a spending limit at OpenRouter.</p>
+      <input type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" aria-label="OpenRouter key">
+      <p class="key-info" aria-live="polite"></p>
+      <div class="ask-acts"><button type="button" class="left" data-k="login">Log in at OpenRouter</button><button type="button" data-k="remove">Remove</button><button type="button" data-k="close">Close</button><button type="button" data-k="save" class="go">Save</button></div>`;
+    const by = k => keyDlg.querySelector(`[data-k="${k}"]`), field = keyDlg.querySelector('input');
+    by('login').hidden = !crypto.subtle;  // the login needs https or localhost: not on the phone over the home network
+    const put = key => { store.set('orKey', key); delete $('chat-key').dataset.left; field.value = ''; paintVia(); keyInfo(); };
+    by('save').onclick = () => { const k = field.value.trim(); k ? put(k) : field.focus(); };
+    by('remove').onclick = () => put(null);
+    by('close').onclick = () => keyDlg.close();
+    by('login').onclick = orLogin;
+    field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); by('save').click(); } };
+    keyDlg.onclick = e => { if (e.target === keyDlg) keyDlg.close(); };
+    if (!keyDlg.open) keyDlg.showModal();
+    field.focus();
+    keyInfo();
+  }
+  // what the saved key has used and left, asked from OpenRouter directly
+  async function keyInfo() {
+    const key = store.get('orKey', null), p = keyDlg.querySelector('.key-info');
+    const say = (text, cls = '') => { if (p.isConnected && store.get('orKey', null) === key) { p.textContent = text; p.className = 'key-info ' + cls; } };
+    keyDlg.querySelector('[data-k="remove"]').hidden = !key;
+    if (!key) return say('No key yet.');
+    say('Checking the key …');
+    const { text, cls } = await keyUsage(key);
+    say(text, cls);
+  }
+  async function keyUsage(key) {
+    try {
+      const r = await fetch(OPENROUTER + '/key', { headers: { Authorization: 'Bearer ' + key } });
+      if (r.status === 401) return { text: 'OpenRouter refuses this key: wrong, expired or deleted.', cls: 'bad' };
+      if (!r.ok) throw 0;
+      const d = (await r.json()).data, used = `Used $${(+d.usage).toFixed(2)}`;
+      return d.limit_remaining == null ? { text: `${used}. This key has no spending limit!`, cls: 'warn' } : { text: `${used}, $${(+d.limit_remaining).toFixed(2)} left on this key.` };
+    } catch { return { text: 'The key is saved, but it could not be checked right now.' }; }
+  }
+  // the Cloud tab's login: a popup that comes back to /test, which hands the code to this page
+  async function orLogin() {
+    const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const rnd = n => b64(crypto.getRandomValues(new Uint8Array(n)));
+    const verifier = rnd(32), st = rnd(16), challenge = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+    pkce = { verifier, state: st };
+    open(`https://openrouter.ai/auth?callback_url=${encodeURIComponent(location.origin + '/test')}&code_challenge=${challenge}&code_challenge_method=S256&state=${st}`, 'orlogin', 'width=520,height=720');
+  }
+  addEventListener('message', async e => {
+    if (e.origin !== location.origin || !e.data?.orCode || !pkce) return;
+    const { verifier, state: st } = pkce;
+    pkce = null;
+    let key = null;
+    try {
+      if (e.data.orState === st) {
+        const r = await fetch(OPENROUTER + '/auth/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: e.data.orCode, code_verifier: verifier, code_challenge_method: 'S256' }) });
+        if (r.ok) key = (await r.json()).key;
+      }
+    } catch {}
+    if (key) { store.set('orKey', key); delete $('chat-key').dataset.left; paintVia(); }
+    keyDialog();
+    if (!key) Object.assign(keyDlg.querySelector('.key-info'), { textContent: 'The login did not work. Try again or paste a key.', className: 'key-info bad' });
+  });
+
   // ---------- Chat ----------
   async function sendChat() {
     const text = $('input').value.trim();
     if (!text) return $('input').focus();
+    if (!onClaude(current()) && !store.get('orKey', null)) return keyDialog();  // nothing is sent without a key
     $('input').value = ''; grow(); stashDraft();  // sent: a reload mustn't bring it back
     const s = ensureSession();
+    const claude = onClaude(s), model = modelOf(s);
+    if (!claude) { s.claude = null; s.gen = (s.gen || 0) + 1; }  // its Claude session won't know this turn: Sonnet starts a new one, with the conversation
     const pic = state.chatPic;
     // a gallery picture shows by its URL; an upload keeps only a small thumbnail in the saved session
     addMessage({ role: 'user', text, thumb: pic ? (pic.source ? url(pic.source) : await thumbnail(pic.upload)) : undefined }, s);
     detachChat();
     try {
-      // a ghost session has no stored conversation on the server, so its history goes along as context
-      const context = state.ghost ? s.messages.slice(0, -1).filter(m => m.text)
+      // without a Claude session that knows it (ghost, OpenRouter, the first Sonnet turn after that) the history goes along
+      const context = state.ghost || !claude || (!s.claude && s.messages.slice(0, -1).some(m => m.role === 'user')) ? s.messages.slice(0, -1).filter(m => m.text)
         .map(m => ({ role: m.role, text: m.image ? `${m.text} (Prompt: ${m.image.prompt})` : m.text })) : undefined;
       // pictures from Again never pass the chat, so the newest one always goes along:
       // "make it a body shot" has to know which picture "it" is
       const prev = s.messages.slice(0, -1).reverse().find(m => m.image)?.image;
       const last = prev && { image: prev.raw || prev.image, prompt: prev.prompt, model: prev.model, width: prev.width, height: prev.height };
       await startJob(s, 'chat', '/api/chat', { message: text, session: state.ghost ? null : s.claude, ghost: state.ghost, context,
-        last: pic ? undefined : last, ...(pic || {}) });
+        sid: s.sid || s.id, model, key: claude ? undefined : store.get('orKey', null),
+        last: pic ? undefined : last, ...(pic || {}) }, { gen: s.gen });
     } catch (err) {
       addMessage({ role: 'bot', error: true, text: err.message }, s);
     }
