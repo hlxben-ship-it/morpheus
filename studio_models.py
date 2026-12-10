@@ -52,7 +52,7 @@ def models() -> dict:
     for side, ms in (("video", pm.models()), ("image", im.models())):
         for m in ms:
             own = data["models"].get(m["id"]) or {}
-            cfg = _merge(data["defaults"][side], own)
+            cfg = _merge(json.loads(json.dumps(data["defaults"][side])), own)  # a copy: the edits below must not leak into the next model
             if side == "image":  # an image model's own defaults unless the Studio file sets them
                 prompt = cfg["prompt"]
                 own_p = own.get("prompt") or {}

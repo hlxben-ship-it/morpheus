@@ -12,7 +12,7 @@ import torch
 from . import common
 
 PARK_BUDGET_GB = 12   # RAM an inactive image model may keep inside the 24 GB VM
-PARK_GB = {"sdxl": 7.0, "qwen_edit": 25.0, "krea2": 20.0}  # what a family holds in RAM when parked (Qwen, Krea 2 never fit: freed)
+PARK_GB = {"sdxl": 7.0, "qwen_edit": 25.0, "krea2": 20.0, "z_image": 21.0, "moss": 21.0}  # what a family holds in RAM when parked (Qwen, Krea 2 never fit: freed)
 SDXL_ROOT = Path("/root/models/image/sdxl")
 KREA2_ROOT = Path("/root/models/image/krea2")
 
@@ -30,6 +30,12 @@ def _build(family, key):
     if family == "krea2":
         from .krea2 import Krea2
         return Krea2(key)
+    if family == "z_image":
+        from .zimage import ZImage
+        return ZImage()
+    if family == "moss":
+        from .moss import Moss
+        return Moss(key)
     raise ValueError(f"Unknown image family {family!r}.")
 
 
@@ -41,6 +47,8 @@ def _park(family):
                 getattr(pipe, m).to("cpu")
         pipe._parked = True
     else:
+        if hasattr(pipe, "release"):  # Z-Image: its weights go explicitly (see zimage.ZImage.release)
+            pipe.release()
         del _loaded[family]
     common.free_vram()
 
@@ -74,17 +82,22 @@ def pipeline(family, key):
 def release_all():
     """Before a WanGP job: no image model stays (RAM goes to the video/H3 model)."""
     global _active
+    for _, p in _loaded.values():
+        if hasattr(p, "release"):
+            p.release()
     _loaded.clear(); _active = None
     common.free_vram()
 
 
-HEAVY = {"qwen_edit", "krea2"}  # own pipelines that hold >10 GB of RAM: freed after HEAVY_IDLE (warm_worker.py)
+HEAVY = {"qwen_edit", "krea2", "z_image", "moss"}  # own pipelines that hold >10 GB of RAM: freed after HEAVY_IDLE (warm_worker.py)
 
 
 def release_heavy():
     """Free the heavy image models; the light ones (SDXL ~7 GB) stay. Returns whether anything is left."""
     global _active
     for fam in [f for f in _loaded if f in HEAVY]:
+        if hasattr(_loaded[fam][1], "release"):
+            _loaded[fam][1].release()
         del _loaded[fam]
         if _active == fam:
             _active = None
@@ -100,7 +113,7 @@ def run(job, say, stopped=lambda: False):
     """job: {id, family, params, count, out_dir}. Writes img_<n>_<seed>.png into out_dir; previews to out_dir/preview.jpg."""
     jid, fam, p = job.get("id"), job["family"], dict(job["params"])
     out = Path(job["out_dir"]); out.mkdir(parents=True, exist_ok=True)
-    key = str(SDXL_ROOT / p["checkpoint"]) if fam == "sdxl" else str(KREA2_ROOT / p["checkpoint"]) if fam == "krea2" else "qwen-image-edit-2511"
+    key = str(SDXL_ROOT / p["checkpoint"]) if fam == "sdxl" else str(KREA2_ROOT / p["checkpoint"]) if fam == "krea2" else "z-image-turbo" if fam == "z_image" else str(p.get("checkpoint") or "realism_v20") if fam == "moss" else "qwen-image-edit-2511"
     t0 = time.time()
     say({"event": "progress", "id": jid, "phase": "loading_model", "step": None, "total": None})
     pipe = pipeline(fam, key)

@@ -101,6 +101,21 @@ def rope_freqs(ids, axes=(32, 48, 48), theta=1000.0):
     return torch.cat(cos, 1).float(), torch.cat(sin, 1).float()
 
 
+_FA = []
+
+
+def _flash():
+    """flash-attn's Triton backend for AMD (FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE, set by start_warm.sh): 36.6 ms against
+    SDPA's 50-53 ms for 48 heads x 6952 tokens on the 7900 XT (Glia research 2026-12-09). None when it does not import."""
+    if not _FA:
+        try:
+            from flash_attn import flash_attn_func
+            _FA.append(flash_attn_func)
+        except Exception:
+            _FA.append(None)
+    return _FA[0]
+
+
 class Attention(nn.Module):
     def __init__(self, dim, heads, kv_heads, eps=1e-5):
         super().__init__()
@@ -120,10 +135,14 @@ class Attention(nn.Module):
         gate = self.to_gate(x)
         if rope is not None:
             q, k = rope_apply(q, rope), rope_apply(k, rope)
-        g = self.heads // self.kv_heads
-        if g > 1:
-            k, v = k.repeat_interleave(g, dim=2), v.repeat_interleave(g, dim=2)
-        o = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)).transpose(1, 2)
+        fa = _flash()
+        if fa is not None and q.dtype == torch.bfloat16:  # GQA natively, no repeated K/V: ~30 % less attention time
+            o = fa(q, k.to(q.dtype), v.to(q.dtype))
+        else:
+            g = self.heads // self.kv_heads
+            if g > 1:
+                k, v = k.repeat_interleave(g, dim=2), v.repeat_interleave(g, dim=2)
+            o = F.scaled_dot_product_attention(q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)).transpose(1, 2)
         return self.to_out[0](o.flatten(2) * torch.sigmoid(gate))
 
 
@@ -296,6 +315,8 @@ def load_dit(path):
         nk = rename(k)
         if nk is None:
             continue
+        if nk == "text_fusion.projector.weight" and len(v.shape) == 1:  # RedCraft's GGUF drops the [12, 1] shape's 1
+            v = v.reshape(1, -1)
         if nk.endswith("scale_shift_table"):
             v = _dequant(v)
             v = v.reshape(6, -1) if nk.startswith("transformer_blocks.") else v.reshape(2, -1)
@@ -513,6 +534,8 @@ class Krea2:
 
     def __init__(self, gguf):
         from diffusers import AutoencoderKLQwenImage
+        from . import q4_triton
+        q4_triton.install()  # Q4_0 weights dequantised in one kernel each, bit-identical (q4_triton.py)
         from transformers import AutoProcessor
         self.dit, self.cfg = load_dit(gguf)
         self._place()
@@ -559,9 +582,11 @@ class Krea2:
         if self.te is None:
             from transformers import Qwen3VLForConditionalGeneration  # the checkpoint's names are model.language_model.*: Qwen3VLModel loads none
             self.te = Qwen3VLForConditionalGeneration.from_pretrained(TE_DIR, dtype=torch.bfloat16).model.eval()
-            if TE_8BIT:
+            if TE_8BIT:  # on the GPU, a layer at a time: on the CPU this took 11-26 s of the first prompt (2026-12-09)
                 for layer in self.te.language_model.layers:
+                    layer.to(common.DEVICE)
                     quantize_linears(layer)
+                    layer.to("cpu")
                 common.free_vram()
         lm, vis = self.te.language_model, self.te.visual
         streamed = [lm.embed_tokens, *lm.layers, *vis.blocks]
@@ -641,7 +666,7 @@ class Krea2:
         with tempfile.TemporaryDirectory() as d:
             src = os.path.join(d, "first.png")
             img.save(src)
-            return self._generate({**p, **SECOND_PASS, "init": src}, emit, stopped)
+            return self._generate({**p, **SECOND_PASS, "init": src, "scale": float(p.get("second_scale") or SECOND_PASS["scale"])}, emit, stopped)
 
     @torch.no_grad()
     def _generate(self, p, emit, stopped):

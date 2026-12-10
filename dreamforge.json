@@ -1,0 +1,49 @@
+{
+  "_about": "Dreamforge (Glia seed dreamforge_wsl_rework): the chat's two models and its curated LoRAs. Glia keeps this file; the user adds LoRA files in Settings (LoRA library) and says when they should fire. lora = a LoRA library id. model = generate | edit. always = on for every render of that model, otherwise the chat agent turns it on when 'when' fits the wish. Read on every request.",
+  "generate": "z_image_turbo",
+  "edit": "qwen_edit_2511",
+  "loras": [
+    {
+      "lora": "mystic_xxx_v7_z_image",
+      "model": "generate",
+      "strength": 0.8,
+      "always": false,
+      "when": "The user wants nudity, explicit adult content or sex acts (adults only). Describe the act and bodies plainly in the prompt. Not for ordinary portraits, swimwear or anything else."
+    },
+    {
+      "lora": "comics_factory_opus_vi_b_z_image",
+      "model": "generate",
+      "strength": 0.75,
+      "always": false,
+      "when": "The user asks for a comic, comic-book or graphic-novel look. Start the prompt with 'Bradhamel art style,'."
+    },
+    {
+      "lora": "instapic_v1_z_image",
+      "model": "generate",
+      "strength": 0.8,
+      "always": false,
+      "when": "The user asks for an Instagram / social-media look, a selfie, or a casual phone snapshot. Start the prompt with 'instapic, shot on Phone, realistic skin,' and then keep it SHORT: one or two plain sentences (who, what, where). No skin, lighting or camera details and never 'no X' lists: the LoRA supplies the phone look, and a long, over-described prompt overrides it (test 2026-12-09). Even with a reference picture, describe it in one or two sentences."
+    },
+    {
+      "lora": "qwen_lightning_4step",
+      "model": "edit",
+      "strength": 1.0,
+      "always": true,
+      "when": "Always on: 4-step edits, about 10x faster."
+    },
+    {
+      "lora": "anything2real",
+      "model": "edit",
+      "strength": 1.0,
+      "always": false,
+      "when": "An anime, drawing, painting or cartoon picture should become a realistic photo. Write the instruction as 'change the picture 1 to realistic, ...'."
+    },
+    {
+      "lora": "multiple_angles_lora",
+      "model": "edit",
+      "strength": 1.0,
+      "always": false,
+      "when": "The user wants the same scene from another camera angle or view. Start the instruction with '<sks>' and the view, e.g. '<sks> front-left quarter view low-angle shot'."
+    }
+  ]
+}

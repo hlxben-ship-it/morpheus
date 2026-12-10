@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 FILE = Path(__file__).parent / "image_models.json"
-FAMILIES = ("sdxl", "qwen_edit", "h3_image", "krea2")
+FAMILIES = ("sdxl", "qwen_edit", "h3_image", "krea2", "z_image", "moss")
 ID = re.compile(r"[a-z0-9_]{1,40}")
 SIZE = re.compile(r"(\d{3,4})x(\d{3,4})")
 

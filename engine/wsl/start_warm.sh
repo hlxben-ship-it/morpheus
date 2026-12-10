@@ -11,6 +11,8 @@ if [ "$3" = "10" ] && [ -x /root/venv10/bin/python ]; then
 else
   # k2 (Krea 2): the ROCm 7 venv with transformers 4.57 + tokenizers 0.22 in /root/k2site first (Qwen3-VL; the venv has 4.54)
   [ "$3" = "k2" ] && export PYTHONPATH=/root/k2site
+  # moss (MOSS-Image spike): transformers 5.12.1 + diffusers 0.38 + peft 0.22 in /root/mosssite first (Qwen3.5, AutoencoderKLFlux2)
+  [ "$3" = "moss" ] && export PYTHONPATH=/root/mosssite MORPHEUS_NO_WANGP=1  # image only: WanGP clashes with transformers 5
   export ROCM_HOME=/opt/rocm-7.2.4 ROCM_PATH=/opt/rocm-7.2.4
   export PATH=/opt/rocm-7.2.4/bin:/root/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 fi

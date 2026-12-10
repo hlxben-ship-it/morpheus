@@ -26,6 +26,38 @@
       }
     },
     {
+      "id": "z_image_turbo",
+      "label": "Z-Image-Turbo",
+      "note": "Tongyi's distilled 6B text-to-image model, bf16, 8 steps, no CFG. Dreamforge's generate model. Own loop in WSL (diffusers ZImagePipeline, seed dreamforge_wsl_rework).",
+      "family": "z_image",
+      "inputs": {"min": 0, "max": 0, "label": ""},
+      "negative": false,
+      "max_count": 4,
+      "prompt_default": "",
+      "negative_default": "",
+      "sizes": ["1024x1024", "832x1216", "1216x832", "896x1152", "1152x896", "768x1344", "1344x768"],
+      "params": {
+        "steps": {"label": "Steps", "min": 4, "max": 16, "default": 8}
+      }
+    },
+    {
+      "id": "moss_realism_v20",
+      "label": "Moss Realism v2.0 (spike)",
+      "note": "Stable Yogi's Realism finetune of MOSS-Image, Civitai fp8-scaled, 8 steps, CFG 1. Own loop in WSL (OpenMOSS pipeline, Qwen3.5-9B encoder in fp8, 'moss' worker stack). Spike 2026-12-09: no LoRAs, no live preview.",
+      "family": "moss",
+      "inputs": {"min": 0, "max": 0, "label": ""},
+      "negative": false,
+      "max_count": 4,
+      "prompt_default": "",
+      "negative_default": "",
+      "sizes": ["832x1216", "1024x1024", "1216x832", "1024x1536", "1536x1024", "896x1152", "1152x896"],
+      "params": {
+        "steps": {"label": "Steps", "min": 4, "max": 16, "default": 8},
+        "cfg": {"label": "CFG", "min": 1, "max": 4, "step": 0.1, "default": 1},
+        "sampler": {"label": "Sampler", "choices": ["er_sde", "euler"], "default": "er_sde"}
+      }
+    },
+    {
       "id": "qwen_edit_2511",
       "label": "Qwen-Image-Edit 2511",
       "note": "Edit 1-3 pictures by instruction. Q5_K_M GGUF + Lightning in WSL (own loop, zero-timestep references).",
@@ -74,7 +106,7 @@
       "max_count": 4,
       "prompt_default": "",
       "negative_default": "",
-      "sizes": ["1024x1024", "1024x1536", "1536x1024", "896x1152", "1152x896", "1536x1536", "1344x768", "768x1344", "2048x2048"],
+      "sizes": ["1024x1024", "1024x1536", "1536x1024", "896x1152", "1152x896", "1536x1536", "1280x720", "720x1280", "1344x768", "768x1344", "2048x2048"],
       "params": {
         "steps": {"label": "Steps", "min": 4, "max": 30, "default": 12},
         "cfg": {"label": "CFG (1 = off; >1 uses the negative, keep <= 3)", "min": 1, "max": 3, "step": 0.1, "default": 1},
@@ -86,7 +118,7 @@
     {
       "id": "lustify_krea2",
       "label": "Lustify V10 (Krea 2)",
-      "note": "NSFW Krea 2 turbo finetune, Q4_0 GGUF (8.3 GB). Author's workflow: 8 steps, cfg 1, euler + beta, shift 4. Second pass x2 built in (on by default). Text to image; edit like Muse (untested). Own loop in WSL. Won the blind test vs Muse 2.5 : 0.5 (2026-11-27).",
+      "note": "NSFW Krea 2 turbo finetune, Q4_0 GGUF (8.3 GB). Author's workflow: 8 steps, cfg 1, euler + beta, shift 4. Second pass built in (on, x1.5 by default since 2026-12-09). Text to image; edit like Muse (untested). Own loop in WSL. Won the blind test vs Muse 2.5 : 0.5 (2026-11-27).",
       "family": "krea2",
       "checkpoint": "lustify_v10_krea_turbo_q4_0.gguf",
       "inputs": {"min": 0, "max": 2, "label": "References (1 = scene, 2 = person; needs an edit LoRA)"},
@@ -94,14 +126,15 @@
       "max_count": 4,
       "prompt_default": "",
       "negative_default": "",
-      "sizes": ["1152x1536", "1536x1152", "1024x1024", "1024x1536", "1536x1024", "896x1152", "1152x896"],
+      "sizes": ["832x1216", "1216x832", "1280x720", "720x1280", "1344x768", "768x1344", "1152x1536", "1536x1152", "1024x1024", "1024x1536", "1536x1024", "896x1152", "1152x896"],
       "params": {
         "steps": {"label": "Steps", "min": 4, "max": 30, "default": 8},
         "cfg": {"label": "CFG (1 = off; >1 uses the negative, keep <= 3)", "min": 1, "max": 3, "step": 0.1, "default": 1},
         "sampler": {"label": "Sampler", "choices": ["euler", "er_sde"], "default": "euler"},
         "scheduler": {"label": "Scheduler", "choices": ["beta", "simple"], "default": "beta"},
         "shift": {"label": "Shift", "default": 4, "fixed": true},
-        "second_pass": {"label": "Second pass x2 (sharp, ~+70 s)", "choices": ["on", "off"], "default": "on", "note": "Redraws the picture at double size: 3 steps at 0.75, shift 0.8 (the LustiKrea workflow). Text to image only; ignored with reference pictures."},
+        "second_pass": {"label": "Second pass (sharp)", "choices": ["on", "off"], "default": "on", "note": "Redraws the picture larger: 3 steps at 0.75, shift 0.8 (the LustiKrea workflow). Text to image only; ignored with reference pictures."},
+        "second_scale": {"label": "Second pass size", "choices": [1.5, 2], "labels": {"1.5": "x1.5 (~+25 s)", "2": "x2 (~+50 s)"}, "default": 1.5, "note": "Speed research 2026-12-09: 832x1216 + x1.5 = 1248x1824 in ~47 s, as sharp as the old 1152x1536 + x2 (86 s)."},
         "ref_scale": {"label": "Reference size (smaller = faster, may cost detail)", "choices": [1, 0.75, 0.5], "labels": {"1": "100 %", "0.75": "75 %", "0.5": "50 %"}, "default": 0.75, "needs_input": true, "advanced": true}
       }
     },

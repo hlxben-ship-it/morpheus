@@ -1,7 +1,7 @@
 """Morpheus web UI — http://127.0.0.1:5196
 
-Serves the page in web/, generated images from output/, and a small JSON API around
-morpheus.run() and morpheus.run_edit(). Starts ComfyUI on demand if it is not already running.
+Serves the page in web/, generated images from output/, and a JSON API. Dreamforge's chat renders in the WSL engine
+(dreamforge.py); Soulforge and Yumeko start ComfyUI on demand.
 """
 import base64
 import json
@@ -32,6 +32,7 @@ import image_playground
 import studio
 import studio_models
 from engine import jobs as engine_jobs, wsl_runner as engine_wsl
+import dreamforge
 import yumeko
 import mansion
 import yumeko_auto
@@ -39,15 +40,6 @@ import soulforge
 
 PORT = int(os.environ.get("MORPHEUS_PORT", 5196))
 WEB = morpheus.ROOT / "web"
-RESOLUTIONS = [
-    {"label": "Square", "width": 1024, "height": 1024},
-    {"label": "Landscape 3:2", "width": 1216, "height": 832},
-    {"label": "Wide 16:9", "width": 1344, "height": 768},
-    {"label": "Portrait 2:3", "width": 832, "height": 1216},
-    {"label": "Tall 9:16", "width": 768, "height": 1344},
-    {"label": "Small", "width": 768, "height": 768},
-]
-
 gpu = threading.Lock()  # ComfyUI renders one image at a time anyway; this keeps requests in order
 comfy_lock = threading.Lock()
 
@@ -109,14 +101,13 @@ CHAT_SCHEMA = {
         "reply": {"type": "string"},
         "action": {"type": "string", "enum": ["generate", "edit", "none"]},
         "prompt": {"type": "string"},
-        "model": {"type": "string"},
-        "style": {"type": "string"},
+        "loras": {"type": "array", "items": {"type": "string"}},
         "width": {"type": "integer"},
         "height": {"type": "integer"},
         "mood": {"type": "string", "enum": agents.MOODS},
         "choices": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
     },
-    "required": ["reply", "action", "prompt", "model", "style", "width", "height", "mood", "choices"],
+    "required": ["reply", "action", "prompt", "loras", "width", "height", "mood", "choices"],
 }
 
 
@@ -141,53 +132,38 @@ def host_system_prompt() -> str:
             "(praise), \"laugh\" (a joke), \"sad\" (something failed or isn't possible); \"angry\" almost never.")
 
 
-def chat_model(key: str) -> bool:
-    """A model the chat may use: installed and not kept for Manual (manual_only)."""
-    return key in morpheus.MODELS and morpheus.installed(key) and not morpheus.MODELS[key].get("manual_only")
-
-
 def chat_system_prompt() -> str:
-    models = "\n".join(f"- {k}: {m['label']}, {m['note']}" for k, m in morpheus.MODELS.items() if chat_model(k))
-    styles = "\n".join(f"- {k}: {s['label']}" for k, s in morpheus.STYLES.items())
-    sizes = ", ".join(f"{r['width']}x{r['height']} ({r['label']})" for r in RESOLUTIONS)
+    sizes = ", ".join(f"{w}x{h}" for w, h in dreamforge.sizes())
     return f"""You are the picture assistant in Morpheus, a local image generator on the user's GPU.
 The user describes what they want to see.
 
 Decide for every message:
-- action "generate": a new picture. prompt is a detailed English image prompt: subject, setting, light, art style, composition.
-  For follow-ups ("brighter", "with a hat") rewrite the previous prompt accordingly.
+- action "generate": a new picture with Z-Image-Turbo (photoreal, painting styles, lettering; about 20 s). prompt is a
+  detailed English image prompt in natural sentences: subject, setting, light, art style, composition. For follow-ups
+  ("brighter", "with a hat") rewrite the previous prompt accordingly. For lettering put the exact words in quotes.
 - action "edit": the user wants an existing picture changed ("make it night", "give her a hat", "full body"): the
-  attached picture if there is one, otherwise the latest picture in this session. prompt is then a short English
-  change instruction ("make it night, keep everything else"). style empty; width and height 0. model is the edit model:
-  flux2-klein-4b-edit (about 25 s) for small, local changes (light, an object, a hat, colours);
-  qwen-image-edit-2511 (about 90 s) for a full restyle (e.g. redraw as anime, as a painting, pixel art to clean art),
-  outfit changes, or whenever the person must stay recognisable. If the user names a model, use that one.
+  attached picture if there is one, otherwise the latest picture in this session. Qwen-Image-Edit does it. prompt is
+  then a short English change instruction ("make it night, keep everything else"); width and height 0.
   Prefer "edit" over "generate" whenever the user changes something in the picture they just got; "generate" is for
   a different picture or when the change is so big that little of the old one would stay.
+  An edit is never run straight away: the app first asks the user "Reprompt" or "Edit with Qwen". When the user's
+  message is exactly "Edit with Qwen", do the change they asked for just before as action "edit". When it is exactly
+  "Reprompt", do that change as action "generate" instead: the previous prompt rewritten with the change.
 - With an attached picture and a wish for a new picture in its style or with its subject: action "generate", and
   describe the attached picture's style, colours, subject and composition in detail in the prompt.
 - Always look at an attached picture first with the Read tool.
-- action "none": only answer or ask, no picture. Leave prompt, model and style empty.
+- action "none": only answer or ask, no picture. Leave prompt empty and loras empty.
 
-Models (only these are installed):
-{models}
-The default for new pictures is z-image-turbo (about 20 s, photoreal and good at painting styles). flux2-klein-4b is
-just as fast, an alternative with a different look. noobai-xl only for anime and illustration (then write the prompt
-as comma-separated Danbooru tags, e.g. "1girl, elf, silver hair, forest, night"). For lettering (signs, titles,
-posters) also z-image-turbo: put the exact words in quotes and keep them short.
-If the user names a specific model, use exactly that one.
+loras: the ids of the LoRAs below whose rule fits this wish, for the action you chose (generate or edit); usually none.
+Never one whose rule does not fit.
+{dreamforge.prompt_section()}
 
-Styles:
-{styles}
-"pixel" and "gameboy" only when the user wants a retro or pixel look; the pixel post-processing then runs automatically.
-Otherwise "none", and put the wanted style into the prompt.
-
-Formats: {sizes}. Use 1024x1024 unless something speaks against it.
+Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
 
 reply: one or two sentences about what you are doing or what you need to know. No Markdown.
 
 choices: two or three next steps the user might want, written as the user would say them, each at most six
-words, concrete for this picture: "Make it night", "Add a black cat", "Try it as pixel art", "Closer on her face".
+words, concrete for this picture: "Make it night", "Add a black cat", "Closer on her face".
 When you ask a question, the choices are its likely answers. Never "Again" (there is a button for that).
 Always reply in English, whatever language the user writes in."""
 
@@ -199,12 +175,11 @@ REFINE_SCHEMA = {
         "verdict": {"type": "string", "enum": ["good", "retry"]},
         "critique": {"type": "string"},
         "prompt": {"type": "string"},
-        "model": {"type": "string"},
-        "style": {"type": "string"},
+        "loras": {"type": "array", "items": {"type": "string"}},
         "width": {"type": "integer"},
         "height": {"type": "integer"},
     },
-    "required": ["verdict", "critique", "prompt", "model", "style", "width", "height"],
+    "required": ["verdict", "critique", "prompt", "loras", "width", "height"],
 }
 
 
@@ -215,16 +190,13 @@ clothing, accessories, pose, background) and the composition.
 
 verdict "good": the result hits the style and the essential details. Be honest, but not pedantic.
 verdict "retry": say in critique what is furthest off, and write an improved English prompt that corrects exactly
-that. You may change model, style, width, height if it helps (e.g. another model for the style, or style "none"
-instead of "pixel" when the pixel post-processing destroys the look).
-With "good", repeat prompt, model, style, width, height unchanged.
+that. You may change width and height, or the LoRAs, if it helps.
+With "good", repeat prompt, loras, width, height unchanged.
 
 critique: one or two sentences, always in English, no Markdown.
 
-Models:
-""" + "\n".join(f"- {k}: {m['label']}, {m['note']}" for k, m in morpheus.MODELS.items() if chat_model(k)) + \
-        "\n\nStyles:\n" + "\n".join(f"- {k}: {s['label']}" for k, s in morpheus.STYLES.items()) + \
-        "\n\nFormats: " + ", ".join(f"{r['width']}x{r['height']}" for r in RESOLUTIONS)
+LoRAs (generate):
+""" + dreamforge.prompt_section() + "\n\nFormats: " + ", ".join(f"{w}x{h}" for w, h in dreamforge.sizes())
 
 
 SOUL_SCHEMA = {
@@ -520,7 +492,6 @@ def ghost_image(ref: str) -> Image.Image:
 # Face swap runs in its own venv (insightface + DirectML), as a subprocess that prints "progress i total" per frame.
 # Jobs live here so the page can poll them; a swap takes minutes, longer than one request should stay open.
 FACESWAP_PY = morpheus.ROOT / ".venv-faceswap" / "Scripts" / "python.exe"
-SWAPS: dict[str, dict] = {}
 # Videos arrive raw through /api/upload (base64 in JSON chokes on long clips) and wait here for their job.
 UPLOADS = Path(tempfile.gettempdir()) / "morpheus-uploads"
 
@@ -538,55 +509,6 @@ def swap_picture(persona: Path, picture: Path) -> None:
         raise RuntimeError(msg or "The face swap stopped: " + (p.stderr.strip().splitlines() or ["?"])[-1][:300])
 
 
-def faceswap_job(job: dict, photo: bytes, video: Path, quality: str, enhance: bool, hair: bool, ghost: bool,
-                 span: tuple[float, float] | None = None, upscale: int = 1) -> None:
-    t0 = time.time()
-    try:
-        with gpu, tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            (tmp / "photo.png").write_bytes(photo)
-            shutil.move(video, tmp / "video.mp4")
-            name = f"{time.strftime('%Y%m%d-%H%M%S')}.mp4"
-            out = tmp / name if ghost else morpheus.OUTPUT / "faceswap" / name
-            out.parent.mkdir(parents=True, exist_ok=True)
-            job["state"] = "running"
-            cmd = [str(FACESWAP_PY), "-I", str(morpheus.ROOT / "faceswap.py"), str(tmp / "photo.png"), str(tmp / "video.mp4"),
-                   str(out), "--quality", quality]
-            if not enhance:
-                cmd.append("--no-enhance")
-            if hair:
-                cmd.append("--hair")
-            if upscale > 1:
-                cmd += ["--upscale", str(upscale)]
-            if span:
-                cmd += ["--start", f"{span[0]:.3f}", "--end", f"{span[1]:.3f}"]
-            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                 errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-            for line in p.stdout:
-                parts = line.split()
-                if parts[:1] == ["progress"]:
-                    job["frame"], job["total"] = int(parts[1]), int(parts[2])
-                elif parts[:1] == ["done"]:
-                    job["missed"] = int(parts[2])
-            err = p.stderr.read()
-            code = p.wait()
-            if code != 0:
-                msg = next((l.removeprefix("error: ") for l in err.splitlines() if l.startswith("error: ")), None)
-                raise RuntimeError(msg or "The face swap stopped: " + err.strip().splitlines()[-1][:300])
-            if ghost:
-                with ghost_lock:
-                    GHOST[name] = out.read_bytes()
-                job["video"] = "ghost/" + name
-            else:
-                job["video"] = "faceswap/" + name
-        job["seconds"] = round(time.time() - t0)
-        job["state"] = "done"
-    except Exception as e:
-        traceback.print_exc()
-        job["error"] = str(e)
-        job["state"] = "error"
-
-
 def history(offset: int = 0, limit: int = 60) -> tuple[list[dict], int]:
     """One page of the gallery, newest first, and how many pictures there are in all."""
     files = sorted(morpheus.OUTPUT.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
@@ -601,21 +523,6 @@ def history(offset: int = 0, limit: int = 60) -> tuple[list[dict], int]:
 
 # Chat, generate and edit started with "background": the result waits here for the page, also across a reload.
 JOBS: dict[str, dict] = {}
-
-
-def progress_for(req: dict):
-    """The callback a background job hands to morpheus.run: sampler steps and the newest live preview frame."""
-    job = req.get("_job")
-    if job is None:
-        return None
-
-    def update(step=None, total=None, preview=None):
-        if step is not None:
-            job["step"], job["total"] = step, total
-        if preview is not None:
-            job["_preview"] = preview
-            job["previews"] = job.get("previews", 0) + 1  # the page reloads the frame when this changes
-    return update
 
 
 def studio_merge(req):
@@ -751,8 +658,7 @@ def status() -> dict:
                 VRAM_TOTAL = json.loads(r.read())["devices"][0]["vram_total"]
     except (OSError, KeyError, IndexError, ValueError):
         pass
-    running = sum(1 for j in JOBS.values() if j.get("state") in ("running", "waiting")) + \
-        sum(1 for j in SWAPS.values() if j.get("state") in ("running", "waiting"))
+    running = sum(1 for j in JOBS.values() if j.get("state") in ("running", "waiting"))
     return {"comfy": comfy, "busy": gpu.locked() or queue > 0, "queue": queue, "jobs": running,
             "load": GPU_STATS["load"], "vram": GPU_STATS["vram"], "vram_total": VRAM_TOTAL, "procs": GPU_STATS["procs"],
             "temp": GPU_TEMP.read(), "models": models}
@@ -897,20 +803,11 @@ class Handler(BaseHTTPRequestHandler):
         if route.startswith("/yumeko-file/"):
             return self.send_file(yumeko.ROOT / urllib.parse.unquote(route[len("/yumeko-file/"):]), yumeko.ROOT)
         if route == "/api/options":
-            models = [{"key": k, "label": m["label"], "note": m["note"], "installed": morpheus.installed(k),
-                       "category": m["category"], "family": m["family"],
-                       "negative": morpheus.default_negative(k), "prefix": morpheus.default_prefix(k)}
-                      for k, m in morpheus.MODELS.items()]
-            # edit models in Manual too: picking one turns the prompt into an edit of a source picture
-            models += [{"key": k, "label": m["label"], "note": m["manual_note"], "installed": morpheus.installed(k), "edit": True,
-                        "category": "edit", "family": m["family"]} for k, m in morpheus.EDIT_MODELS.items()]
-            edit_models = [{"key": k, "label": m["label"], "note": m["note"], "installed": morpheus.installed(k)}
-                           for k, m in morpheus.EDIT_MODELS.items()]
-            styles = [{"key": k, "label": s["label"]} for k, s in morpheus.STYLES.items()]
-            loras = [{"key": k, "label": l["label"], "note": l["note"], "model": l["model"], "default": bool(l.get("default"))}
-                     for k, l in morpheus.LORAS.items() if morpheus.lora_installed(k)]
-            return self.send_json({"models": models, "edit_models": edit_models, "loras": loras, "styles": styles,
-                                   "resolutions": RESOLUTIONS})
+            # labels for the gallery (older pictures carry the ComfyUI keys) + Dreamforge's LoRAs for the composer's list
+            labels = {k: m["label"] for k, m in {**morpheus.MODELS, **morpheus.EDIT_MODELS}.items()}
+            labels.update({dreamforge.KEYS["generate"]: "Z-Image-Turbo", dreamforge.KEYS["edit"]: "Qwen-Image-Edit 2511"})
+            return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()],
+                                   "dreamforge": {"loras": dreamforge.loras()}})
         if route == "/api/wake/options":
             return self.send_json({"presets": [{"key": k, "label": v["label"], "note": v["note"]} for k, v in morpheus.VIDEO_PRESETS.items()],
                                    "negative": morpheus.VIDEO_NEGATIVE, "installed": morpheus.video_installed()})
@@ -997,9 +894,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.end_headers()
                 return self.wfile.write(data)
             return self.send_json({k: v for k, v in job.items() if not k.startswith("_")})
-        if route.startswith("/api/faceswap/"):
-            job = SWAPS.get(route.removeprefix("/api/faceswap/"))
-            return self.send_json(job) if job else self.send_error(404)
         if route.startswith("/output/ghost/"):
             with ghost_lock:
                 data = GHOST.get(urllib.parse.unquote(route.removeprefix("/output/ghost/")))
@@ -1074,7 +968,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/agent/export":  # answers with the zip itself
             return self.agent_export()
         handlers ={"/api/generate": self.generate, "/api/chat": self.chat, "/api/edit": self.edit,
-                    "/api/ghost/clear": self.ghost_clear, "/api/faceswap": self.faceswap, "/api/delete": self.delete,
+                    "/api/ghost/clear": self.ghost_clear, "/api/delete": self.delete,
                     "/api/soul/new": self.soul_new, "/api/soul/chat": self.soul_chat, "/api/wake": self.wake,
                     "/api/wake/stop": self.wake_stop, "/api/wake/delete": self.wake_delete,
                     "/api/board/save": morpheus.board_store, "/api/board/delete": self.board_delete,
@@ -1124,8 +1018,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    EDIT_PILL, REPROMPT_PILL = "Edit with Qwen", "Reprompt"
+    PENDING_EDIT: dict = {}  # Claude session -> the picture an asked-about edit was meant for (an attachment is gone next turn)
+
     def chat(self, req):
         message = str(req.get("message", "")).strip()
+        said = message
         if not message:
             raise ValueError("Please write something.")
         ghost = bool(req.get("ghost"))
@@ -1172,13 +1070,23 @@ class Handler(BaseHTTPRequestHandler):
             result = {"session": None if ghost else session, "reply": answer["reply"], "action": answer["action"],
                       "mood": answer.get("mood") or "happy", "choices": [c.strip() for c in answer.get("choices") or [] if c.strip()][:3],
                       "image": None}
-            if req.get("_job") is not None:  # her words go out at once; the picture follows
+            if answer["action"] == "edit" and said != self.EDIT_PILL:
+                # before Qwen touches a picture the user picks: a fresh Z-Image render or the edit (the user's call, 2026-12-09)
+                if attach and session:  # the upload's data URL or the gallery path, as the edit route takes them
+                    self.PENDING_EDIT[session] = dict(attach)
+                answer["action"] = "none"
+                result.update(action="none", choices=[self.REPROMPT_PILL, self.EDIT_PILL], mood="thinking", reply="")  # buttons only (user)
+                answer["reply"] = result["reply"]
+            if req.get("_job") is not None and answer["reply"]:  # her words go out at once; the picture follows
                 req["_job"]["say"] = {"text": answer["reply"], "mood": result["mood"]}
+            pending = self.PENDING_EDIT.pop(session, None) if session and said == self.EDIT_PILL else None
+            if answer["action"] == "edit" and not attach and pending:
+                attach = pending
             if answer["action"] == "edit" and not attach and isinstance(last, dict) and last.get("image"):
                 attach = {"source": str(last["image"])}  # no picture attached: the edit is of the latest one
             if answer["action"] == "edit" and attach:
                 # the normal edit route, so the result links back to its source like any edit
-                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "model": answer.get("model") or "flux2-klein-4b-edit",
+                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "loras": answer.get("loras") or [],
                                              "ghost": ghost, "_job": req.get("_job")})
                 result["image"]["edit"] = True
             elif answer["action"] == "generate":
@@ -1192,14 +1100,15 @@ class Handler(BaseHTTPRequestHandler):
                     f.unlink(missing_ok=True)
         return result
 
-    def render(self, answer: dict, ghost: bool, req: dict) -> dict:
-        model = answer["model"] if chat_model(answer["model"]) else "z-image-turbo"
-        style = answer["style"] if answer["style"] in morpheus.STYLES else "none"
-        size = next((r for r in RESOLUTIONS if r["width"] == answer["width"] and r["height"] == answer["height"]), RESOLUTIONS[0])
-        ensure_comfy()
-        with gpu:
-            meta = morpheus.run(answer["prompt"], style, model, size["width"], size["height"], ghost=ghost,
-                                progress=progress_for(req))
+    def render(self, answer: dict, ghost: bool, req: dict, seed=None) -> dict:
+        """A Dreamforge picture: the generate model (Z-Image-Turbo) in the WSL worker, with the LoRAs the agent picked."""
+        sizes = dreamforge.sizes()
+        w, h = next(((w, h) for w, h in sizes if (w, h) == (answer.get("width"), answer.get("height"))), sizes[0])
+        seed = dreamforge.new_seed(seed)
+        work, used = dreamforge.generate_job(answer["prompt"], w, h, seed, answer.get("loras"))
+        job = req.get("_job") if req.get("_job") is not None else {}
+        out = self.engine_job(job, work, work["params"].get("steps", 8))
+        meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, used, out.get("seconds"), ghost)
         return ghost_keep(meta) if ghost else meta
 
     def refine(self, target: Path, answer: dict, first: dict, ghost: bool, req: dict) -> dict:
@@ -1217,7 +1126,7 @@ class Handler(BaseHTTPRequestHandler):
                 result_picture(current).save(shot)
                 verdict, _ = ask_claude(
                     f"Target: {target.name}\nResult: {shot.name}\nPrompt of the result: {current['prompt']}\n"
-                    f"Model: {current['model']}, style: {current.get('style', 'none')}, {current['width']}x{current['height']}\n\n"
+                    f"LoRAs: {', '.join(current.get('loras') or []) or 'none'}, {current['width']}x{current['height']}\n\n"
                     "Look at both pictures with the Read tool and compare them.", None, ghost=True, see=True,
                     system=refine_prompt(), schema=REFINE_SCHEMA)
             finally:
@@ -1230,7 +1139,7 @@ class Handler(BaseHTTPRequestHandler):
             trail.append({"image": current, "note": f"Round {round_}: {note}"})
             job["status"] = f"Round {round_ + 1} of {REFINE_MAX}: {note[:140]}"
             job.update(step=0, total=0)
-            current = self.render({**answer, **{k: verdict[k] for k in ("prompt", "model", "style", "width", "height")}},
+            current = self.render({**answer, **{k: verdict[k] for k in ("prompt", "loras", "width", "height")}},
                                   ghost, req)
         return {"trail": trail, "image": current,
                 "reply": f"{answer['reply']}\n\nReached {REFINE_MAX} rounds. Last: {note}\n"
@@ -1582,30 +1491,19 @@ class Handler(BaseHTTPRequestHandler):
         return update
 
     def generate(self, req):
-        """The manual form: exact prompt and settings, no Claude in between."""
+        """Again on a Dreamforge picture: the same prompt, format and LoRAs, a new seed (or the given one)."""
         prompt = str(req.get("prompt", "")).strip()
         if not prompt:
             raise ValueError("Please enter a prompt.")
-        ghost = bool(req.get("ghost"))
-        ensure_comfy()
-        with gpu:
-            meta = morpheus.run(
-                prompt, req.get("style", "none"), req.get("model", "z-image-turbo"),
-                int(req.get("width", 1024)), int(req.get("height", 1024)),
-                int(req["seed"]) if str(req.get("seed", "")).strip() else None, ghost=ghost, progress=progress_for(req),
-                negative=req["negative"] if isinstance(req.get("negative"), str) else None,
-                loras=req["loras"] if isinstance(req.get("loras"), list) else None,
-                prefix=req["prefix"] if isinstance(req.get("prefix"), str) else None)
-        return ghost_keep(meta) if ghost else meta
+        answer = {"prompt": prompt, "width": int(req.get("width") or 1024), "height": int(req.get("height") or 1024),
+                  "loras": req["loras"] if isinstance(req.get("loras"), list) else []}
+        return self.render(answer, bool(req.get("ghost")), req, seed=req.get("seed"))
 
     def edit(self, req):
         """Edit by instruction. The source is a gallery image (path under output/) or an upload as a data URL."""
         prompt = str(req.get("prompt", "")).strip()
         if not prompt:
             raise ValueError("Please describe what should change.")
-        model = req.get("model", "flux2-klein-4b-edit")
-        if model not in morpheus.EDIT_MODELS or not morpheus.installed(model):
-            model = "flux2-klein-4b-edit"  # e.g. Again on an edit made with a model since deleted
         ghost = bool(req.get("ghost"))
         ref = str(req.get("source", ""))
         source_ref = None
@@ -1625,12 +1523,24 @@ class Handler(BaseHTTPRequestHandler):
             source = (morpheus.OUTPUT / ref).resolve()
             if morpheus.OUTPUT.resolve() not in source.parents or not source.is_file():
                 raise ValueError("Please pick a source picture.")
-        ensure_comfy()
-        with gpu:
-            meta = morpheus.run_edit(prompt, source, model,
-                                    int(req["seed"]) if str(req.get("seed", "")).strip() else None,
-                                    ghost=ghost, source_ref=source_ref, progress=progress_for(req),
-                                    loras=req["loras"] if isinstance(req.get("loras"), list) else None)
+        tmp = None
+        if isinstance(source, Image.Image):  # an upload in ghost mode or a ghost picture: the worker reads a file
+            tmp = Path(tempfile.mkdtemp(prefix="morpheus-edit-")) / "source.png"
+            source.convert("RGB").save(tmp)
+        if source_ref is None and isinstance(source, Path):  # the gallery links back to a source under output/
+            try:
+                source_ref = source.resolve().relative_to(morpheus.OUTPUT.resolve()).as_posix()
+            except ValueError:
+                source_ref = str(source)
+        try:
+            seed = dreamforge.new_seed(req.get("seed"))
+            work, used, _ = dreamforge.edit_job(prompt, tmp or source, seed, req.get("loras"))
+            job = req.get("_job") if req.get("_job") is not None else {}
+            out = self.engine_job(job, work, work["params"].get("steps", 4))
+        finally:
+            if tmp:
+                shutil.rmtree(tmp.parent, ignore_errors=True)
+        meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, used, out.get("seconds"), ghost, source_ref)
         return ghost_keep(meta) if ghost else meta
 
     def wake(self, req):
@@ -1881,31 +1791,6 @@ class Handler(BaseHTTPRequestHandler):
                 length -= len(chunk)
         self.send_json({"id": upload_id})
 
-    def faceswap(self, req):
-        """Start a face swap job: the photo as a data URL, the video as an id from /api/upload; the page polls
-        /api/faceswap/<id>."""
-        if not FACESWAP_PY.is_file():
-            raise ValueError("Face swap is not installed (.venv-faceswap is missing, see README).")
-        video = UPLOADS / str(req.get("video_id", "")).strip("./\\")
-        if not req.get("photo") or not req.get("video_id") or not video.is_file():
-            raise ValueError("Please pick a photo and a video.")
-        photo = base64.b64decode(str(req["photo"]).split(",", 1)[-1])
-        job_id = f"{time.time_ns():x}"
-        quality = req.get("quality") if req.get("quality") in ("fast", "premium") else "high"
-        span = None  # only a section of the video, in seconds
-        if req.get("start") is not None and req.get("end") is not None:
-            start, end = float(req["start"]), float(req["end"])
-            if end - start < 0.1:
-                raise ValueError("The chosen section is too short.")
-            span = (max(0.0, start), end)
-        upscale = req.get("upscale") if req.get("upscale") in (2, 4) else 1
-        SWAPS[job_id] = job = {"state": "waiting", "frame": 0, "total": 0, "quality": quality, "hair": bool(req.get("hair")),
-                               "ghost": bool(req.get("ghost")), "upscale": upscale}
-        threading.Thread(target=faceswap_job, args=(job, photo, video, quality, req.get("enhance", True) is not False,
-                                                    job["hair"], job["ghost"], span, upscale),
-                         daemon=True).start()
-        return {"job": job_id}
-
     def ghost_clear(self, req):
         with ghost_lock:
             GHOST.clear()
@@ -1937,21 +1822,6 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError("This picture is not in the gallery.")
 
 
-def warm_up() -> None:
-    """Start ComfyUI and render one tiny throwaway image with the default model, so the first real prompt
-    doesn't pay for reading ~20 GB of weights from disk (123 s cold vs ~20 s warm)."""
-    try:
-        if yumeko.training_now():  # the trainer needs the VRAM more than the first prompt needs a warm start
-            print("Morpheus: a LoRA is training, skipping the warm-up.")
-            return
-        ensure_comfy()
-        with gpu:
-            morpheus.generate(morpheus.MODELS["z-image-turbo"]["workflow"]("warm up", 256, 256, 0, 1), ghost=True)
-        print("Morpheus: ComfyUI is warm.")
-    except Exception as e:  # the first real render just pays the cold start then
-        print(f"Morpheus: warm-up failed ({e}).")
-
-
 yumeko.ask_claude, yumeko.ensure_comfy, yumeko.CHAT_DIR = ask_claude, ensure_comfy, CHAT_DIR
 yumeko.SERVER_GPU = gpu  # Animate that: the same GPU lock as Dawnforge
 yumeko._unstick()  # panels cut off by the last restart are free again
@@ -1961,7 +1831,6 @@ yumeko_auto.resume_all()
 
 if __name__ == "__main__":
     print(f"Morpheus is running on http://127.0.0.1:{PORT}")
-    threading.Thread(target=warm_up, daemon=True).start()
     threading.Thread(target=sample_gpu, daemon=True).start()
     # Listens on the home network too (the user, 2026-11-15): laptop and phone reach it at http://<this PC>:5196.
     # There is no login: anyone on the home network can use it (the router keeps the internet out). MORPHEUS_HOST=127.0.0.1 closes it again.

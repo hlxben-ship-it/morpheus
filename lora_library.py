@@ -22,7 +22,7 @@ DIR = morpheus.ROOT / "models" / "loras" / "video"
 UPLOADS = Path(tempfile.gettempdir()) / "morpheus-uploads"  # where server.py's /api/upload stores raw bytes
 FAMILIES = {"ltx2": "LTX 2.3", "minimax_h3": "MiniMax H3",
             # Image Playground (Glia seed image_playground G6): one library, a family per image model kind
-            "sdxl": "SDXL", "qwen_edit": "Qwen-Image-Edit", "h3_image": "H3-Image", "krea2": "Krea 2"}
+            "sdxl": "SDXL", "qwen_edit": "Qwen-Image-Edit", "h3_image": "H3-Image", "krea2": "Krea 2", "z_image": "Z-Image", "moss": "MOSS-Image"}
 HEADER_MAX = 64 << 20
 PICTURES = {"data:image/png;base64": "png", "data:image/jpeg;base64": "jpg", "data:image/webp;base64": "webp"}
 LOCK = threading.Lock()
@@ -37,6 +37,10 @@ SDXL = re.compile(r"^lora_unet_(input_blocks|output_blocks|middle_block|down_blo
 # Qwen-Image(-Edit) DiT: transformer_blocks.N.{img_mod,txt_mod,img_mlp,txt_mlp,attn.add_q_proj,...}
 # Krea 2 (ComfyUI / ai-toolkit names): blocks.N.attn.wq|wk|wv|wo|gate, txtfusion.*
 KREA2 = re.compile(r"(^|[._])(txtfusion[._]|blocks[._]\d+[._]attn[._](w[qkvo]|gate)[._])")
+# Z-Image (NextDiT): layers.N.attention.qkv / feed_forward.w1-3 / adaLN_modulation (pinned from NSFW Master ZIT, 2026-12-09)
+# MOSS-Image (kohya names, RLY Helena 2026-12-09: lora_unet_layers_N_proj_{q,k,v,o,ffn_up_gate,ffn_down}; peft: layers.N.proj.q)
+MOSS = re.compile(r"(^|[._])layers[._]\d+[._]proj[._](q|k|v|o|qkv|ffn_up_gate|ffn_down)([._]|$)")
+ZIMAGE = re.compile(r"(^|[._])layers[._]\d+[._](attention[._](qkv|out)|feed_forward[._]w[123]|adaLN_modulation)")
 QWEN = re.compile(r"(^|[._])transformer_blocks[._]\d+[._](img_mod|txt_mod|img_mlp|txt_mlp|attn[._]add_[qkv]_proj)")
 
 
@@ -79,7 +83,7 @@ def link(key: str, family: str, path: Path, props: dict, picture: Path | None = 
             e = {"id": slug(props["name"], {x["id"] for x in items}), "family": family, "file": "", "picture": None,
                  "link_key": key, "family_source": "owner", "added": time.strftime("%Y-%m-%dT%H:%M:%S"), "url": "", "info": ""}
             items.append(e)
-        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "strength_min", "strength_max")})
+        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "url", "strength_min", "strength_max")})
         if props.get("prompt") and not e.get("prompt"):  # a suggestion once; what the user writes in Settings stays
             e["prompt"] = props["prompt"]
         e["family"], e["linked"] = family, str(path)
@@ -125,9 +129,9 @@ def read_header(path: Path) -> dict:
 
 
 def detect_family(keys) -> str | None:
-    """ltx2 / minimax_h3 / sdxl / qwen_edit / krea2 from the tensor names, None when they say none or several. An H3-Image LoRA
+    """ltx2 / minimax_h3 / sdxl / qwen_edit / krea2 / z_image from the tensor names, None when they say none or several. An H3-Image LoRA
     looks like an H3 video one (same block names): the user picks h3_image by hand."""
-    hits = {f for f, rx in (("ltx2", LTX), ("minimax_h3", H3), ("sdxl", SDXL), ("qwen_edit", QWEN), ("krea2", KREA2)) if any(rx.search(k) for k in keys)}
+    hits = {f for f, rx in (("ltx2", LTX), ("minimax_h3", H3), ("sdxl", SDXL), ("qwen_edit", QWEN), ("krea2", KREA2), ("z_image", ZIMAGE), ("moss", MOSS)) if any(rx.search(k) for k in keys)}
     return hits.pop() if len(hits) == 1 else None
 
 
