@@ -759,6 +759,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(pic, lora_library.DIR) if pic else self.send_error(404)
         if route == "/cloud":  # the Cloud tab: a Video / Image switch around /test and /test2
             return self.send_bytes((WEB / "cloud.html").read_bytes(), "text/html; charset=utf-8")
+        if route == "/icons":  # the Cloud tab's Icons side (Glia seed icon_sheet): sheet of icons, pick one, finish as raster or SVG
+            return self.send_bytes((WEB / "icons.html").read_bytes(), "text/html; charset=utf-8")
         if route == "/test2":  # the Test 2 tab: OpenRouter image (MiniMax H3) with n reference pictures
             return self.send_bytes((WEB / "test2.html").read_bytes(), "text/html; charset=utf-8")
         if route == "/test":  # the Test tab: OpenRouter video, talks to OpenRouter from the browser
@@ -911,7 +913,7 @@ class Handler(BaseHTTPRequestHandler):
         out = morpheus.OUTPUT / "openrouter"
         out.mkdir(parents=True, exist_ok=True)
         ext = (q.get("ext") or ["mp4"])[0]
-        ext = ext if ext in ("mp4", "png", "jpg", "webp") else "mp4"
+        ext = ext if ext in ("mp4", "png", "jpg", "webp", "svg") else "mp4"
         f = out / f"{time.strftime('%Y%m%d-%H%M%S')}_{name}.{ext}"
         f.write_bytes(data)
         return self.send_json({"path": f"openrouter/{f.name}"})

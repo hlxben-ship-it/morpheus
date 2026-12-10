@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Icons</title>
+<style>
+  :root { --bg:#0b0814; --panel:#141022; --raised:#1c1630; --line:#2e2647; --text:#ece8f7; --muted:#9a90b8; --accent:#b06bff; --warn:#ffb454; --bad:#ff6b8b; --ok:#6be0a8; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 Inter, system-ui, sans-serif; }
+  main { max-width:900px; margin:0 auto; padding:20px 16px 60px; display:grid; gap:14px; }
+  h1 { font:600 18px/1.2 'IBM Plex Mono', monospace; letter-spacing:.08em; margin:0; }
+  h2 { font:600 13px/1.2 'IBM Plex Mono', monospace; letter-spacing:.1em; margin:0; text-transform:uppercase; color:var(--accent); }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; display:grid; gap:10px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  .note { color:var(--muted); font-size:12.5px; margin:0; }
+  label { color:var(--muted); font-size:12px; }
+  textarea, select, input[type=text], input[type=number] { width:100%; background:var(--raised); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font:inherit; }
+  select { width:auto; }
+  button { background:var(--raised); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:7px 13px; font:inherit; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.go { background:linear-gradient(90deg, #b06bff, #ff4f9a); border:0; font-weight:600; }
+  .cost { font:600 13px 'IBM Plex Mono', monospace; color:var(--warn); }
+  .status { font-family:'IBM Plex Mono', monospace; font-size:13px; }
+  .bad { color:var(--bad); } .ok { color:var(--ok); }
+  .key { font-family:'IBM Plex Mono', monospace; font-size:12.5px; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; }
+  .grid2 > div { display:grid; gap:4px; } .grid2 select { width:100%; }
+  .fake { background:#3a2a00; color:var(--warn); border:1px solid var(--warn); border-radius:8px; padding:4px 10px; font-size:12px; }
+  .sheetwrap { position:relative; width:100%; max-width:720px; margin:0 auto; line-height:0; }
+  .sheetwrap img { width:100%; display:block; border-radius:10px; }
+  .cell { position:absolute; border:1px solid rgba(255,255,255,.35); cursor:pointer; line-height:1; }
+  .cell:hover { background:rgba(176,107,255,.25); }
+  .cell.on { border:2px solid var(--ok); background:rgba(107,224,168,.18); }
+  .two { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:12px; }
+  .two > section { border:1px solid var(--line); border-radius:12px; padding:12px; display:grid; gap:8px; align-content:start; }
+  .picked { width:160px; height:160px; object-fit:contain; background:#fff; border-radius:10px; display:block; }
+  .outs { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px; }
+  .outs a img { width:100%; border-radius:10px; display:block; background:#fff; }
+  .sw { display:grid; gap:4px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="row"><h1>CLOUD · ICONS</h1><span class="fake" id="fakebadge" hidden>FAKE OpenRouter: no credit used</span></div>
+  <section class="box">
+    <div class="row" style="justify-content:space-between"><b>Account</b><span class="key" id="keyinfo">not logged in</span></div>
+    <div class="row"><button id="login">Log in with OpenRouter</button><button id="logout" hidden>Log out</button>
+      <span class="note">The key is kept in this browser and shared by all Cloud pages and Dreamforge; Log out removes it.</span></div>
+  </section>
+
+  <section class="box">
+    <h2>1 · Sheet</h2>
+    <div class="grid2">
+      <div><label for="smodel">Model</label><input type="text" id="smodel" list="models" value="bytedance-seed/seedream-5-5"></div>
+      <div><label for="sres">Resolution</label><select id="sres"><option>1K</option><option selected>2K</option></select></div>
+    </div>
+    <datalist id="models">
+      <option value="bytedance-seed/seedream-5-5"></option>
+      <option value="black-forest-labs/flux-3-image-klein"></option>
+      <option value="qwen/qwen-image-2.1-turbo"></option>
+      <option value="minimax/minimax-h3-image"></option>
+      <option value="google/gemini-nano-banana-2.1"></option>
+      <option value="recraft/recraft-v4.1-vector"></option>
+    </datalist>
+    <label for="sprompt">Sheet prompt · fill in the {placeholders} or paste your own</label>
+    <textarea id="sprompt" rows="9"></textarea>
+    <div class="row"><span class="cost" id="scost">price: …</span><span style="flex:1"></span>
+      <button id="sload" title="Use a picture you already have as the sheet (no credit)">Use a picture instead …</button>
+      <button class="go" id="srender" disabled>Render sheet</button></div>
+    <input type="file" id="sfile" accept="image/*" hidden>
+    <div class="status" id="sstatus"></div>
+  </section>
+
+  <section class="box" id="pickbox" hidden>
+    <h2>2 · Pick</h2>
+    <div class="grid2">
+      <div><label for="cols">Columns</label><input type="number" id="cols" min="1" max="8" value="4"></div>
+      <div><label for="rows">Rows</label><input type="number" id="rows" min="1" max="8" value="4"></div>
+      <div><label for="inset">Outer margin %</label><input type="number" id="inset" min="0" max="20" step="0.5" value="0"></div>
+      <div><label for="gap">Gap between cells %</label><input type="number" id="gap" min="0" max="10" step="0.5" value="0"></div>
+    </div>
+    <label class="row"><input type="checkbox" id="centre" checked> <span>Trim and centre the icon (the cut gets its margin and any neighbour's edge removed, then the icon sits in the middle of an even square)</span></label>
+    <p class="note">The model's grid is never exact: move the lines until each cell holds one icon, then click one.</p>
+    <div class="sheetwrap" id="sheetwrap"></div>
+  </section>
+
+  <section class="box" id="finishbox" hidden>
+    <h2>3 · Finish</h2>
+    <div class="row"><img class="picked" id="picked" alt="Picked icon"><span class="note">The picked icon goes along as the reference picture ("image 1") · <span id="pickednote"></span></span></div>
+    <div class="two">
+      <section>
+        <b>Hi-res raster</b>
+        <div class="sw"><label for="rmodel">Model</label><input type="text" id="rmodel" list="models" value="bytedance-seed/seedream-5-5"></div>
+        <div class="sw"><label for="rres">Resolution</label><select id="rres"><option>1K</option><option selected>2K</option></select></div>
+        <label for="rprompt">Prompt</label>
+        <textarea id="rprompt" rows="4">Redraw image 1 as one clean, high-fidelity app icon: same design, same colours, crisp edges, centred, plain background.</textarea>
+        <div class="row"><span class="cost" id="rcost">price: …</span><span style="flex:1"></span><button class="go" id="rrender" disabled>Render raster</button></div>
+      </section>
+      <section>
+        <b>SVG (vector)</b>
+        <div class="sw"><label for="vmodel">Model</label><input type="text" id="vmodel" list="models" value="recraft/recraft-v4.1-vector"></div>
+        <label for="vprompt">Prompt</label>
+        <textarea id="vprompt" rows="4">Vectorise image 1 as a clean flat logo: same design and colours, simple shapes, no gradients, no text. Draw only the icon itself, centred in the canvas with even margins, no outer frame, border or background rectangle.</textarea>
+        <div class="row"><span class="cost" id="vcost">price: …</span><span style="flex:1"></span><button class="go" id="vrender" disabled>Render SVG</button></div>
+      </section>
+    </div>
+    <div class="status" id="fstatus"></div>
+    <div id="result"></div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const API = 'https://openrouter.ai/api/v1';
+const BUDGET = 0.025;  // the user's target is about 2 cents a picture; above this the confirm says so
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+const fake = new URLSearchParams(location.search).has('fake');  // ?fake: a pretend OpenRouter, no credit
+$('fakebadge').hidden = !fake;
+let key = null, busy = false, sheet = null /* data URL */, picked = null /* data URL */, lastBody = null;
+
+const TEMPLATE = `A sheet of 16 app icon concepts for "{APP NAME}", {what the app does}. Mood: {calm / playful / technical}.
+Layout: strict 4 by 4 grid on one square canvas, equal cells, generous margin around every icon, plain off-white background, no labels, no text, no cell borders. Each icon is a single centred rounded-square app icon with one clear central motif that stays readable at small size.
+Vary the approach per row: row 1 flat vector with bold shapes, row 2 soft gradient 3D, row 3 line art with one accent colour, row 4 playful illustrated / hand-drawn. Within a row, vary motif and colour.
+Shared palette idea: {e.g. deep indigo and warm cream}.`;
+$('sprompt').value = TEMPLATE;
+const OLD_V = 'Vectorise image 1 as a clean flat logo: same design and colours, simple shapes, no gradients, no text.';
+try { const f = JSON.parse(localStorage.getItem('iconsForm') || '{}'); if (f.vprompt === OLD_V) delete f.vprompt; for (const k of ['smodel', 'sres', 'sprompt', 'rmodel', 'rres', 'rprompt', 'vmodel', 'vprompt']) if (f[k]) $(k).value = f[k]; } catch {}
+const saveForm = () => { try { localStorage.setItem('iconsForm', JSON.stringify(Object.fromEntries(['smodel', 'sres', 'sprompt', 'rmodel', 'rres', 'rprompt', 'vmodel', 'vprompt'].map(k => [k, $(k).value])))); } catch {} };
+
+/* a pretend OpenRouter (?fake) */
+const FAKE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#4a78b0"/><circle cx="32" cy="32" r="14" fill="#f6ebdd"/></svg>';
+async function fakeSheet() {  // a 4 x 4 test sheet, drawn here: cell number in each cell
+  const c = Object.assign(document.createElement('canvas'), { width:1024, height:1024 }), g = c.getContext('2d');
+  g.fillStyle = '#f6f2ea'; g.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 16; i++) { const x = (i % 4) * 256, y = Math.floor(i / 4) * 256;
+    g.fillStyle = `hsl(${i * 22} 60% 55%)`; g.beginPath(); g.roundRect(x + 32, y + 32, 192, 192, 40); g.fill();
+    g.fillStyle = '#fff'; g.font = '700 80px sans-serif'; g.textAlign = 'center'; g.fillText(String(i + 1), x + 128, y + 154); }
+  return c.toDataURL('image/png').split(',')[1];
+}
+async function fakeFetch(url, opt = {}) {
+  const j = (b, s = 200) => new Response(JSON.stringify(b), { status:s, headers:{ 'Content-Type':'application/json' } });
+  if (url === API + '/key') return j({ data:{ usage:0.3, limit:1, limit_remaining:0.7 } });
+  if (url.startsWith(API + '/images/models/')) return j({ data:{ endpoints:[{ pricing:[{ billable:'output_image', unit:'image', cost_usd:url.includes('vector') ? 0.08 : 0.02 }] }] } });
+  if (url === API + '/images') { lastBody = JSON.parse(opt.body); await new Promise(r => setTimeout(r, 400));
+    if (lastBody.output_format === 'svg') return j({ created:0, data:[{ b64_json:btoa(FAKE_SVG), media_type:'image/svg+xml' }], usage:{ cost:0.08 } });
+    return j({ created:0, data:[{ b64_json:await fakeSheet(), media_type:'image/png' }], usage:{ cost:0.02 } }); }
+  return fetch(url, opt);
+}
+const call = (url, opt) => (fake ? fakeFetch : fetch)(url, opt);
+const authed = (url, opt = {}) => call(url, { ...opt, headers:{ ...(opt.headers || {}), Authorization:'Bearer ' + key } });
+async function errText(r) { let m = 'HTTP ' + r.status; try { const b = await r.json(); m += ' · ' + (b?.error?.message ?? b?.message ?? JSON.stringify(b)); } catch {} return m.replace(/sk-or-[\w-]+/g, 'sk-or-…'); }
+
+/* login: PKCE in a popup, the code comes back to /icons */
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const rnd = n => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const qs = new URLSearchParams(location.search);
+if (qs.get('code') && window.opener) {
+  window.opener.postMessage({ orCode:qs.get('code'), orState:qs.get('state') }, location.origin);
+  document.body.innerHTML = '<main><p>Logged in. This window closes …</p></main>'; setTimeout(() => window.close(), 300);
+}
+let pkce = null;
+$('login').onclick = async () => {
+  if (fake) { key = 'sk-or-fake'; return afterLogin(); }
+  const verifier = rnd(32), state = rnd(16), challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  pkce = { verifier, state };
+  window.open(`https://openrouter.ai/auth?callback_url=${encodeURIComponent(location.origin + '/icons')}&code_challenge=${challenge}&code_challenge_method=S256&state=${state}`, 'orlogin', 'width=520,height=720');
+};
+addEventListener('message', async e => {
+  if (e.origin !== location.origin || !e.data?.orCode || !pkce) return;
+  if (e.data.orState !== pkce.state) { $('keyinfo').innerHTML = '<span class="bad">login state mismatch, try again</span>'; pkce = null; return; }
+  const r = await fetch(API + '/auth/keys', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ code:e.data.orCode, code_verifier:pkce.verifier, code_challenge_method:'S256' }) });
+  pkce = null;
+  if (!r.ok) { $('keyinfo').innerHTML = `<span class="bad">${esc(await errText(r))}</span>`; return; }
+  key = (await r.json()).key; afterLogin();
+});
+// inside the Cloud tab: a login here is handed to the other pages, and theirs to this one
+const share = k => { if (parent !== window) parent.postMessage({ cloudKey:k }, location.origin); };
+addEventListener('message', e => { if (e.origin !== location.origin || e.source !== parent || !('cloudKey' in (e.data || {}))) return;
+  if (e.data.cloudKey) { if (key !== e.data.cloudKey) { key = e.data.cloudKey; afterLogin(false); } } else if (key) logout(false); });
+async function afterLogin(tell = true) {
+  if (tell) { share(key); keyStore(key); }
+  $('login').hidden = true; $('logout').hidden = false; $('keyinfo').textContent = 'logged in'; paint();
+  try { const r = await authed(API + '/key'); if (r.ok) { const d = (await r.json()).data;
+    $('keyinfo').textContent = `logged in · used $${(+d.usage).toFixed(2)}` + (d.limit_remaining != null ? ` · left on key $${(+d.limit_remaining).toFixed(2)}` : ' · no key limit'); } else if (r.status === 401 && !fake) { logout(); $('keyinfo').textContent = 'the saved key was refused: log in again'; } } catch {}
+}
+function logout(tell = true) { key = null; $('login').hidden = false; $('logout').hidden = true; $('keyinfo').textContent = 'not logged in'; paint(); keyStore(null); if (tell) share(null); }
+$('logout').onclick = () => logout();
+
+/* one login for the whole app: the key is kept in this browser (localStorage 'morpheus.orKey', the item Dreamforge uses too);
+   a login, logout or change in any page or tab reaches the others. ?fake never reads or writes it. */
+const KEY_ITEM = 'morpheus.orKey';
+const keyStored = () => { try { const k = JSON.parse(localStorage.getItem(KEY_ITEM)); return typeof k === 'string' && /^sk-or-[\w-]+$/.test(k) ? k : null; } catch { return null; } };
+const keyStore = k => { if (fake) return; try { k ? localStorage.setItem(KEY_ITEM, JSON.stringify(k)) : localStorage.removeItem(KEY_ITEM); } catch {} };
+addEventListener('storage', e => { if (fake || e.key !== KEY_ITEM) return; const k = keyStored(); if (k && k !== key) { key = k; afterLogin(false); } else if (!k && key) logout(false); });
+
+/* price: read from OpenRouter's endpoint record of the model (the model list itself has no price) */
+const prices = {};  // model -> { out, inp } dollars per picture, or null
+function findPrices(node, acc = { out:[], inp:[] }) {
+  if (Array.isArray(node)) node.forEach(n => findPrices(n, acc));
+  else if (node && typeof node === 'object') {
+    if (node.billable === 'output_image' && typeof node.cost_usd === 'number') acc.out.push(node.cost_usd);
+    else if (node.billable === 'input_image' && typeof node.cost_usd === 'number') acc.inp.push(node.cost_usd);
+    Object.values(node).forEach(v => findPrices(v, acc));
+  }
+  return acc;
+}
+async function priceOf(model) {
+  if (model in prices) return prices[model];
+  let p = null;
+  try { const r = await call(`${API}/images/models/${model}/endpoints`);
+    if (r.ok) { const a = findPrices(await r.json()); if (a.out.length) p = { out:Math.min(...a.out), inp:a.inp.length ? Math.min(...a.inp) : 0 }; } } catch {}
+  return prices[model] = p;
+}
+// cost of one render: output picture + references. null = the price is not known
+const estimate = (p, refs = 0) => p ? p.out + p.inp * refs : null;
+const cents = v => v == null ? 'price unknown' : `≈ ${(v * 100).toFixed(1)} ¢`;
+async function showCost(modelId, costId, refs) {
+  const m = $(modelId).value.trim(), el = $(costId);
+  if (!m) { el.textContent = 'price: –'; return null; }
+  el.textContent = 'price: …';
+  const v = estimate(await priceOf(m), refs);
+  if ($(modelId).value.trim() === m) el.textContent = v == null ? 'price unknown' : `${cents(v)} per picture${v > BUDGET ? ' · above your 2 ¢ target' : ''}`;
+  return v;
+}
+const debounced = (fn, ms = 400) => { let t; return () => { clearTimeout(t); t = setTimeout(fn, ms); }; };
+const costS = debounced(() => showCost('smodel', 'scost', 0)), costR = debounced(() => showCost('rmodel', 'rcost', 1)), costV = debounced(() => showCost('vmodel', 'vcost', 1));
+
+/* the placeholders of the template must be filled in or replaced */
+const placeholders = text => text.match(/\{[^}]*\}/g) || [];
+function paint() {
+  const left = placeholders($('sprompt').value);
+  $('srender').disabled = busy || !key || !$('sprompt').value.trim() || !$('smodel').value.trim() || left.length > 0;
+  $('srender').title = !key ? 'Log in first' : left.length ? `Fill in ${left[0]} first` : 'Spends real OpenRouter credit';
+  $('rrender').disabled = busy || !key || !picked || !$('rmodel').value.trim() || !$('rprompt').value.trim();
+  $('vrender').disabled = busy || !key || !picked || !$('vmodel').value.trim() || !$('vprompt').value.trim();
+  saveForm();
+}
+for (const [id, fn] of [['smodel', costS], ['rmodel', costR], ['vmodel', costV]]) $(id).oninput = () => { fn(); paint(); };
+['sprompt', 'sres', 'rprompt', 'rres', 'vprompt'].forEach(id => { $(id).oninput = paint; $(id).onchange = paint; });
+
+/* one request to /images; asks first, with the price and a note when it is above the target */
+async function render(body, price, what, statusEl) {
+  if (!fake) {
+    const over = price != null && price > BUDGET ? '\n\nThis is above your 2 ¢ target.' : '';
+    if (!confirm(`This spends real OpenRouter credit: ${what}, ${cents(price)}.${over}\n\nRender?`)) return null;
+  }
+  const t0 = Date.now(), secs = () => Math.round((Date.now() - t0) / 1000) + ' s', tick = setInterval(() => statusEl.textContent = 'rendering · ' + secs(), 1000);
+  busy = true; paint(); statusEl.className = 'status'; statusEl.textContent = 'rendering …';
+  try {
+    const r = await authed(API + '/images', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+    if (!r.ok) throw new Error(await errText(r));
+    const d = await r.json(), p = d.data?.[0];
+    if (!p?.b64_json) throw new Error('no picture in the answer');
+    const type = p.media_type || 'image/png';
+    const blob = await (await fetch(`data:${type};base64,${p.b64_json}`)).blob();
+    const ext = type.includes('svg') ? 'svg' : (type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+    statusEl.className = 'status ok'; statusEl.textContent = `done · ${secs()} · cost ${d.usage?.cost != null ? '$' + (+d.usage.cost).toFixed(3) : 'not reported'}`;
+    if (!fake) afterLogin(false);
+    return { blob, ext, type };
+  } catch (e) { statusEl.className = 'status bad'; statusEl.textContent = String(e.message || e).replace(/sk-or-[\w-]+/g, 'sk-or-…'); return null; }
+  finally { clearInterval(tick); busy = false; paint(); }
+}
+const toDataUrl = blob => new Promise(r => { const rd = new FileReader(); rd.onload = () => r(rd.result); rd.readAsDataURL(blob); });
+const save = (name, res) => fetch(`/api/test/save?name=${name}&ext=${res.ext}`, { method:'POST', body:res.blob }).then(x => x.json()).catch(() => null);
+
+/* 1 · sheet */
+async function setSheet(url) { sheet = url; picked = null; $('finishbox').hidden = true; $('pickbox').hidden = false; paintSheet(); paint(); }
+$('srender').onclick = async () => {
+  const model = $('smodel').value.trim(), price = await priceOf(model);
+  const res = await render({ model, prompt:$('sprompt').value.trim(), aspect_ratio:'1:1', resolution:$('sres').value, output_format:'png' }, estimate(price, 0), 'one icon sheet', $('sstatus'));
+  if (!res) return;
+  const sv = await save('icons_sheet', res);
+  $('sstatus').textContent += sv?.path ? ' · saved to output/' + sv.path : ' · not saved';
+  setSheet(await toDataUrl(res.blob));
+};
+$('sload').onclick = () => $('sfile').click();
+$('sfile').onchange = async () => { const f = $('sfile').files[0]; if (f) setSheet(await toDataUrl(f)); $('sfile').value = ''; };
+
+/* 2 · pick: the grid lines are adjustable because the model's grid is never exact */
+const grid = () => ({ cols:Math.max(1, Math.min(8, +$('cols').value || 4)), rows:Math.max(1, Math.min(8, +$('rows').value || 4)),
+  inset:Math.max(0, Math.min(20, +$('inset').value || 0)) / 100, gap:Math.max(0, Math.min(10, +$('gap').value || 0)) / 100 });
+// one cell as fractions of the sheet: x, y, w, h
+function cellRect(g, c, r) {
+  const w = (1 - 2 * g.inset - g.gap * (g.cols - 1)) / g.cols, h = (1 - 2 * g.inset - g.gap * (g.rows - 1)) / g.rows;
+  return { x:g.inset + c * (w + g.gap), y:g.inset + r * (h + g.gap), w, h };
+}
+let sel = null;
+function paintSheet() {
+  const g = grid(), box = $('sheetwrap');
+  box.innerHTML = `<img src="${sheet}" alt="Icon sheet">` + Array.from({ length:g.cols * g.rows }, (_, i) => {
+    const c = i % g.cols, r = Math.floor(i / g.cols), q = cellRect(g, c, r);
+    return `<div class="cell${sel === i ? ' on' : ''}" data-i="${i}" data-c="${c}" data-r="${r}" style="left:${q.x * 100}%;top:${q.y * 100}%;width:${q.w * 100}%;height:${q.h * 100}%"></div>`; }).join('');
+  box.querySelectorAll('.cell').forEach(el => el.onclick = () => pick(+el.dataset.i, +el.dataset.c, +el.dataset.r));
+}
+['cols', 'rows', 'inset', 'gap'].forEach(id => $(id).oninput = () => { sel = null; picked = null; $('finishbox').hidden = true; if (sheet) paintSheet(); });
+/* Trim and centre: the icon is the blob around the middle of the cell that differs from the plain background.
+   Background = per-channel median of the cell's edge ring; mask = pixels unlike it, grown a little so a line-art icon stays one blob;
+   the blob touching the middle gives the box (a neighbour's edge, cut off by a loose grid, is a different blob and is dropped).
+   The result is a square with even margin on the background colour, at least 256 px (Recraft's minimum edge). null = nothing found. */
+function centreIcon(cv) {
+  const k = Math.min(1, 160 / Math.max(cv.width, cv.height)), w = Math.max(3, Math.round(cv.width * k)), h = Math.max(3, Math.round(cv.height * k));
+  const sm = Object.assign(document.createElement('canvas'), { width:w, height:h }), g = sm.getContext('2d', { willReadFrequently:true });
+  g.drawImage(cv, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, px = (x, y) => (y * w + x) * 4;
+  const ring = []; for (let x = 0; x < w; x++) { ring.push(px(x, 0), px(x, h - 1)); } for (let y = 1; y < h - 1; y++) { ring.push(px(0, y), px(w - 1, y)); }
+  const med = ch => { const v = ring.map(i => d[i + ch]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const bg = [med(0), med(1), med(2)];
+  const on = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = px(x, y); if (Math.hypot(d[i] - bg[0], d[i + 1] - bg[1], d[i + 2] - bg[2]) > 40) on[y * w + x] = 1; }
+  const R = 2, grown = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x])
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) grown[Y * w + X] = 1; }
+  let sx = -1, sy = -1, best = 1e9;  // the mask pixel nearest the middle starts the blob
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (on[y * w + x]) { const q = (x - w / 2) ** 2 + (y - h / 2) ** 2; if (q < best) { best = q; sx = x; sy = y; } }
+  if (sx < 0) return null;
+  const seen = new Uint8Array(w * h), stack = [sy * w + sx]; seen[stack[0]] = 1;
+  let x0 = sx, x1 = sx, y0 = sy, y1 = sy;
+  while (stack.length) { const n = stack.pop(), x = n % w, y = (n / w) | 0;
+    if (on[n]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy, m = Y * w + X;
+      if (X >= 0 && Y >= 0 && X < w && Y < h && grown[m] && !seen[m]) { seen[m] = 1; stack.push(m); } } }
+  const f = cv.width / w, fy = cv.height / h;
+  const bx = Math.max(0, Math.floor(x0 * f)), by = Math.max(0, Math.floor(y0 * fy)), bw = Math.min(cv.width - bx, Math.ceil((x1 + 1) * f) - bx), bh = Math.min(cv.height - by, Math.ceil((y1 + 1) * fy) - by);
+  if (bw < 4 || bh < 4) return null;
+  const side = Math.max(256, Math.round(Math.max(bw, bh) * 1.16)), out = Object.assign(document.createElement('canvas'), { width:side, height:side }), o = out.getContext('2d');
+  o.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`; o.fillRect(0, 0, side, side);
+  const up = side / 1.16 / Math.max(bw, bh), W2 = bw * up, H2 = bh * up;
+  o.imageSmoothingQuality = 'high'; o.drawImage(cv, bx, by, bw, bh, (side - W2) / 2, (side - H2) / 2, W2, H2);
+  return out;
+}
+let lastPick = null;
+$('centre').onchange = () => { if (lastPick && sheet) pick(...lastPick); };
+async function pick(i, c, r) {
+  lastPick = [i, c, r];
+  const img = await new Promise((ok, no) => { const m = new Image(); m.onload = () => ok(m); m.onerror = no; m.src = sheet; });
+  const q = cellRect(grid(), c, r), W = img.naturalWidth, H = img.naturalHeight;
+  const cv = Object.assign(document.createElement('canvas'), { width:Math.max(1, Math.round(q.w * W)), height:Math.max(1, Math.round(q.h * H)) });
+  cv.getContext('2d').drawImage(img, q.x * W, q.y * H, q.w * W, q.h * H, 0, 0, cv.width, cv.height);
+  const ctr = $('centre').checked ? centreIcon(cv) : null;
+  picked = (ctr || cv).toDataURL('image/png'); sel = i; paintSheet();
+  $('pickednote').textContent = $('centre').checked ? (ctr ? 'trimmed and centred' : 'nothing to trim — the cell is used as cut') : 'as cut';
+  $('picked').src = picked; $('finishbox').hidden = false; $('fstatus').textContent = ''; $('result').innerHTML = '';
+  paint(); costR(); costV();
+}
+
+/* 3 · finish: raster (any model with references) or SVG (the vector model, one reference) */
+const refs = () => [{ type:'image_url', image_url:{ url:picked } }];
+async function finish(kind) {
+  const raster = kind === 'raster', model = $(raster ? 'rmodel' : 'vmodel').value.trim(), price = await priceOf(model);
+  const body = raster ? { model, prompt:$('rprompt').value.trim(), aspect_ratio:'1:1', resolution:$('rres').value, output_format:'png', input_references:refs() }
+                      : { model, prompt:$('vprompt').value.trim(), aspect_ratio:'1:1', output_format:'svg', input_references:refs() };
+  const res = await render(body, estimate(price, 1), raster ? 'one hi-res picture' : 'one SVG', $('fstatus'));
+  if (!res) return;
+  if (!raster && res.ext !== 'svg') { $('fstatus').className = 'status bad'; $('fstatus').textContent = `that model returned ${res.type}, not a vector — pick a Recraft vector model for SVG`; return; }
+  const sv = await save(raster ? 'icons_hires' : 'icons_svg', res), url = URL.createObjectURL(res.blob);
+  $('result').innerHTML = `<div class="outs"><a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt=""></a></div>
+    <p class="note">${sv?.path ? 'saved to output/' + esc(sv.path) : '<span class="bad">not saved</span>'} · <a href="${url}" download="icon.${res.ext}">download</a></p>`;
+}
+$('rrender').onclick = () => finish('raster');
+$('vrender').onclick = () => finish('svg');
+
+paint(); costS();
+if (!fake) { const k = keyStored(); if (k) { key = k; afterLogin(false); } }  // already logged in from an earlier visit
+</script>
+</body>
+</html>

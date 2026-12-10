@@ -20,14 +20,16 @@
   <div class="switch"><div class="seg" role="tablist" aria-label="Cloud kind">
     <button role="tab" data-k="video" aria-selected="false">Video</button>
     <button role="tab" data-k="image" aria-selected="false">Image</button>
+    <button role="tab" data-k="icons" aria-selected="false">Icons</button>
   </div></div>
   <iframe id="video" title="Cloud video" hidden></iframe>
   <iframe id="image" title="Cloud image" hidden></iframe>
+  <iframe id="icons" title="Cloud icons" hidden></iframe>
 <script>
-// One Cloud tab, two pages: video (/test) and image (/test2). Each loads once and stays loaded, so a render keeps going
-// while the other is shown. A login in one is handed to the other (same origin, memory only, never stored).
-const SRC = { video:'/test', image:'/test2' };
-const frames = { video:document.getElementById('video'), image:document.getElementById('image') };
+// One Cloud tab, three pages: video (/test), image (/test2) and icons (/icons). Each loads once and stays loaded, so a render
+// keeps going while another is shown. A login in one is handed to the others (same origin, memory only, never stored).
+const SRC = { video:'/test', image:'/test2', icons:'/icons' };
+const frames = { video:document.getElementById('video'), image:document.getElementById('image'), icons:document.getElementById('icons') };
 function show(k) {
   if (!SRC[k]) k = 'video';
   for (const [n, f] of Object.entries(frames)) { f.hidden = n !== k; if (n === k && !f.src) f.src = SRC[n]; }

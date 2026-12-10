@@ -48,7 +48,7 @@
   <section class="box">
     <div class="row" style="justify-content:space-between"><b>Account</b><span class="key" id="keyinfo">not logged in</span></div>
     <div class="row"><button id="login">Log in with OpenRouter</button><button id="logout" hidden>Log out</button>
-      <span class="note">The key stays in this page's memory only; a reload logs out.</span></div>
+      <span class="note">The key is kept in this browser and shared by all Cloud pages and Dreamforge; Log out removes it.</span></div>
   </section>
 
   <section class="box">
@@ -131,13 +131,20 @@ const share = k => { if (parent !== window) parent.postMessage({ cloudKey:k }, l
 addEventListener('message', e => { if (e.origin !== location.origin || e.source !== parent || !('cloudKey' in (e.data || {}))) return;
   if (e.data.cloudKey) { if (key !== e.data.cloudKey) { key = e.data.cloudKey; afterLogin(false); } } else if (key) logout(false); });
 async function afterLogin(tell = true) {
-  if (tell) share(key);
+  if (tell) { share(key); keyStore(key); }
   $('login').hidden = true; $('logout').hidden = false; $('keyinfo').textContent = 'logged in'; paint();
   try { const r = await authed(API + '/key'); if (r.ok) { const d = (await r.json()).data;
-    $('keyinfo').textContent = `logged in · used $${(+d.usage).toFixed(2)}` + (d.limit_remaining != null ? ` · left on key $${(+d.limit_remaining).toFixed(2)}` : ' · no key limit'); } } catch {}
+    $('keyinfo').textContent = `logged in · used $${(+d.usage).toFixed(2)}` + (d.limit_remaining != null ? ` · left on key $${(+d.limit_remaining).toFixed(2)}` : ' · no key limit'); } else if (r.status === 401 && !fake) { logout(); $('keyinfo').textContent = 'the saved key was refused: log in again'; } } catch {}
 }
-function logout(tell = true) { key = null; $('login').hidden = false; $('logout').hidden = true; $('keyinfo').textContent = 'not logged in'; paint(); if (tell) share(null); }
+function logout(tell = true) { key = null; $('login').hidden = false; $('logout').hidden = true; $('keyinfo').textContent = 'not logged in'; paint(); keyStore(null); if (tell) share(null); }
 $('logout').onclick = () => logout();
+
+/* one login for the whole app: the key is kept in this browser (localStorage 'morpheus.orKey', the item Dreamforge uses too);
+   a login, logout or change in any page or tab reaches the others. ?fake never reads or writes it. */
+const KEY_ITEM = 'morpheus.orKey';
+const keyStored = () => { try { const k = JSON.parse(localStorage.getItem(KEY_ITEM)); return typeof k === 'string' && /^sk-or-[\w-]+$/.test(k) ? k : null; } catch { return null; } };
+const keyStore = k => { if (fake) return; try { k ? localStorage.setItem(KEY_ITEM, JSON.stringify(k)) : localStorage.removeItem(KEY_ITEM); } catch {} };
+addEventListener('storage', e => { if (fake || e.key !== KEY_ITEM) return; const k = keyStored(); if (k && k !== key) { key = k; afterLogin(false); } else if (!k && key) logout(false); });
 
 /* ---------- the form, built from what the model says it supports ---------- */
 const PREFER = 'x-ai/grok-imagine-video-1.5-lite';
@@ -268,6 +275,7 @@ $('render').onclick = async () => {
   } catch (e) { st(String(e.message || e).replace(/sk-or-[\w-]+/g, 'sk-or-…'), 'bad'); }
   busy = false; paint();
 };
+if (!fake) { const k = keyStored(); if (k) { key = k; afterLogin(false); } }  // already logged in from an earlier visit
 </script>
 </body>
 </html>
