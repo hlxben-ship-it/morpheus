@@ -6,6 +6,7 @@ The style is the winner of the 2026-10-30 blind race: NoobAI-XL, pixel-art tags,
 unfiltered. Agents live in output/soulforge/<slug>/agent.json, next to their candidates, outside the gallery.
 """
 import json
+import os
 import random
 import re
 import time
@@ -16,6 +17,15 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 import morpheus
 
 ROOT = morpheus.OUTPUT / "soulforge"
+# 2026-12-11: Soulforge is frozen until the revamp (Glia seed soulforge_lock); SOUL_FROZEN=0 lifts it
+FROZEN = os.environ.get("SOUL_FROZEN", "1") != "0"
+FROZEN_MESSAGE = "Soulforge is frozen until the revamp. Finished agents stay; creating and changing them is paused."
+
+
+def guard() -> None:
+    """Raises (a 400 for the page) for anything that would render or change an agent while frozen."""
+    if FROZEN:
+        raise ValueError(FROZEN_MESSAGE)
 WIDTH, HEIGHT = 832, 1216
 GRID = 9
 STEPS = 20  # same-seed test at 28/20/16: 20 holds the quality of 28 at 9.6 s instead of 14 s; 16 got muddy

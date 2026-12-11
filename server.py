@@ -901,6 +901,8 @@ class Handler(BaseHTTPRequestHandler):
             job = JOBS.get(job_id)
             if not job:
                 return self.send_error(404)
+        if route == "/api/soul/frozen":
+            return self.send_json({"frozen": soulforge.FROZEN})
             if part == "preview":  # the live frame of the picture forming
                 data = job.get("_preview")
                 if not data:
@@ -1188,6 +1190,7 @@ class Handler(BaseHTTPRequestHandler):
         # saved before the render, so a failed grid leaves an agent whose conversation can go on ("try again")
         agent["messages"] = [{"role": "user", "text": description}, reply]
         soulforge.save(agent)
+        soulforge.guard()
         job["agent"] = agent["slug"]
         self.soul_grid(agent, answer["look"], job, answer["variations"])
         reply["grid"] = len(agent["grids"]) - 1
@@ -1312,6 +1315,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.soul_idle(agent, said, job)
         if agent.get("base") and req.get("tune") == "anim" and not req.get("piece"):
             return self.soul_anim(agent, message, said, job)
+        soulforge.guard()
         if agent.get("base") and req.get("restart"):
             return self.soul_restart(agent, message, said, job)
         if agent.get("base") and req.get("piece"):

@@ -1146,6 +1146,7 @@
   .agent-card .portrait img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; display: block; }
   .agent-card b { font: 400 14px/1.2 var(--px, sans-serif); letter-spacing: .05em; margin-top: 4px; }
   .agent-card small { color: var(--muted); font-size: 11.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body.soul-locked.soul-mode .composer, body.soul-locked .soul-tools, body.soul-locked .lock-in { display: none !important; }
   .soul-frozen { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--cyan); border-radius: 10px; background: var(--glass); font-size: 13.5px; line-height: 1.45; }
   .soul-frozen b { margin-right: 8px; }
   .soul-hero.compact { padding: 3vh 0 2vh; }
@@ -2672,6 +2673,7 @@
     renderAgents();
     // the page already shows her from the list it had; a second render would start her figure over
     if (state.forge === 'soul' && shown() !== was) renderSoul();
+    try { soul.frozen = (await (await fetch('/api/soul/frozen')).json()).frozen; document.body.classList.toggle('soul-locked', !!soul.frozen); } catch {}
   }
   function renderAgents() {
     $('agents').replaceChildren(...soul.agents.map(a => {
@@ -5153,6 +5155,7 @@
     const text = $('input').value.trim();
     if (!text) return $('input').focus();
     if (soul.job) return toast('Soulforge is still working on the last request.');
+    if (soul.frozen) return toast('Soulforge is frozen until the revamp.');
     $('input').value = ''; grow();
     const a = soul.agents.find(x => x.slug === soul.current);
     if (a) a.messages.push({ role: 'user', text });

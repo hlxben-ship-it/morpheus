@@ -1,4 +1,4 @@
-"""End-to-end Soulforge runs through the live server: one agent per description, the way a user makes one.
+"""(Needs SOUL_FROZEN=0 on the server: Soulforge is frozen.) End-to-end Soulforge runs through the live server: one agent per description, the way a user makes one.
 
 A judge (Claude, looking at the pictures) plays the user: it picks from the grid, asks for one refinement, locks a
 candidate in, asks for a clothing change and a detail, then the agent is brought to life and greeted. Each step is
