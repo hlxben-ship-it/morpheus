@@ -548,7 +548,7 @@
 
   /* ---------- Soulforge ---------- */
   /* Wake your dream: its own page, picture on the left, the clips on the right */
-  body.wake-mode .side, body.wake-mode .main, body.yumeko-mode .side, body.yumeko-mode .main, body.mansion-mode .side, body.mansion-mode .main, body.cloud-mode .side, body.cloud-mode .main, body.settings-mode .side, body.settings-mode .main { display: none; }
+  body.wake-mode .side, body.wake-mode .main, body.yumeko-mode .side, body.yumeko-mode .main, body.mansion-mode .side, body.mansion-mode .main, body.cloud-mode .side, body.cloud-mode .main, body.loras-mode .side, body.loras-mode .main { display: none; }
   .yumeko-tab { grid-column: 1 / 3; min-height: 0; width: 100%; height: 100%; border: 0; display: block; background: var(--bg); }
   .wake { grid-column: 1 / 3; min-height: 0; overflow-y: auto; padding: 24px 16px 40px; }
   .wake h2 { margin: 0 0 4px; }
@@ -692,7 +692,8 @@
   .pl-lgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; max-height: 70vh; overflow-y: auto; }
   .pl-ltile { display: grid; gap: 3px; text-align: left; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; min-width: 0; }
   .pl-ltile:hover:not(:disabled), .pl-ltile[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .pl-ltile:disabled { opacity: .4; cursor: default; }
+  .pl-ltile:disabled { opacity: .4; cursor: default; } .pl-ltile[hidden] { display: none; }
+  .pl-lsearch { width: 100%; margin-top: 10px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: 14px/1.4 Inter, sans-serif; }
   .pl-lprompt { color: var(--muted); font-size: 11px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .pl-ltile .pic { aspect-ratio: 1; border-radius: 7px; overflow: hidden; background: var(--panel); display: grid; }
   .pl-ltile .pic img { width: 100%; height: 100%; object-fit: cover; } .pl-ltile .pic .ph { display: grid; place-items: center; font: 700 30px/1 Montserrat, sans-serif; color: var(--accent); }
@@ -1309,7 +1310,7 @@
       <button type="button" role="tab" data-f="mansion" aria-selected="false" title="Krea 2 character LoRAs: import, use, gallery">Mansion</button>
       <button type="button" role="tab" data-f="local" aria-selected="false" title="Playgrounds on this PC's GPU">Local</button>
       <button type="button" role="tab" data-f="cloud" aria-selected="false" title="Video and pictures from OpenRouter (real credit)">Cloud</button>
-      <button type="button" role="tab" data-f="settings" aria-selected="false" title="Settings: video LoRA library" aria-label="Settings">⚙</button>
+      <button type="button" role="tab" data-f="loras" aria-selected="false" title="The LoRA library: browse, sort, switch on for Dreamforge's agent">LoRAs</button>
     </div>
     <div class="top-actions">
       <div class="hud" id="hud" aria-live="off">
@@ -1377,7 +1378,7 @@
   <iframe class="yumeko-tab" id="yumeko" title="Yumeko" hidden></iframe>
   <iframe class="yumeko-tab" id="mansiontab" title="Mansion" hidden></iframe>
   <iframe class="yumeko-tab" id="cloudtab" title="Cloud" hidden></iframe>
-  <iframe class="yumeko-tab" id="settingstab" title="Settings" hidden></iframe>
+  <iframe class="yumeko-tab" id="lorastab" title="LoRAs" hidden></iframe>
 </div>
 
 <dialog class="lb" id="lightbox" tabindex="-1"><div class="lb-inner" id="lb-inner"></div></dialog>
@@ -1428,6 +1429,9 @@
   };
   let options;
   const modelLabel = key => (options?.models || []).find(m => m.key === key)?.label || key;
+  // which library LoRAs the Dreamforge agent used for a picture (seed lora_library_order); an explicit "no LoRA" on a Dreamforge picture without one
+  const loraNote = h => h.loras?.length ? ` · LoRAs: ${h.loras.map(l => `${esc(l.name)} ${l.strength}`).join(', ')}`
+    : (h.model === 'muse-krea2' || h.model === 'qwen-image-edit-2511') ? ' · no LoRA' : '';
 
   // ---------- Theme ----------
   function isDark() {
@@ -1729,11 +1733,34 @@
     return el;
   }
 
+  // Add to Mansion (Glia seed mansion_add): a picture made with a Mansion character's LoRA can be copied into her gallery
+  let mansionCache = null;
+  const mansionState = (fresh = false) => (!fresh && mansionCache) || (mansionCache = fetch('/api/mansion/state').then(r => r.json()).catch(() => ({ characters: [] })));
+  async function mansionButtons(row, h, ref) {
+    if (h.ghost || !h.loras?.length || !row) return;
+    const chars = (await mansionState()).characters || [];
+    const mine = h.loras.map(l => chars.find(c => c.lora_id && l.id === c.lora_id)).filter(Boolean);
+    for (const c of mine) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'mansion-add' });
+      const paint = done => { b.textContent = done ? `In Mansion ✓` : `Add to Mansion${mine.length > 1 ? ' · ' + c.name : ''}`; b.title = done ? `Already in ${c.name}'s gallery` : `Copy this picture into ${c.name}'s Mansion gallery`; b.disabled = !!done; };
+      paint((c.adopted || []).includes(h.image));
+      b.onclick = async () => {
+        b.disabled = true;
+        try {
+          const r = await fetch('/api/mansion/adopt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ character: c.id, image: h.image }) });
+          const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || 'Failed');
+          c.adopted = j.adopted; paint(true);
+        } catch (e) { b.textContent = e.message.slice(0, 40); setTimeout(() => paint(false), 2500); }
+      };
+      ref ? ref.before(b) : row.append(b);
+    }
+  }
+
   function imageCard(h) {
     const pixel = h.image !== h.raw;
     const card = Object.assign(document.createElement('div'), { className: 'out' + (h.ghost ? ' ghosted' : '') });
     card.innerHTML = `<img src="${url(h.image)}" alt="${esc(h.prompt)}" class="${pixel ? 'pixel' : ''}" loading="lazy">
-      <div class="acts"><span class="meta">${h.width}×${h.height} · ${esc(modelLabel(h.model))} · Seed ${h.seed} · ${h.seconds} s</span>
+      <div class="acts"><span class="meta">${h.width}×${h.height} · ${esc(modelLabel(h.model))} · Seed ${h.seed} · ${h.seconds} s${loraNote(h)}</span>
         <button type="button" data-a="again" title="Same settings, new seed">Again</button>
         <button type="button" data-a="edit" title="Change this picture in a chat">Edit</button>
         <span class="more">
@@ -1749,6 +1776,7 @@
     img.onerror = () => img.replaceWith(Object.assign(document.createElement('p'), { className: 'hint',
       textContent: h.ghost ? 'Ghost picture, no longer in memory.' : 'This picture no longer exists.' }));
     card.querySelector('[data-a="edit"]').onclick = () => editInChat({ source: h.image });
+    mansionButtons(card.querySelector('.acts'), h, card.querySelector('.more'));
     return card;
   }
 
@@ -2361,7 +2389,7 @@
     const linked = h.source && !h.source.includes(':');
     const at = state.history.findIndex(x => x.image === h.image);  // its place in the gallery, for ‹ ›
     $('lb-inner').innerHTML = `<img src="${url(file)}" alt="${esc(h.prompt)}" class="${pixel && !raw ? 'pixel' : ''}">
-      <div class="acts"><span class="meta">${h.ghost ? 'Ghost · ' : ''}${h.width}×${h.height} · ${esc(modelLabel(h.model))} · Seed ${h.seed} · ${h.seconds} s</span>
+      <div class="acts"><span class="meta">${h.ghost ? 'Ghost · ' : ''}${h.width}×${h.height} · ${esc(modelLabel(h.model))} · Seed ${h.seed} · ${h.seconds} s${loraNote(h)}</span>
         ${pixel ? `<button type="button" data-a="raw" aria-pressed="${raw}">Raw</button>` : ''}
         ${linked ? `<button type="button" data-a="before" title="Hold to see the picture before this edit (or hold B)">Before</button>` : ''}
         <button type="button" data-a="again">Again</button>
@@ -2383,6 +2411,7 @@
     on('close', () => lb.close());
     on('delete', () => deletePicture(h));
     seedCopy($('lb-inner').querySelector('.meta'), h);
+    mansionButtons($('lb-inner').querySelector('.acts'), h, $('lb-inner').querySelector('[data-a="delete"]'));
     // Before: held down, the picture shows what it was before the edit; let go and it's back
     const bb = $('lb-inner').querySelector('[data-a="before"]');
     if (bb) {
@@ -2616,10 +2645,10 @@
     document.body.classList.toggle('cloud-mode', f === 'cloud');
     $('cloudtab').hidden = f !== 'cloud';
     if (f === 'cloud' && !$('cloudtab').src) $('cloudtab').src = '/cloud';  // stays loaded between tabs: the key lives in its memory
-    document.body.classList.toggle('settings-mode', f === 'settings');
-    $('settingstab').hidden = f !== 'settings';
-    if (f === 'settings') { if (!$('settingstab').src) $('settingstab').src = '/settings'; else try { $('settingstab').contentWindow.refresh?.(); } catch {} }
-    if (f !== 'settings' && (wake.play || wake.iplay)) wake.loraLib = null;  // the Playground re-reads the library on its next paint
+    document.body.classList.toggle('loras-mode', f === 'loras');
+    $('lorastab').hidden = f !== 'loras';
+    if (f === 'loras') { if (!$('lorastab').src) $('lorastab').src = '/loras'; else try { $('lorastab').contentWindow.refresh?.(); } catch {} }
+    if (f !== 'loras' && (wake.play || wake.iplay)) wake.loraLib = null;  // the Playground re-reads the library on its next paint
     $('wake').hidden = !sbF;
     document.querySelectorAll('.forge button').forEach(b => b.setAttribute('aria-selected', b.dataset.f === f));
     { const fb = document.querySelector('.forge'), sb = fb.querySelector('[aria-selected="true"]');  // phone: the nav scrolls — keep the current one in view
@@ -3245,7 +3274,7 @@
     }
     const o = wake.playOpts;
     try { wake.stModels ??= await (await fetch('/api/studio/models')).json(); } catch { wake.stModels = {}; }
-    try { wake.loraLib = await (await fetch('/api/loras/video')).json(); } catch { wake.loraLib ??= { loras: [] }; }  // the Settings tab may have changed it
+    try { wake.loraLib = await (await fetch('/api/loras/video')).json(); } catch { wake.loraLib ??= { loras: [] }; }  // the LoRAs tab may have changed it
     if (wake.play?.id !== wake.playId) {
       const r = await fetch('/api/playground/' + encodeURIComponent(wake.playId || '-'));
       const d = await r.json();
@@ -3273,7 +3302,7 @@
       ? `<img src="${esc(url(dir + p.start))}" alt=""><button type="button" class="pl-tog" data-a="first" aria-pressed="${p.main_first !== false}" title="On: the clip opens on this picture. Off: it is only a reference">First frame</button><button type="button" class="x" title="Remove" aria-label="Remove main image">${ACT_ICON.close}</button>${tagEl('main')}`
       : 'Drop a picture, or drag a clip here for its last frame'}</div></div>
       <div class="pl-refs"><label class="pl-l">References</label>${[0, 1, 2, 3].slice(0, refsCfg.slots ?? 4).map(refSlot).join('')}</div></div>`;
-    // LoRA slots pick from the video LoRA library (Settings tab), only the family the model takes
+    // LoRA slots pick from the video LoRA library (LoRAs tab), only the family the model takes
     const famNow = () => o.lora_families?.[p.model] || null;
     const libFor = () => (wake.loraLib?.loras || []).filter(e => e.family === famNow());
     const entryOf = i => (wake.loraLib?.loras || []).find(e => e.id === p.loras[i].id) || null;
@@ -3285,25 +3314,28 @@
           ${e ? pic(e) : `<span class="empty">+</span>`}</button>
         <div class="pl-ldet">${e ? `<div class="pl-lname"><b title="${esc(e.name)}">${esc(e.name)}</b>${bad ? '<span class="bad">file missing</span>' : ''}
           ${e.keywords ? `<button type="button" class="pl-lbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add the keywords to the prompt">+T</button>` : ''}
-          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add its prompt: ${esc(e.prompt)}" aria-label="Add the LoRA's prompt to the prompt">+P</button>` : ''}
+          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add example prompt 1: ${esc(e.prompt)}" aria-label="Add the LoRA's example prompt 1 to the prompt">+P1</button>` : ''}${e.prompt2 ? `<button type="button" class="pl-lbtn" data-a="lp2" title="Add example prompt 2: ${esc(e.prompt2)}" aria-label="Add the LoRA's example prompt 2 to the prompt">+P2</button>` : ''}
           <button type="button" class="pl-lbtn" data-a="clear" title="Remove" aria-label="Remove LoRA ${i + 1}">✕</button></div>
           ${kw3(e).length ? `<div class="pl-lkw" title="${esc(e.keywords)}">${kw3(e).map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}
           <div class="pl-lstr"><input type="range" class="banded" style="${band(e)}" min="0" max="2" step="0.05" value="${p.loras[i].strength}" title="Strength · recommended ${e.strength_min}–${e.strength_max}" aria-label="Strength LoRA ${i + 1}"><output>${(+p.loras[i].strength).toFixed(2)}</output></div>`
           : `<span class="pl-lnone">LoRA ${i + 1}<small>Click the square to pick one</small></span>`}</div></div>`; };
     const openLoraPick = i => {
-      const dlg = $('pl-lpick'), lib = libFor();
+      const dlg = $('pl-lpick'), lib = libFor().filter(x => x.category !== 'character');  // characters come in through the Mansion, not this picker
       dlg.innerHTML = `<div class="gal-head"><h2 class="h">LoRA ${i + 1}</h2><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></div>
-        ${lib.length ? `<div class="pl-lgrid">${lib.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras[1 - i].id === x.id ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
+        <input type="search" class="pl-lsearch" placeholder="Search name, trigger words, notes …" aria-label="Search the LoRAs" autocomplete="off">
+        ${lib.length ? `<div class="pl-lgrid">${lib.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" data-hay="${esc([x.name, x.keywords, x.when, x.info, x.prompt, x.prompt2].join(' ').toLowerCase())}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras[1 - i].id === x.id ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
             <span class="pic">${pic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small>${x.prompt ? `<span class="pl-lprompt" title="${esc(x.prompt)}">${esc(x.prompt)}</span>` : ''}<em>${x.strength_min}–${x.strength_max}</em></button>`).join('')}</div>`
-          : `<p class="hint">No ${esc(wake.loraLib?.families?.[famNow()] || '')} LoRAs yet. Upload them in ⚙ Settings.</p>`}`;
+          : `<p class="hint">No ${esc(wake.loraLib?.families?.[famNow()] || '')} LoRAs yet. Upload them in the LoRAs tab.</p>`}`;
       dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
+      const sq = dlg.querySelector('.pl-lsearch');
+      sq.oninput = () => { const w = sq.value.toLowerCase().split(/\s+/).filter(Boolean); dlg.querySelectorAll('.pl-ltile').forEach(t => { t.hidden = !w.every(x => t.dataset.hay.includes(x)); }); };
       dlg.querySelectorAll('.pl-ltile').forEach(t => t.onclick = () => {
         const e = lib.find(x => x.id === t.dataset.id);
         p.loras[i] = { id: e.id, strength: Math.round((e.strength_min + e.strength_max) / 2 * 20) / 20 };  // starts mid-range
         dlg.close(); persist(); paintSPlay();
       });
       dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
-      dlg.showModal();
+      dlg.showModal(); sq.focus();
     };
     const tile = (c, i) => `<button type="button" class="pl-clip" draggable="true" data-i="${i}" aria-label="${esc(c.label)}"><span class="pic">${c.thumb ? `<img src="${esc(url(c.thumb))}" alt="" loading="lazy" draggable="false">` : '▦'}<b>▶</b><i class="pl-star${c.cover ? ' on' : ''}" role="button" tabindex="0" aria-label="${c.cover ? 'Unstar' : 'Star: cover of this playground'}" title="${c.cover ? 'Starred: the gallery shows this clip' : 'Star: show this clip in the gallery and first here'}">${c.cover ? '★' : '☆'}</i>${c.size ? `<em class="res">${esc(c.size)}</em>` : ''}<i class="pl-del" role="button" tabindex="0" aria-label="Delete clip" title="Delete clip">${ACT_ICON.trash}</i></span><small>${esc(c.label)}</small></button>`;
     const cfg = wake.stModels?.[p.model] || null, refsCfg = cfg?.references || { label: 'References', main: true, slots: 4 };
@@ -3662,6 +3694,12 @@
       const lp = el.querySelector('[data-a="lp"]');
       if (lp) lp.onclick = () => {
         const words = entryOf(i)?.prompt || '', ta = $('pl-prompt');
+        if (!words || ta.value.includes(words)) return;
+        ta.value = (ta.value.trim() ? ta.value.trimEnd() + ' ' : '') + words; p.prompt = ta.value; persist();
+      };
+      const lp2 = el.querySelector('[data-a="lp2"]');
+      if (lp2) lp2.onclick = () => {
+        const words = entryOf(i)?.prompt2 || '', ta = $('pl-prompt');
         if (!words || ta.value.includes(words)) return;
         ta.value = (ta.value.trim() ? ta.value.trimEnd() + ' ' : '') + words; p.prompt = ta.value; persist();
       };
@@ -4106,6 +4144,9 @@
       ? `<img src="${esc(url(dir + p.inputs[i]))}" alt="">${i === 0 && m.helper && p.mask ? `<img class="pl-mask" src="${esc(url(dir + p.mask))}" alt="">` : ''}<button type="button" class="x" title="Remove" aria-label="Remove input ${i + 1}">${ACT_ICON.close}</button>${i === 0 && m.helper ? `<button type="button" class="pl-mk" title="Paint the area to resharpen; the rest of the picture stays as it is">${p.mask ? 'Edit mask' : 'Paint mask'}</button>` : ''}${m.family === 'h3_image' ? `<span class="pl-tag">&lt;Picture ${i + 1}&gt;</span>` : ''}`
       : (m.family === 'h3_image' ? `Picture ${i + 1}` : i === 0 ? 'Drop a picture or click' : `Picture ${i + 1}`)}</div>`;
     const lib = () => (wake.loraLib?.loras || []).filter(e => e.family === m.family);
+    // the last slot is the CHARACTER slot (a Mansion character LoRA); the others never offer characters
+    const CH = 3, charLib = () => lib().filter(e => e.category === 'character'), hasChar = () => charLib().length > 0;
+    const isCharSlot = i => i === CH && hasChar();
     // LoRA slots: the video Playground's picture slots + library grid, only the model's family
     const entryOf = i => (wake.loraLib?.loras || []).find(e => e.id === p.loras[i].id) || null;
     const slider = e => !!e && e.strength_min < 0;  // a slider LoRA (negative recommended min): the bar spans its own range, e.g. −15…15
@@ -4113,16 +4154,16 @@
     const band = e => e && !slider(e) ? `--lo:${e.strength_min / 2 * 100}%;--hi:${e.strength_max / 2 * 100}%` : '';
     const pic = e => e?.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${esc(e.picture)}" alt="" loading="lazy">` : `<span class="ph">${esc((e?.name || '?').slice(0, 1))}</span>`;
     const kw3 = e => (e.keywords || '').split(',').map(w => w.trim()).filter(Boolean).slice(0, 3);
-    const lora = i => { const e = entryOf(i), bad = e?.missing; return `<div class="pl-lora${e ? ' on' : ''}" data-i="${i}">
-        <button type="button" class="pl-lpic" data-a="pick" title="${e ? esc(e.name + (e.info ? '\n\n' + e.info : '') + '\n\nClick to change') : 'Pick a LoRA'}" aria-label="LoRA ${i + 1}: ${e ? esc(e.name) : 'none'}, pick">
+    const lora = i => { const e = entryOf(i), bad = e?.missing; return `<div class="pl-lora${e ? ' on' : ''}${isCharSlot(i) ? ' charslot' : ''}" data-i="${i}">
+        <button type="button" class="pl-lpic" data-a="pick" title="${e ? esc(e.name + (e.info ? '\n\n' + e.info : '') + '\n\nClick to change') : 'Pick a LoRA'}" aria-label="${isCharSlot(i) ? 'Character' : 'LoRA ' + (i + 1)}: ${e ? esc(e.name) : 'none'}, pick">
           ${e ? pic(e) : `<span class="empty">+</span>`}</button>
         <div class="pl-ldet">${e ? `<div class="pl-lname"><b title="${esc(e.name)}">${esc(e.name)}</b>${bad ? '<span class="bad">file missing</span>' : ''}
           ${e.keywords ? `<button type="button" class="pl-lbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add the keywords to the prompt">+T</button>` : ''}
-          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add its prompt: ${esc(e.prompt)}" aria-label="Add the LoRA's prompt to the prompt">+P</button>` : ''}
+          ${e.prompt ? `<button type="button" class="pl-lbtn" data-a="lp" title="Add example prompt 1: ${esc(e.prompt)}" aria-label="Add the LoRA's example prompt 1 to the prompt">+P1</button>` : ''}${e.prompt2 ? `<button type="button" class="pl-lbtn" data-a="lp2" title="Add example prompt 2: ${esc(e.prompt2)}" aria-label="Add the LoRA's example prompt 2 to the prompt">+P2</button>` : ''}
           <button type="button" class="pl-lbtn" data-a="clear" title="Remove" aria-label="Remove LoRA ${i + 1}">✕</button></div>
           ${kw3(e).length ? `<div class="pl-lkw" title="${esc(e.keywords)}">${kw3(e).map(w => `<span>${esc(w)}</span>`).join('')}</div>` : ''}
           <div class="pl-lstr"><input type="range" class="banded" style="${band(e)}" min="${smin(e)}" max="${smax(e)}" step="${slider(e) ? 0.25 : 0.05}" value="${p.loras[i].strength}" title="Strength · recommended ${e.strength_min}–${e.strength_max}" aria-label="Strength LoRA ${i + 1}"><output>${(+p.loras[i].strength).toFixed(2)}</output></div>`
-          : `<span class="pl-lnone">LoRA ${i + 1}<small>Click the square to pick one</small></span>`}</div></div>`; };
+          : `<span class="pl-lnone">${isCharSlot(i) ? 'Character' : 'LoRA ' + (i + 1)}<small>Click the square to pick ${isCharSlot(i) ? 'a character' : 'one'}</small></span>`}</div></div>`; };
     const fmtRun = sec => { const t = Math.round(sec || 0); return t ? (t >= 60 ? `${Math.floor(t / 60)} min ${String(t % 60).padStart(2, '0')} s` : `${t} s`) : ''; };
     const label = c => [c.model.replace(/\s*\(.*\)$/, ''), c.seed != null && `seed ${c.seed}`].filter(Boolean).join(' · ');
     const tile = (c, i) => `<button type="button" class="pl-clip" draggable="true" data-i="${i}" aria-label="${esc(label(c))}"><span class="pic"><img src="${esc(url(c.image))}" alt="" loading="lazy" draggable="false"><i class="pl-star${c.cover ? ' on' : ''}" role="button" tabindex="0" data-a="star" aria-label="${c.cover ? 'Unstar' : 'Star: cover of this playground'}" title="${c.cover ? 'Starred: the gallery shows this picture' : 'Star: show this picture in the gallery and first here'}">${c.cover ? '★' : '☆'}</i>${c.size ? `<em class="res">${esc(c.size.replace('x', '×'))}</em>` : ''}<i class="pl-del" role="button" tabindex="0" data-a="del" aria-label="Delete picture" title="Delete picture">${ACT_ICON.trash}</i></span><small>${esc(label(c))}</small></button>`;
@@ -4220,19 +4261,22 @@
     });
     const setLoras = () => { clearTimeout(timer); swap({ ...body(), loras: p.loras }); };
     const openLoraPick = i => {
-      const dlg = $('pl-lpick'), list = lib();
-      dlg.innerHTML = `<div class="gal-head"><h2 class="h">LoRA ${i + 1}</h2><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></div>
-        ${list.length ? `<div class="pl-lgrid">${list.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in another slot"' : `title="${esc(x.info || x.name)}"`}>
+      const dlg = $('pl-lpick'), list = isCharSlot(i) ? charLib() : lib().filter(x => x.category !== 'character');  // characters only in the character slot
+      dlg.innerHTML = `<div class="gal-head"><h2 class="h">${isCharSlot(i) ? 'Character' : 'LoRA ' + (i + 1)}</h2><button type="button" class="wake-open pl-ico" data-a="close" title="Close" aria-label="Close">${ACT_ICON.close}</button></div>
+        <input type="search" class="pl-lsearch" placeholder="Search name, trigger words, notes …" aria-label="Search the LoRAs" autocomplete="off">
+        ${list.length ? `<div class="pl-lgrid">${list.map(x => `<button type="button" class="pl-ltile" data-id="${esc(x.id)}" data-hay="${esc([x.name, x.keywords, x.when, x.info, x.prompt, x.prompt2].join(' ').toLowerCase())}" aria-pressed="${x.id === p.loras[i].id}" ${p.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in another slot"' : `title="${esc(x.info || x.name)}"`}>
             <span class="pic">${pic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small>${x.prompt ? `<span class="pl-lprompt" title="${esc(x.prompt)}">${esc(x.prompt)}</span>` : ''}<em>${x.strength_min}–${x.strength_max}</em></button>`).join('')}</div>`
-          : `<p class="hint">No ${esc(o.families?.[m.family] || m.family)} LoRAs yet. Upload them in ⚙ Settings.</p>`}`;
+          : `<p class="hint">No ${esc(o.families?.[m.family] || m.family)} LoRAs yet. Upload them in the LoRAs tab.</p>`}`;
       dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
+      const sq = dlg.querySelector('.pl-lsearch');
+      sq.oninput = () => { const w = sq.value.toLowerCase().split(/\s+/).filter(Boolean); dlg.querySelectorAll('.pl-ltile').forEach(t => { t.hidden = !w.every(x => t.dataset.hay.includes(x)); }); };
       dlg.querySelectorAll('.pl-ltile').forEach(t => t.onclick = () => {
         const e = list.find(x => x.id === t.dataset.id);
         p.loras[i] = { id: e.id, strength: Math.round((e.strength_min + e.strength_max) / 2 * 20) / 20 };  // starts mid-range
         dlg.close(); setLoras();
       });
       dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
-      dlg.showModal();
+      dlg.showModal(); sq.focus();
     };
     box.querySelectorAll('.pl-lora').forEach(el => {
       const i = +el.dataset.i, range = el.querySelector('input[type=range]'), out = el.querySelector('output');
@@ -4249,6 +4293,12 @@
       const lp = el.querySelector('[data-a="lp"]');
       if (lp) lp.onclick = () => {
         const words = entryOf(i)?.prompt || '', ta = $('ipl-prompt');
+        if (!words || ta.value.includes(words)) return;
+        ta.value = (ta.value.trim() ? ta.value.trimEnd().replace(/,$/, '') + ', ' : '') + words; p.prompt = ta.value; persist();
+      };
+      const lp2 = el.querySelector('[data-a="lp2"]');
+      if (lp2) lp2.onclick = () => {
+        const words = entryOf(i)?.prompt2 || '', ta = $('ipl-prompt');
         if (!words || ta.value.includes(words)) return;
         ta.value = (ta.value.trim() ? ta.value.trimEnd().replace(/,$/, '') + ', ' : '') + words; p.prompt = ta.value; persist();
       };

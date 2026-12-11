@@ -98,6 +98,8 @@
   dialog.xpick::backdrop { background:rgba(5,3,12,.8); }
   .xgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:10px; margin-top:12px; max-height:68vh; overflow-y:auto; }
   .xtile { display:grid; gap:3px; text-align:left; padding:6px; border-radius:10px; min-width:0; }
+  .xtile[hidden] { display:none; }
+  .xsearch { width:100%; margin-top:10px; padding:8px 14px; border-radius:999px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:14px/1.4 var(--ui, Inter, sans-serif); }
   .xtile[aria-pressed="true"] { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); } .xtile:disabled { opacity:.4; }
   .xtile .pic { aspect-ratio:1; border-radius:7px; overflow:hidden; background:var(--raised); display:grid; place-items:center; } .xtile .pic img { width:100%; height:100%; object-fit:cover; }
   .xtile b { font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .xtile small { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .xtile em { font-style:normal; font-size:11px; color:var(--accent); }
@@ -154,7 +156,7 @@ const lmin = e => e.strength_min ?? .5, lmax = e => e.strength_max ?? 1.2, isSli
 function xslot(f, i) {
   const e = libOf(f.loras[i].id);
   return `<div class="xslot${e ? ' on' : ''}" data-i="${i}"><button type="button" class="xpic" data-a="pick" title="${e ? esc(e.name) + ' — click to change' : 'Pick a LoRA'}" aria-label="Extra LoRA ${i + 1}: ${e ? esc(e.name) : 'none'}, pick">${e ? lpic(e) : '+'}</button>
-    <div>${e ? `<div class="xname"><b title="${esc(e.name)}">${esc(e.name)}</b>${e.missing ? '<span class="bad">file missing</span>' : ''}${e.keywords ? `<button type="button" class="xbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add its keywords to the prompt">+T</button>` : ''}<button type="button" class="xbtn" data-a="clear" title="Remove" aria-label="Remove extra LoRA ${i + 1}">✕</button></div>
+    <div>${e ? `<div class="xname"><b title="${esc(e.name)}">${esc(e.name)}</b>${e.missing ? '<span class="bad">file missing</span>' : ''}${e.keywords ? `<button type="button" class="xbtn" data-a="kw" title="Add to the prompt: ${esc(e.keywords)}" aria-label="Add its keywords to the prompt">+T</button>` : ''}${e.prompt ? `<button type="button" class="xbtn" data-a="lp" title="Add example prompt 1: ${esc(e.prompt)}" aria-label="Add example prompt 1 to the prompt">+P1</button>` : ''}${e.prompt2 ? `<button type="button" class="xbtn" data-a="lp2" title="Add example prompt 2: ${esc(e.prompt2)}" aria-label="Add example prompt 2 to the prompt">+P2</button>` : ''}<button type="button" class="xbtn" data-a="clear" title="Remove" aria-label="Remove extra LoRA ${i + 1}">✕</button></div>
       <div class="xstr"><input type="range" class="banded" style="${isSlider(e) ? '' : `--lo:${lmin(e) / 2 * 100}%;--hi:${lmax(e) / 2 * 100}%`}" min="${isSlider(e) ? lmin(e) : 0}" max="${isSlider(e) ? lmax(e) : 2}" step="${isSlider(e) ? .25 : .05}" value="${f.loras[i].strength}" title="Strength · recommended ${lmin(e)}–${lmax(e)}" aria-label="Strength extra LoRA ${i + 1}"><output>${(+f.loras[i].strength).toFixed(2)}</output></div>`
       : `<span class="xnone">LoRA ${i + 1}<br><small>Click the square</small></span>`}</div></div>`;
 }
@@ -170,21 +172,30 @@ function paintSlots(f) {
     const kw = el.querySelector('[data-a="kw"]');
     if (kw) kw.onclick = () => { const w = libOf(f.loras[i].id)?.keywords || ''; if (!w || f.prompt.includes(w)) return;
       f.prompt = (f.prompt.trim() ? f.prompt.trimEnd().replace(/,$/, '') + ', ' : '') + w; $('p').value = f.prompt; writerTask(); };
+    for (const [a, k] of [['lp', 'prompt'], ['lp2', 'prompt2']]) {
+      const b = el.querySelector(`[data-a="${a}"]`);
+      if (b) b.onclick = () => { const w = libOf(f.loras[i].id)?.[k] || ''; if (!w || f.prompt.includes(w)) return;
+        f.prompt = (f.prompt.trim() ? f.prompt.trimEnd().replace(/,$/, '') + ', ' : '') + w; $('p').value = f.prompt; writerTask(); };
+    }
   });
 }
 function openPick(f, i) {
   let dlg = $('xpick');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'xpick'; dlg.className = 'xpick'; document.body.append(dlg); }
+  const lib = S.lib.filter(x => x.category !== 'character');  // characters are made in this tab, not picked as extras
   dlg.innerHTML = `<div class="shelf-head" style="margin:0"><h2>Extra LoRA ${i + 1}</h2><button type="button" data-a="close" style="margin-left:auto" aria-label="Close">✕</button></div>
-    ${S.lib.length ? `<div class="xgrid">${S.lib.map(x => `<button type="button" class="xtile" data-id="${esc(x.id)}" aria-pressed="${x.id === f.loras[i].id}" ${f.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
+    <input type="search" class="xsearch" placeholder="Search name, trigger words, notes …" aria-label="Search the LoRAs" autocomplete="off">
+    ${lib.length ? `<div class="xgrid">${lib.map(x => `<button type="button" class="xtile" data-id="${esc(x.id)}" data-hay="${esc([x.name, x.keywords, x.when, x.info, x.prompt, x.prompt2].join(' ').toLowerCase())}" aria-pressed="${x.id === f.loras[i].id}" ${f.loras.some((l, j) => j !== i && l.id === x.id) ? 'disabled title="Already in the other slot"' : `title="${esc(x.info || x.name)}"`}>
       <span class="pic">${lpic(x)}</span><b>${esc(x.name)}</b><small>${esc(x.keywords || '')}</small><em>${lmin(x)}–${lmax(x)}</em></button>`).join('')}</div>`
-      : '<p class="muted">No Krea 2 LoRAs in the library yet. Upload them in Morpheus ⚙ Settings.</p>'}`;
+      : '<p class="muted">No Krea 2 LoRAs in the library yet. Upload them in the LoRAs tab.</p>'}`;
   dlg.querySelector('[data-a="close"]').onclick = () => dlg.close();
+  const sq = dlg.querySelector('.xsearch');
+  sq.oninput = () => { const w = sq.value.toLowerCase().split(/\s+/).filter(Boolean); dlg.querySelectorAll('.xtile').forEach(t => { t.hidden = !w.every(x => t.dataset.hay.includes(x)); }); };
   dlg.querySelectorAll('.xtile').forEach(t => t.onclick = () => { const e = libOf(t.dataset.id);
     f.loras[i] = { id:e.id, strength:Math.round((lmin(e) + lmax(e)) / 2 * 20) / 20 };  // starts mid-range, like Studio
     dlg.close(); paintSlots(f); writerTask(); });
   dlg.onclick = ev => { if (ev.target === dlg) dlg.close(); };
-  dlg.showModal();
+  dlg.showModal(); sq.focus();
 }
 
 async function route() {

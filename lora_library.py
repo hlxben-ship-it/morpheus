@@ -23,6 +23,9 @@ UPLOADS = Path(tempfile.gettempdir()) / "morpheus-uploads"  # where server.py's 
 FAMILIES = {"minimax_h3": "MiniMax H3",
             # Image Playground (Glia seed image_playground G6): one library, a family per image model kind
             "sdxl": "SDXL", "qwen_edit": "Qwen-Image-Edit", "h3_image": "H3-Image", "krea2": "Krea 2"}
+# Categories (Glia seed lora_library_order): what a LoRA is for. Required on every entry.
+CATEGORIES = {"concept": "Concept", "act": "Act", "pose": "Pose", "body": "Body", "outfit": "Outfit", "style": "Style", "slider": "Slider",
+              "character": "Character", "tool": "Tool"}
 HEADER_MAX = 64 << 20
 PICTURES = {"data:image/png;base64": "png", "data:image/jpeg;base64": "jpg", "data:image/webp;base64": "webp"}
 LOCK = threading.Lock()
@@ -75,9 +78,9 @@ def link(key: str, family: str, path: Path, props: dict, picture: Path | None = 
         e = next((x for x in items if x.get("link_key") == key), None)
         if not e:
             e = {"id": slug(props["name"], {x["id"] for x in items}), "family": family, "file": "", "picture": None,
-                 "link_key": key, "family_source": "owner", "added": time.strftime("%Y-%m-%dT%H:%M:%S"), "url": "", "info": ""}
+                 "link_key": key, "family_source": "owner", "category": "character", "agent": False, "added": time.strftime("%Y-%m-%dT%H:%M:%S"), "url": "", "info": ""}
             items.append(e)
-        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "url", "strength_min", "strength_max")})
+        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "when", "url", "strength_min", "strength_max")})
         if props.get("prompt") and not e.get("prompt"):  # a suggestion once; what the user writes in Settings stays
             e["prompt"] = props["prompt"]
         e["family"], e["linked"] = family, str(path)
@@ -198,11 +201,19 @@ def clean_props(req: dict, old: dict | None = None) -> dict:
             raise ValueError(f"Slider range (negative min): −{SLIDER_MAX:g} ≤ min ≤ max ≤ {SLIDER_MAX:g}.")
     elif not (lo <= hi <= 2):
         raise ValueError("Strength range: 0 ≤ min ≤ max ≤ 2 (a negative min makes it a slider LoRA, up to ±20).")
+    category = str(req.get("category", old.get("category", ""))).strip().lower()
+    if category not in CATEGORIES:
+        raise ValueError("Pick a category: " + ", ".join(CATEGORIES.values()) + ".")
+    if category == "character" and not old.get("link_key"):  # character LoRAs come in through Mansion only (the user, 2026-12-10)
+        raise ValueError("Character LoRAs are imported in the Mansion tab, not here.")
     url = str(req.get("url", old.get("url", ""))).strip()[:500]
     if url and not re.match(r"https?://", url):
         raise ValueError("The URL should start with http:// or https://.")
     return {"name": name, "url": url, "keywords": str(req.get("keywords", old.get("keywords", ""))).strip()[:300],
             "prompt": str(req.get("prompt", old.get("prompt", ""))).strip()[:4000],
+            "prompt2": str(req.get("prompt2", old.get("prompt2", ""))).strip()[:4000],  # a second example, a different motif
+            "category": category, "when": str(req.get("when", old.get("when", ""))).strip()[:300],
+            "agent": bool(req.get("agent", old.get("agent", False))),
             "info": str(req.get("info", old.get("info", ""))).strip()[:20000],
             "strength_min": round(lo, 2), "strength_max": round(hi, 2)}
 
@@ -254,6 +265,7 @@ def add(req: dict) -> dict:
         entry = {"id": slug(props["name"], {e["id"] for e in items}), "family": family, **props, "file": "",
                  "original_name": str(req.get("filename", ""))[:200], "bytes": path.stat().st_size, "sha256": digest,
                  "family_source": "header" if detected == family else "user", "picture": None,
+                 **({"label": str(req["label"])[:200]} if req.get("label") else {}),
                  "added": time.strftime("%Y-%m-%dT%H:%M:%S")}
         entry["file"] = entry["id"] + ".safetensors"
         (DIR / family).mkdir(parents=True, exist_ok=True)
@@ -270,7 +282,13 @@ def update(req: dict) -> dict:
         entry = next((e for e in items if e["id"] == req.get("id")), None)
         if not entry:
             raise ValueError("This LoRA is not in the library.")
+        sug = entry.get("suggested") or {}
+        if req.get("accept") and sug:  # the user took Glia's proposed name / "when": it becomes the real one
+            req = {**req, **{k: sug[k] for k in ("name", "when") if sug.get(k)}}
         entry.update(clean_props(req, entry))
+        if req.get("accept") or req.get("dismiss"):
+            entry.pop("suggested", None)
+            entry.pop("unclear", None)
         store_picture(entry, req.get("picture"))
         write_entries(items)
     return entry
@@ -298,7 +316,8 @@ def delete(req: dict) -> dict:
 
 
 def listing() -> dict:
-    return {"families": FAMILIES, "loras": [{**e, "path": str(file_path(e)), "missing": not file_path(e).is_file()} for e in entries()]}
+    migrate_categories()  # a no-op once every entry has its category
+    return {"families": FAMILIES, "categories": CATEGORIES, "loras": [{**e, "path": str(file_path(e)), "missing": not file_path(e).is_file()} for e in entries()]}
 
 
 def picture(lora_id: str) -> Path | None:
@@ -307,6 +326,194 @@ def picture(lora_id: str) -> Path | None:
         return None
     path = DIR / entry["family"] / entry["picture"]
     return path if path.is_file() else None
+
+
+# ---- first sort + names that say what a LoRA is for (Glia seed lora_library_order, Grill #9 / #12) ----
+PREFIXES = {"act": "act", "solo": "act", "body": "body", "slider": "slider", "look": "style"}
+BY_NAME = {  # entries without a prefix, sorted by Glia 2026-12-10; the user corrects in the LoRAs tab
+    "cowgirl position ref2v": "act", "squirting": "act", "fingering": "act", "minimaxh3 fingering 000002000": "act",
+    "breastplayjiggle h3 v2": "act", "hmcumshot v2": "act", "messyblowjob v1 h3": "act", "onahole": "act",
+    "hmpussyv2": "body", "penis": "body", "boob size increase h3 v1": "body", "futanaripenis ver2 krea2": "body",
+    "real pussy": "body", "novarchi naturalbreasts": "body", "pussy anus": "body",
+    "mysticxxx fl2va mmh3 v5": "concept", "mysticxxx ref2va mmh3 v5": "concept", "mysticxxx krea2 v4": "concept",
+    "minimax h3 unlocked v3": "concept", "generic nsfw": "concept", "all included nsfw": "concept",
+    "hmnsfw extreme realism": "concept", "snofs krea v1 6": "concept",
+    "krea 2 identity edit v2": "tool", "krea 2 general edit v2": "tool", "girls anime to realism": "tool",
+    "qwen lightning 4step": "tool", "multiple angles lora": "tool", "unblur upscale 20": "tool", "anything2real": "tool",
+}
+RENAMES = {  # proposed plain-use names (shown as "Suggested" until the user accepts)
+    "mysticxxx fl2va mmh3 v5": "MysticXXX · video from first + last frame",
+    "mysticxxx ref2va mmh3 v5": "MysticXXX · video from a reference picture",
+    "mysticxxx krea2 v4": "MysticXXX · general NSFW base",
+    "cowgirl position ref2v": "Cowgirl (video from a reference)",
+    "hmnsfw extreme realism": "Extreme-realism NSFW look",
+    "hmpussyv2": "Pussy detail", "penis": "Penis detail", "hmcumshot v2": "Cumshot",
+    "unblur upscale 20": "Unblur + upscale (edit)",
+}
+UNCLEAR = {"snofs krea v1 6"}  # the label says nothing about its use: flagged "?" until its model page is read
+_PREFIX = re.compile(r"^(act|solo|body|slider|look):\s*(.+)$", re.I)
+
+
+def first_sentence(text: str, limit: int = 200) -> str:
+    text = re.sub(r"\s+", " ", str(text or "")).strip()
+    m = re.match(r"(.+?[.!?])(\s|$)", text)
+    return (m.group(1) if m else text)[:limit].strip()
+
+
+def migrate_categories() -> int:
+    """Give every entry without a category one, once: by name prefix, else by the table above. A prefix is stripped from the
+    name (the old name stays as `label`), a proposal for a plainer name / "when" goes into `suggested`. library.json is
+    copied first. Returns how many entries changed."""
+    items = entries()
+    todo = [e for e in items if not e.get("category")]
+    if not todo:
+        return 0
+    shutil.copyfile(index_path(), index_path().with_name(f"library.json.bak-{time.strftime('%Y%m%d-%H%M%S')}"))
+    for e in todo:
+        old = e["name"]
+        m = _PREFIX.match(old)
+        key = (m.group(2) if m else old).strip().lower()
+        cat = PREFIXES[m.group(1).lower()] if m else BY_NAME.get(key) or ("character" if e.get("link_key") else None)
+        if not cat:
+            cat = "slider" if is_slider(e) else "concept"  # nothing known: sliders by range, else the broadest bucket (user moves it)
+        e["category"] = cat
+        e.setdefault("label", old)
+        if m:
+            e["name"] = m.group(2).strip()
+        e["agent"] = bool(e.get("agent")) or (e["family"] == "krea2" and cat not in ("character", "tool")) or (
+            e["family"] == "qwen_edit" and cat == "tool" and "lightning" not in (str(e.get("linked", "")) + old).lower())
+        sug = {}
+        if RENAMES.get(key):
+            sug["name"] = RENAMES[key]
+        when = first_sentence(e.get("info"))
+        if when and not e.get("when"):
+            sug["when"] = when
+        if sug:
+            e["suggested"] = sug
+        if key in UNCLEAR:
+            e["unclear"] = True
+    write_entries(items)
+    return len(todo)
+
+
+# ---- Dreamforge's search before every prompt (seed lora_library_order, Grill #8) ----
+AGENT_MAX = 3      # LoRAs per picture, at most one per category; sliders do not count against it
+SLIDER_EXTRA = 2
+STOP = set("a an and the of in on at to with for from her his she he it is are was were be this that these those into over under "
+           "picture image photo make made draw show shows some very more less add give want like please".split())
+
+
+def tokens(text: str) -> set:
+    return {t for t in re.findall(r"[a-z0-9äöüß]+", str(text or "").lower()) if len(t) >= 3 and t not in STOP}
+
+
+def names_person(entry: dict, low: str) -> bool:
+    """A Character entry is offered only when the wish names her: the whole name, or its first word (4+ letters), as a word."""
+    name = str(entry.get("name", "")).lower().strip()
+    first = re.split(r"\W+", name)[0]
+    hit = lambda w: bool(w) and re.search(r"(?<![a-z0-9äöüß])" + re.escape(w) + r"(?![a-z0-9äöüß])", low)
+    return hit(name) or (len(first) >= 4 and hit(first))
+
+
+def candidates(wish: str, family: str, limit: int = 6) -> list:
+    """Entries the agent may use for this wish: family matches, switched on for the agent, file present. A person (Character) the
+    wish names always gets a place, first; Concept LoRAs get up to 2 places (only the agent can tell whether the wish is the topic
+    they cover); the rest are ranked by trigger word in the wish (strongest), then name / when / keywords, then info."""
+    want, low = tokens(wish), str(wish or "").lower()
+    scored, concept, people = [], [], []
+    for e in entries():
+        if e.get("family") != family or not e.get("agent") or not file_path(e).is_file():
+            continue
+        if e.get("category") == "character":
+            if names_person(e, low):
+                people.append(e)
+            continue  # 36 characters must never crowd the list when nobody is named
+        trig = [k.strip().lower() for k in re.split(r"[,;\n]", e.get("keywords", "")) if len(k.strip()) >= 3]
+        score = sum(10 for k in trig if k in low)
+        score += 2 * len(want & (tokens(e["name"]) | tokens(e.get("when")) | tokens(e.get("keywords"))))
+        score += len(want & tokens(e.get("info")))
+        (concept if e.get("category") == "concept" else scored).append((score, e["name"], e))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    concept.sort(key=lambda x: (-x[0], x[1]))
+    people = people[:2]
+    room = max(limit - len(people) - min(len(concept), 2), 1)
+    return people + [e for s_, _, e in scored if s_ > 0][:room] + [e for _, _, e in concept[:2]]
+
+
+def pick_valid(picks, family: str) -> list:
+    """What the agent asked for, made safe: known, right family, on for the agent, file there, one per category (sliders extra),
+    at most AGENT_MAX, strength inside the entry's own range. Returns [{id, name, category, path, strength}]."""
+    out, seen, plain, sliders = [], set(), 0, 0
+    for p in picks if isinstance(picks, list) else []:
+        if isinstance(p, str):  # the chat schema carries a pick as "id:strength" (strict providers take only flat strings)
+            pid, _, st = p.strip().partition(":")
+            p = {"id": pid.strip(), **({"strength": st.strip()} if st.strip() else {})}
+        e = get(str((p or {}).get("id", ""))) if isinstance(p, dict) else None
+        if not e or e["id"] in seen or e.get("family") != family or not e.get("agent") or not file_path(e).is_file():
+            continue
+        slider = e.get("category") == "slider"
+        if slider:
+            if sliders >= SLIDER_EXTRA:
+                continue
+        elif plain >= AGENT_MAX or any(o["category"] == e.get("category") for o in out if o["category"] != "slider"):
+            continue
+        try:
+            strength = float(p.get("strength", e.get("strength_max", 1.0)))
+        except (TypeError, ValueError):
+            strength = float(e.get("strength_max", 1.0))
+        lo, hi = float(e.get("strength_min", 0.0)), float(e.get("strength_max", 1.0))
+        out.append({"id": e["id"], "name": e["name"], "category": e.get("category", ""), "path": str(file_path(e).resolve()),
+                    "strength": round(min(max(strength, lo), hi), 2)})
+        seen.add(e["id"])
+        sliders += slider
+        plain += not slider
+    return out
+
+
+def catalogue(family: str, skip: set) -> list:
+    """The rest of the family's library as compact lines (id | kind | name | trigger words | when | range), so the agent can pick by
+    what the user means, not only by words the wish happens to share with an entry. Same switches as candidates()."""
+    lines = []
+    for e in sorted(entries(), key=lambda x: (x.get("category", ""), x.get("name", ""))):
+        if e.get("family") != family or not e.get("agent") or e["id"] in skip or not file_path(e).is_file():
+            continue
+        lines.append(f'- id={e["id"]} | {CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
+                     + (f' | trigger words: {first_sentence(e["keywords"], 90)}' if e.get("keywords") else "")
+                     + (f' | when: {first_sentence(e["when"], 110)}' if e.get("when") else "")
+                     + f' | strength {e.get("strength_min")}..{e.get("strength_max")}')
+    return lines
+
+
+def prompt_block(wish: str, families: dict, sticky: tuple = ()) -> str:
+    """The text that goes into the chat turn: per action ("generate" / "edit"), the best matches for this wish first, then the
+    whole rest of the library; "" when the family has nothing. sticky: ids of Character entries the conversation is already
+    about (the last picture's), offered like a named one so "she", "her again" keep her."""
+    parts = []
+    for action, family in families.items():
+        best = candidates(wish, family)
+        for cid in sticky:
+            e = get(cid)
+            if e and e.get("family") == family and e.get("agent") and file_path(e).is_file() and e not in best:
+                best.insert(0, e)
+        lines = []
+        for e in best:
+            lo, hi = e.get("strength_min"), e.get("strength_max")
+            lines.append(f'- id={e["id"]} | {CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
+                         + (f' | trigger words: {e["keywords"]}' if e.get("keywords") else "")
+                         + (f' | when: {e["when"]}' if e.get("when") else "") + f" | strength {lo}..{hi}")
+        rest = catalogue(family, {e["id"] for e in best})
+        if lines or rest:
+            parts.append(f'For action "{action}":\n' + ("Best matches for this wish:\n" + "\n".join(lines) + "\n" if lines else "")
+                         + ("The rest of the library:\n" + "\n".join(rest) if rest else ""))
+    if not parts:
+        return ""
+    return ("[Your LoRA library. Choose from the whole list by what the user MEANS, not by the words they happen to use: read the "
+            "\"when\" lines and pick what makes the picture they imagine better. Several fit together: at most 3, at most one per kind "
+            "(Concept = a whole topic as a base, Act, Pose, Body, Outfit, Style ...), sliders extra. For each one you use, weave its "
+            "trigger words into your own prompt sentences and list it in \"loras\" with a strength inside its range. "
+            "A Character entry is a specific person: whenever the wish names her or means her (also \"she\", \"her again\"), you MUST "
+            "use it, write her trigger words into the prompt and do not describe her looks yourself (hair, face, age): the LoRA carries "
+            "them. Use none when nothing clearly fits.]\n" + "\n".join(parts))
 
 
 ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete}

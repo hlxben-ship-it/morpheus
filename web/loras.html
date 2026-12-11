@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoRAs</title>
+<style>
+  :root { --bg:#0b0814; --panel:#141022; --raised:#1c1630; --line:#2e2647; --text:#ece8f7; --muted:#9a90b8; --accent:#8A6CD8; --pink:#F08AA8; --danger:#ff6b8a; --ok:#7fd6a8; }
+  * { box-sizing:border-box; }
+  :root { color-scheme:dark; }
+  [hidden] { display:none !important; }
+  html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text); font:14px/1.45 Inter, system-ui, sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:22px 16px 60px; }
+  h1 { font:700 20px/1.2 Montserrat, sans-serif; margin:0 0 4px; }
+  h2 { font:700 13px/1.2 'IBM Plex Mono', monospace; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); margin:26px 0 10px; }
+  .sub { color:var(--muted); margin:0 0 18px; }
+  .section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .head { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+  .head h3 { margin:0; font:700 15px/1.2 Montserrat, sans-serif; flex:1; }
+  button, .btn { font:600 12.5px/1 Inter, sans-serif; border:1px solid var(--line); background:var(--raised); color:var(--text); border-radius:999px; padding:8px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { color:var(--danger); }
+  button:disabled { opacity:.5; cursor:default; }
+  .list { display:grid; gap:8px; }
+  .item { display:grid; grid-template-columns:64px minmax(0,1fr) auto; gap:12px; align-items:center; padding:10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); }
+  .pic { width:64px; height:64px; border-radius:8px; object-fit:cover; background:var(--raised); display:grid; place-items:center; color:var(--muted); font-size:22px; }
+  .item b { display:block; overflow-wrap:anywhere; }
+  .meta { color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
+  .kw { font:12px/1.4 'IBM Plex Mono', monospace; color:var(--pink); overflow-wrap:anywhere; }
+  .acts { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+  .empty { color:var(--muted); font-size:13px; padding:6px 2px; }
+  .bad { color:var(--danger); }
+  dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:14px; padding:18px; width:min(860px, calc(100vw - 32px)); max-height:calc(100vh - 32px); }
+  dialog.drop { outline:2px dashed var(--pink); outline-offset:-6px; }
+  dialog::backdrop { background:rgb(0 0 0 / .6); }
+  form { display:grid; gap:12px; }
+  label { display:grid; gap:4px; font-size:12px; color:var(--muted); }
+  input[type=text], input[type=url], select, textarea { font:14px/1.4 Inter, sans-serif; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; }
+  textarea { min-height:280px; resize:vertical; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .row { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+  .note { font-size:12px; color:var(--muted); }
+  .check { display:flex; gap:8px; align-items:center; color:var(--text); }
+  .prog { height:6px; border-radius:999px; background:var(--raised); overflow:hidden; } .prog i { display:block; height:100%; width:0; background:var(--accent); }
+  .picrow { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .picrow img { width:56px; height:56px; object-fit:cover; border-radius:8px; }
+  .picrow .grow { flex:1; }
+  .ico { display:inline-grid; place-items:center; width:40px; height:40px; padding:0; }
+  .ico svg { width:18px; height:18px; }
+  .ico.primary { width:auto; padding:0 16px; gap:8px; grid-auto-flow:column; }
+  .ico.busy { opacity:.6; pointer-events:none; }
+  dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:2px 12px; margin:0; font-size:12px; } dt { color:var(--muted); } dd { margin:0; overflow-wrap:anywhere; }
+  .seg { display:inline-flex; flex-wrap:wrap; gap:4px; padding:4px; border:1px solid var(--line); border-radius:999px; background:var(--panel); }
+  .seg button { border:0; background:transparent; color:var(--muted); padding:7px 16px; border-radius:999px; font:600 12px/1 'IBM Plex Mono', monospace; letter-spacing:.1em; text-transform:uppercase; }
+  .seg button[aria-selected="true"] { background:var(--accent); color:#fff; }
+  .seg i, .chips i { font-style:normal; opacity:.6; margin-left:5px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; margin:14px 0 10px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; flex:1; }
+  .chips button { padding:6px 12px; font-size:12px; } .chips button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  input[type=search] { font:14px/1.4 Inter, sans-serif; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:999px; padding:7px 14px; width:min(260px,100%); }
+  .badge { display:inline-block; font:600 10.5px/1 'IBM Plex Mono', monospace; letter-spacing:.08em; text-transform:uppercase; padding:3px 7px; border-radius:999px; border:1px solid var(--line); color:var(--muted); margin-left:6px; vertical-align:middle; }
+  .badge.cat { color:var(--pink); border-color:var(--pink); } .badge.q { color:var(--danger); border-color:var(--danger); }
+  .when { font-size:13px; } .label { font-size:11.5px; color:#6f668d; }
+  .sug { margin-top:6px; padding:7px 9px; border:1px dashed var(--accent); border-radius:8px; font-size:12.5px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .sug span { flex:1; min-width:180px; } .sug b { color:var(--accent); } .sug button { padding:5px 10px; font-size:11.5px; }
+  .agent { display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--muted); cursor:pointer; }
+  @media (max-width:560px) { .item { grid-template-columns:48px minmax(0,1fr); } .pic { width:48px; height:48px; } .acts { grid-column:1 / -1; } .two { grid-template-columns:1fr; } }
+
+  /* gallery: a grid of picture tiles, a big preview on click */
+  main { max-width:1320px; }
+  .top { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 16px; margin-bottom:14px; }
+  .top h1 { margin:0; font-size:24px; } .top h1 small { font:500 13px/1 'IBM Plex Mono', monospace; color:var(--muted); margin-left:10px; letter-spacing:.06em; }
+  .top .grow { flex:1; }
+  input[type=search] { width:min(340px,100%); padding:10px 16px 10px 38px; font-size:14px; background:var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a90b8' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") 13px center/16px no-repeat; }
+  input[type=search]:focus, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .filters { display:flex; flex-wrap:wrap; align-items:center; gap:10px 18px; margin-bottom:18px; }
+  .bar { margin:0; flex:1; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:14px; }
+  .tile { position:relative; aspect-ratio:3/4; border-radius:14px; overflow:hidden; background:var(--panel); border:1px solid var(--line); cursor:pointer; padding:0; text-align:left; color:var(--text); display:block; transition:transform .15s, border-color .15s, box-shadow .15s; }
+  .tile:hover { transform:translateY(-3px); border-color:var(--accent); box-shadow:0 10px 28px rgb(0 0 0 / .45); }
+  .tile img, .tile .ph { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .tile .ph { display:grid; place-items:center; font:700 64px/1 Montserrat, sans-serif; color:rgb(255 255 255 / .16); }
+  .tile .cap { position:absolute; inset:auto 0 0 0; padding:34px 12px 11px; background:linear-gradient(to top, rgb(8 5 16 / .94), rgb(8 5 16 / .6) 55%, transparent); }
+  .tile .cap b { display:block; font:600 13.5px/1.25 Inter, sans-serif; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tile .cap span { display:block; margin-top:3px; font-size:11.5px; color:#c9c0e6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tile .tag { position:absolute; top:9px; left:9px; font:600 10px/1 'IBM Plex Mono', monospace; letter-spacing:.08em; text-transform:uppercase; padding:4px 8px; border-radius:999px; background:rgb(11 8 20 / .78); border:1px solid rgb(240 138 168 / .6); color:var(--pink); backdrop-filter:blur(4px); }
+  .tile .flags { position:absolute; top:9px; right:9px; display:flex; gap:5px; }
+  .tile .dot { width:26px; height:26px; border-radius:50%; padding:0; display:grid; place-items:center; background:rgb(11 8 20 / .78); border:1px solid var(--line); color:var(--muted); font-size:12px; backdrop-filter:blur(4px); }
+  .tile .dot[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .tile .dot.sug { background:rgb(138 108 216 / .25); border-color:var(--accent); color:#d9ccff; } .tile .dot.q { color:var(--danger); border-color:var(--danger); }
+  .grid + .empty, .empty.big { grid-column:1/-1; text-align:center; padding:60px 0; font-size:15px; }
+  /* the big preview */
+  #view { width:min(1180px, calc(100vw - 24px)); padding:0; overflow:hidden; }
+  .vw { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(320px,1fr); max-height:calc(100vh - 32px); }
+  .vw .pic-side { position:relative; background:#07040f; display:grid; place-items:center; min-height:320px; }
+  .vw .pic-side img { max-width:100%; max-height:calc(100vh - 32px); object-fit:contain; display:block; }
+  .vw .pic-side .ph { font:700 120px/1 Montserrat, sans-serif; color:rgb(255 255 255 / .1); }
+  .vw .nav { position:absolute; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:50%; padding:0; display:grid; place-items:center; background:rgb(11 8 20 / .7); font-size:20px; backdrop-filter:blur(4px); }
+  .vw .nav.l { left:12px; } .vw .nav.r { right:12px; }
+  .vw .side { padding:22px 22px 18px; overflow:auto; display:grid; gap:14px; align-content:start; }
+  .vw h2.t { margin:0; font:700 22px/1.2 Montserrat, sans-serif; letter-spacing:0; text-transform:none; color:var(--text); overflow-wrap:anywhere; }
+  .vw .tags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .vw .tags .badge { margin:0; }
+  .vw .blk { display:grid; gap:5px; } .vw .blk > h4 { margin:0; font:600 10.5px/1 'IBM Plex Mono', monospace; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; align-items:center; }
+  .vw .blk p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .vw .blk .kw, .vw .blk .pr { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font:12px/1.5 'IBM Plex Mono', monospace; overflow-wrap:anywhere; }
+  .vw .blk .pr { color:var(--text); white-space:pre-wrap; }
+  .vw .blk .info { max-height:190px; overflow:auto; font-size:13px; color:#cfc7e8; }
+  .vw .copy { padding:3px 9px; font-size:10.5px; }
+  .vw .foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:4px; border-top:1px solid var(--line); margin-top:2px; }
+  .vw .foot .grow { flex:1; }
+  .vw .close { position:absolute; top:10px; right:10px; z-index:2; background:rgb(11 8 20 / .7); }
+  @media (max-width:820px) { .vw { grid-template-columns:1fr; overflow:auto; } .vw .pic-side img { max-height:48vh; } .grid { grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; } }
+
+  /* inline editing in the preview: fields look like text until you touch them */
+  .vw .ed, .vw textarea, .vw select.catsel { font:inherit; color:inherit; background:transparent; border:1px solid transparent; border-radius:8px; padding:5px 8px; margin:-5px -8px; width:calc(100% + 16px); }
+  .vw textarea { resize:none; field-sizing:content; min-height:0; max-height:200px; font-size:13px; line-height:1.5; overflow:auto; }
+  .vw .blk .kwi, .vw .blk textarea[data-f^="prompt"] { font:12px/1.5 'IBM Plex Mono', monospace; }
+  .vw .blk textarea[data-f^="prompt"] { max-height:none; overflow:hidden; }
+  /* mini renderer */
+  .vw .btns { display:inline-flex; gap:6px; align-items:center; } .vw .copy.play { display:inline-grid; place-items:center; } .vw .copy.play svg { width:11px; height:11px; fill:currentColor; }
+  .vw.try textarea[data-try] { font:12px/1.5 'IBM Plex Mono', monospace; background:var(--bg); border:1px solid var(--line); margin:0; width:100%; min-height:11em; max-height:none; overflow:hidden; resize:none; }
+  .vw.try .stage { position:relative; width:100%; min-height:320px; display:grid; place-items:center; }
+  .vw.try .stage > img { max-width:100%; max-height:calc(100vh - 32px); object-fit:contain; display:block; }
+  .vw.try .stage > img.dim { opacity:.25; } .vw.try .stage > img.live { position:absolute; inset:0; width:100%; height:100%; max-height:none; }
+  .vw.try .stage .hint { position:absolute; left:0; right:0; bottom:16px; margin:0; text-align:center; font-size:12.5px; color:#c9c0e6; text-shadow:0 1px 4px #000; }
+  .vw input.t.ed { font:700 22px/1.2 Montserrat, sans-serif; margin-top:3px; }
+  .vw .ed:hover, .vw textarea:hover { border-color:var(--line); }
+  .vw .ed:focus, .vw textarea:focus, .vw select.catsel:focus { border-color:var(--accent); background:var(--bg); outline:0; }
+  .vw textarea:disabled, .vw .ed:disabled { opacity:1; color:var(--muted); cursor:default; border-color:transparent; }
+  .vw select.catsel { width:auto; margin:0; padding:3px 7px; border:0; background:var(--c); color:#2b1f3d; font:700 10.5px/1 'IBM Plex Mono', monospace; letter-spacing:.08em; text-transform:uppercase; appearance:none; cursor:pointer; }
+  .vw select.catsel:disabled { cursor:default; color:#2b1f3d; }
+  .vw .strg .num { width:56px; text-align:center; display:inline-block; margin:0 2px; padding:3px 4px; }
+  .vw .meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; } .vw .meta input[type=url] { flex:1; min-width:0; width:auto; font-size:12px; color:var(--muted); }
+  .vw .picacts { position:absolute; left:12px; bottom:12px; display:flex; gap:6px; } .vw .picacts .ico { background:rgb(11 8 20 / .7); }
+  .vw select.tchar { width:100%; padding:7px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--text); font:13px/1.3 Inter, sans-serif; }
+  .vw .tcrow { display:flex; gap:8px; align-items:center; } .vw .tcrow .kw { flex:1; }
+  .vw .saved { font-size:12px; color:var(--muted); }
+  #view.drop { outline:2px dashed var(--pink); outline-offset:-6px; }
+
+  /* one pastel per category: the tile banner, the filter chip and the preview badge share it */
+  [data-cat="concept"] { --c:#cbb9f7; } [data-cat="act"] { --c:#f6b6c9; } [data-cat="pose"] { --c:#f8d0a6; } [data-cat="body"] { --c:#a9e4c9; } [data-cat="outfit"] { --c:#e3b8f0; }
+  [data-cat="style"] { --c:#a9d5f6; } [data-cat="slider"] { --c:#f4e4a2; } [data-cat="character"] { --c:#9fe1e2; } [data-cat="tool"] { --c:#c5cfdc; }
+  .tile .tag { background:var(--c); color:#2b1f3d; border:0; font-weight:700; box-shadow:0 2px 8px rgb(0 0 0 / .35); }
+  .tile .ph { color:color-mix(in srgb, var(--c) 38%, transparent); }
+  .tile:hover { border-color:var(--c, var(--accent)); }
+  .chips button[data-c]:not([data-c=""]) { border-color:color-mix(in srgb, var(--c) 45%, transparent); }
+  .chips button[data-c]:not([data-c=""])::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--c); margin-right:7px; }
+  .chips button[data-c]:not([data-c=""])[aria-pressed="true"] { background:var(--c); border-color:var(--c); color:#2b1f3d; }
+  .chips button[aria-pressed="true"]::before { background:#2b1f3d !important; }
+  .chips button[aria-pressed="true"] i { opacity:.7; }
+  .badge.cat { background:var(--c); color:#2b1f3d; border:0; font-weight:700; }
+  .vw .pic-side .ph { color:color-mix(in srgb, var(--c) 30%, transparent) !important; }
+
+  /* solid pastel chips, one line with the family switch */
+  .filters { flex-wrap:nowrap; gap:12px; align-items:center; }
+  .seg { flex:none; flex-wrap:nowrap; } .seg button { padding:6px 11px; font-size:11px; letter-spacing:.07em; white-space:nowrap; }
+  .chips.bar { flex:1 1 auto; min-width:0; flex-wrap:nowrap; gap:5px; overflow-x:auto; scrollbar-width:none; padding:3px 2px; }
+  .chips.bar::-webkit-scrollbar { display:none; }
+  .chips button { flex:none; padding:7px 11px; font-size:12px; line-height:1; white-space:nowrap; background:var(--c, #e1d9f4); border:0; color:#2b1f3d; font-weight:700; }
+  .chips button::before { display:none !important; }
+  .chips button i { opacity:.6; }
+  .chips button[aria-pressed="true"] { background:var(--c, #e1d9f4); color:#2b1f3d; box-shadow:0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+  .chips button[aria-pressed="false"]:hover { filter:brightness(1.08); }
+  .chips.bar { justify-content:flex-end; gap:6px; }  /* right-bound, a small gap between chips */
+  @media (max-width:900px) { .filters { flex-wrap:wrap; } .chips.bar { justify-content:flex-start; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <h1>LoRAs<small id="count"></small></h1>
+    <span class="grow"></span>
+    <input type="search" id="q" placeholder="Search name, trigger, notes …   ( / )" aria-label="Search the library">
+    <button type="button" class="primary" id="upload-btn">Upload a LoRA …</button>
+    <input type="file" id="file" accept=".safetensors" hidden>
+  </div>
+  <div class="filters"><div class="seg" id="fams" role="tablist" aria-label="Model family"></div><div class="chips bar" id="cats"></div></div>
+  <div id="lib"></div>
+</main>
+
+<dialog id="dlg"></dialog>
+<dialog id="view" aria-label="LoRA preview"></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+// Lucide icons (ISC licence), inline
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  imagePlus: svg('<path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/><circle cx="9" cy="9" r="2"/>'),
+  trash: svg('<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>'),
+  x: svg('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>'),
+  check: svg('<path d="M20 6 9 17l-5-5"/>'),
+  pencil: svg('<path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/>'),
+  play: svg('<polygon points="6 3 20 12 6 21 6 3"/>'),
+  upload: svg('<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'),
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const gb = n => n >= 1 << 30 ? (n / (1 << 30)).toFixed(2) + ' GB' : (n / (1 << 20)).toFixed(0) + ' MB';
+let lib = { families: {}, categories: {}, loras: [] };
+const ORDER = ['krea2', 'qwen_edit', 'h3_image', 'sdxl', 'minimax_h3'];
+let fam = localStorage.getItem('loraFam') || 'krea2', cat = '', query = '';
+async function post(path, body) {
+  const r = await fetch(path, { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) });
+  const d = await r.json().catch(() => ({ error:'The server did not answer.' }));
+  if (!r.ok || d.error) throw new Error(d.error || r.statusText);
+  return d;
+}
+
+async function refresh() {
+  try { lib = await (await fetch('/api/loras/video')).json(); } catch { $('lib').innerHTML = '<p class="empty bad">Could not read the library.</p>'; return; }
+  paint();
+}
+window.refresh = refresh;
+
+let shown = [], viewId = null;
+const PIC = e => `/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${encodeURIComponent(e.picture)}`;
+const mansion = e => (e.link_key || '').startsWith('mansion-');
+
+function paint() {
+  const fams = [...ORDER.filter(f => lib.families[f]), ...Object.keys(lib.families).filter(f => !ORDER.includes(f))];
+  if (!fams.includes(fam)) fam = fams[0];
+  const inFam = lib.loras.filter(e => e.family === fam);
+  $('fams').innerHTML = fams.map(f => `<button type="button" role="tab" data-f="${f}" aria-selected="${f === fam}">${esc(lib.families[f])}<i>${lib.loras.filter(e => e.family === f).length}</i></button>`).join('');
+  if (cat && !inFam.some(e => e.category === cat)) cat = '';
+  $('cats').innerHTML = [['', 'All', inFam.length], ...Object.entries(lib.categories).map(([k, l]) => [k, l, inFam.filter(e => e.category === k).length]).filter(c => c[2])]
+    .map(([k, l, n]) => `<button type="button" data-c="${k}" data-cat="${k}" aria-pressed="${k === cat}">${esc(l)}<i>${n}</i></button>`).join('');
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const hay = e => [e.name, e.label, e.keywords, e.when, e.info, e.prompt, lib.categories[e.category]].join(' ').toLowerCase();
+  shown = inFam.filter(e => (!cat || e.category === cat) && words.every(w => hay(e).includes(w)))
+    .sort((a, b) => Object.keys(lib.categories).indexOf(a.category) - Object.keys(lib.categories).indexOf(b.category) || a.name.localeCompare(b.name));
+  $('count').textContent = `${shown.length}${shown.length === inFam.length ? '' : ' of ' + inFam.length} here · ${lib.loras.length} in all`;
+  $('lib').innerHTML = shown.length ? `<div class="grid">${shown.map(tile).join('')}</div>` : '<p class="empty big">Nothing matches. Clear the search or pick another family.</p>';
+  $('fams').querySelectorAll('button').forEach(b => b.onclick = () => { fam = b.dataset.f; localStorage.setItem('loraFam', fam); cat = ''; paint(); });
+  $('cats').querySelectorAll('button').forEach(b => b.onclick = () => { cat = b.dataset.c; paint(); });
+  $('lib').querySelectorAll('.tile').forEach(t => {
+    t.onclick = () => openView(t.dataset.id);
+    t.querySelector('.dot.ag').onclick = ev => { ev.stopPropagation(); toggleAgent(lib.loras.find(x => x.id === t.dataset.id)); };
+  });
+  if ($('view').open && !holdView) renderView();
+}
+
+function tile(e) {
+  return `<div class="tile" role="button" tabindex="0" data-id="${esc(e.id)}" data-cat="${esc(e.category)}" aria-label="${esc(e.name)}, ${esc(lib.categories[e.category] || '')}"
+      style="${e.picture ? '' : 'background:linear-gradient(155deg, color-mix(in srgb, var(--c) 26%, #0b0814), color-mix(in srgb, var(--c) 8%, #0b0814))'}">
+    ${e.picture ? `<img src="${PIC(e)}" alt="" loading="lazy">` : `<div class="ph" aria-hidden="true">${esc((lib.categories[e.category] || '?')[0])}</div>`}
+    <span class="tag">${esc(lib.categories[e.category] || '?')}</span>
+    <div class="flags">${e.unclear ? '<span class="dot q" title="Glia cannot tell what this is for">?</span>' : ''}${e.suggested ? '<span class="dot sug" title="Glia has a suggestion: open it">✦</span>' : ''}<button type="button" class="dot ag" aria-pressed="${!!e.agent}" title="${e.agent ? 'Dreamforge\'s agent may pick this: click to switch off' : 'Not offered to Dreamforge\'s agent: click to switch on'}" aria-label="Agent">●</button></div>
+    <div class="cap"><b>${esc(e.name)}</b><span>${esc(e.when || e.keywords || '')}</span></div></div>`;
+}
+
+async function toggleAgent(e) {
+  const on = !e.agent;
+  try { await post('/api/loras/video/update', { id:e.id, agent:on }); e.agent = on; paint(); } catch (err) { alert(err.message); }
+}
+
+// ---- the big preview ----
+function openView(id) { viewId = id; tryOn = null; renderView(); if (!$('view').open) $('view').showModal(); }
+function stepView(d) {
+  const i = shown.findIndex(x => x.id === viewId);
+  if (i < 0 || !shown.length || tryOn?.busy) return;
+  viewId = shown[(i + d + shown.length) % shown.length].id; tryOn = null; renderView();
+}
+
+// ---- the mini renderer: one picture of an example prompt with this LoRA loaded (POST /api/loras/try, a scratch playground on the server) ----
+const TRY_FAMILIES = ['krea2', 'h3_image', 'sdxl'];  // the others need a reference picture or a video
+let tryOn = null;  // { id, f, prompt, strength, seed, img, job, busy, msg, bad, t0 }
+function openTry(e, f) {
+  const mid = Math.round((Number(e.strength_min) + Number(e.strength_max)) / 2 * 100) / 100;
+  tryOn = { id:e.id, f, prompt:e[f] || '', strength:Number.isFinite(mid) ? mid : 1, seed:'', img:'', job:'', busy:false, msg:'', bad:false, t0:0 };
+  renderView();
+}
+// "Test with a character": her LoRA is loaded too and her trigger goes in front of the prompt (the server does both)
+const charsFor = e => e.category === 'character' ? [] : lib.loras.filter(x => x.category === 'character' && x.family === e.family);
+const tcOf = e => charsFor(e).find(x => x.id === localStorage.getItem('loraTestChar')) || null;
+function tcBlock(e) {
+  const cs = charsFor(e), c = tcOf(e);
+  if (!cs.length) return '';
+  return `<div class="blk"><h4>Test with a character</h4>
+    <select class="tchar" id="tchar" aria-label="Character for the test render"><option value="">No character</option>${cs.map(x => `<option value="${esc(x.id)}" ${c?.id === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+    ${c ? `<div class="tcrow"><div class="kw tctrig">${esc(c.keywords || 'no trigger words')}</div>${c.keywords ? '<button type="button" class="copy" id="tcopy">Copy trigger</button>' : ''}</div>
+      <p class="note" style="margin:0">${esc(c.name)} is loaded too (strength ${c.strength_max}); her trigger is put in front of the prompt.</p>` : ''}</div>`;
+}
+function renderTry(e) {
+  const v = $('view'), t = tryOn;
+  v.innerHTML = `<div class="vw try" data-cat="${esc(e.category)}"><div class="pic-side"><div id="tstage" class="stage"></div></div>
+    <div class="side"><button type="button" class="ico close" data-a="close" aria-label="Close">${ICON.x}</button>
+      <div><div class="tags"><span class="badge cat">Render</span><span class="badge">${esc(lib.families[e.family] || e.family)}</span></div>
+        <h2 class="t">${esc(e.name)}</h2></div>
+      <div class="blk"><h4>Prompt <span class="btns"><span class="saved" id="tsaved"></span></span></h4>
+        <textarea data-try="prompt" id="tp" rows="8" maxlength="4000" placeholder="The prompt for this render (saved to the example prompt as you leave the field)">${esc(t.prompt)}</textarea></div>
+      ${tcBlock(e)}
+      <div class="meta strg">strength <input type="text" class="ed num" inputmode="decimal" id="ts" value="${t.strength}" aria-label="Strength"> (${e.strength_min} … ${e.strength_max}) · seed <input type="text" class="ed num" inputmode="numeric" id="td" value="${esc(t.seed)}" placeholder="random" aria-label="Seed"></div>
+      <div class="foot"><button type="button" class="primary" id="tgo">Render</button><button type="button" id="tstop">Stop</button><button type="button" id="tpic" title="Replace this LoRA's picture with the result">Use as LoRA picture</button><span class="grow"></span><button type="button" id="tback">Back</button></div>
+      <p class="note" id="tmsg" aria-live="polite"></p>
+    </div></div>`;
+  $('tp').oninput = ev => { t.prompt = ev.target.value; };
+  $('ts').onchange = ev => { t.strength = ev.target.value.trim().replace(',', '.'); };
+  $('td').onchange = ev => { t.seed = ev.target.value.trim(); };
+  const tsel = $('tchar');
+  if (tsel) tsel.onchange = () => { localStorage.setItem('loraTestChar', tsel.value); t.prompt = $('tp').value; renderTry(e); };
+  if ($('tcopy')) $('tcopy').onclick = async ev => { const b = ev.currentTarget; try { await navigator.clipboard.writeText(tcOf(e)?.keywords || ''); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy trigger', 1200); } catch { b.textContent = 'No access'; } };
+  $('tgo').onclick = () => runTry(e);
+  $('tstop').onclick = () => post('/api/loras/try/stop', { job:t.job }).catch(() => {});
+  $('tpic').onclick = async () => {
+    try {
+      const data = await readPicture(await (await fetch(t.img)).blob());
+      await post('/api/loras/video/update', { id:e.id, picture:data });
+      t.msg = 'Set as the LoRA picture.'; t.bad = false; await refresh();
+    } catch (err) { t.msg = err.message; t.bad = true; if (tryOn === t) syncTry(e); }
+  };
+  $('tback').onclick = () => { tryOn = null; renderView(); };
+  $('tp').onchange = async () => {  // an edit goes straight back into the library entry it came from
+    const val = t.prompt.trim();
+    if (val === (e[t.f] ?? '')) return;
+    try { await post('/api/loras/video/update', { id:e.id, [t.f]:val }); e[t.f] = val; t.msg = ''; t.bad = false; $('tsaved').textContent = 'Saved'; setTimeout(() => { if ($('tsaved')) $('tsaved').textContent = ''; }, 1600); }
+    catch (err) { t.msg = err.message; t.bad = true; syncTry(e); }
+  };
+  v.querySelector('[data-a="close"]').onclick = () => v.close();
+  syncTry(e);
+}
+function syncTry(e) {
+  const t = tryOn; if (!t || !$('tstage')) return;
+  const secs = t.busy ? Math.round((Date.now() - t.t0) / 1000) : 0;
+  $('tstage').innerHTML = t.img ? `<img ${t.busy ? 'class="dim" ' : ''}src="${esc(t.img)}" alt="Result">`
+    : `${e.picture ? `<img class="dim" src="${PIC(e)}" alt="">` : `<div class="ph" aria-hidden="true">${esc((lib.categories[e.category] || '?')[0])}</div>`}${t.busy ? '' : '<p class="hint">Render to see this prompt with the LoRA loaded</p>'}`;
+  if (t.busy) $('tstage').insertAdjacentHTML('beforeend', `<img class="live" src="/api/job/${esc(t.job)}/preview?x=${Date.now()}" alt="" onerror="this.remove()"><p class="hint">Rendering … ${secs} s</p>`);
+  $('tgo').disabled = t.busy; $('tstop').hidden = !t.busy; $('tpic').hidden = !t.img || t.busy;
+  const n = $('tmsg'); n.textContent = t.msg || (t.seedUsed ? `Seed ${t.seedUsed}${t.took ? ` · ${t.took} s` : ''} · ${t.model}` : ''); n.className = 'note' + (t.bad ? ' bad' : '');
+}
+async function runTry(e) {
+  const t = tryOn; if (!t || t.busy) return;
+  t.busy = true; t.msg = ''; t.bad = false; t.t0 = Date.now(); syncTry(e);
+  try {
+    const strength = Number(String(t.strength).replace(',', '.'));
+    if (!Number.isFinite(strength)) throw new Error('Strength must be a number.');
+    const seed = t.seed === '' ? null : Number(t.seed);
+    if (seed !== null && !(Number.isInteger(seed) && seed > 0)) throw new Error('Seed: a whole number or empty.');
+    t.job = (await post('/api/loras/try', { lora:t.id, prompt:t.prompt, strength, seed, character:tcOf(e)?.id || '', background:true })).job;
+    for (;;) {
+      await new Promise(r => setTimeout(r, 3000));
+      const r = await fetch(`/api/job/${t.job}`); if (!r.ok) throw new Error('The server lost this render (restarted?).');
+      const j = await r.json();
+      if (j.state === 'done') { t.img = `${j.result.image}?v=${Date.now()}`; t.seedUsed = j.result.seed; t.took = j.result.seconds; t.model = j.result.model; break; }
+      if (j.state === 'error') throw new Error(j.error || 'Render failed.');
+      if (tryOn === t) syncTry(e);
+    }
+  } catch (err) { t.msg = err.message; t.bad = true; }
+  t.busy = false; if (tryOn === t) syncTry(e);
+}
+let holdView = false;  // while a field saves, paint() must not rebuild the preview under the cursor
+function renderView() {
+  const e = lib.loras.find(x => x.id === viewId), v = $('view');
+  if (!e) { if (v.open) v.close(); return; }
+  if (tryOn && tryOn.id === e.id) return renderTry(e);
+  const s = e.suggested, own = mansion(e), ro = own ? 'disabled' : '';  // a Mansion character: Mansion owns name, words, strength …
+  const area = (f, rows, ph, dis = ro) => `<textarea data-f="${f}" rows="${rows}" maxlength="${f === 'info' ? 20000 : f.startsWith('prompt') ? 4000 : 300}" placeholder="${esc(ph)}" ${dis}>${esc(e[f] ?? '')}</textarea>`;
+  const play = f => f.startsWith('prompt') && TRY_FAMILIES.includes(e.family) ? `<button type="button" class="copy play" data-play="${f}" title="Render this prompt with this LoRA" aria-label="Render this prompt">${ICON.play}</button>` : '';
+  const blk = (label, f, body, copy = false) => `<div class="blk"><h4>${label}${copy ? ` <span class="btns">${play(f)}<button type="button" class="copy" data-copy="${f}">Copy</button></span>` : ''}</h4>${body}</div>`;
+  v.innerHTML = `<div class="vw" data-cat="${esc(e.category)}"><div class="pic-side">
+      ${e.picture ? `<img src="${PIC(e)}" alt="${esc(e.name)}">` : `<div class="ph" aria-hidden="true">${esc((lib.categories[e.category] || '?')[0])}</div>`}
+      <button type="button" class="nav l" data-n="-1" aria-label="Previous">‹</button><button type="button" class="nav r" data-n="1" aria-label="Next">›</button>
+      <div class="picacts"><button type="button" class="ico" data-a="pic" title="Choose a picture, or drop one on this window" aria-label="Choose a picture">${ICON.imagePlus}</button>${e.picture ? `<button type="button" class="ico danger" data-a="picrm" title="Remove the picture" aria-label="Remove the picture">${ICON.trash}</button>` : ''}<input type="file" id="vpic" accept="image/png,image/jpeg,image/webp" hidden></div></div>
+    <div class="side"><button type="button" class="ico close" data-a="close" aria-label="Close">${ICON.x}</button>
+      <div><div class="tags"><select class="badge cat catsel" data-f="category" aria-label="Category" ${ro}>${Object.entries(lib.categories).filter(([k]) => k !== 'character' || e.link_key).map(([k, l]) => `<option value="${k}" ${k === e.category ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><span class="badge">${esc(lib.families[e.family] || e.family)}</span>${e.unclear ? '<span class="badge q">use unclear</span>' : ''}${e.missing ? '<span class="badge q">file missing</span>' : ''}</div>
+        <input type="text" class="t ed" data-f="name" maxlength="120" value="${esc(e.name)}" aria-label="Name" ${ro}>${e.label && e.label !== e.name ? `<div class="label">was: ${esc(e.label)}</div>` : ''}</div>
+      ${s ? `<div class="sug"><span><b>Suggested</b>${s.name ? `<br>name: ${esc(s.name)}` : ''}${s.when ? `<br>when: ${esc(s.when)}` : ''}</span><button type="button" class="primary" data-a="accept">Accept</button><button type="button" data-a="dismiss">Dismiss</button></div>` : ''}
+      ${blk('When to use', 'when', area('when', 2, 'One sentence the agent reads: when does a wish need this?'))}
+      ${blk('Trigger words', 'keywords', `<input type="text" class="ed kwi" data-f="keywords" maxlength="300" value="${esc(e.keywords ?? '')}" placeholder="none" ${ro}>`, true)}
+      ${blk('Example prompt', 'prompt', area('prompt', 3, 'A prompt that works with it (the Playground\'s +P puts it in)', ''), true)}
+      ${blk('Second example prompt (other motif)', 'prompt2', area('prompt2', 3, 'Another scene that shows the LoRA, so its range is visible', ''), true)}
+      ${blk('Notes', 'info', area('info', 3, 'What it does, what to avoid …'))}
+      <div class="meta strg">strength <input type="text" class="ed num" inputmode="decimal" data-f="strength_min" value="${e.strength_min}" aria-label="Strength min" ${ro}> … <input type="text" class="ed num" inputmode="decimal" data-f="strength_max" value="${e.strength_max}" aria-label="Strength max" ${ro}>${e.bytes ? ' · ' + gb(e.bytes) : ''}${own ? ' · managed in the Mansion tab' : ''}</div>
+      <div class="meta"><input type="url" class="ed" data-f="url" maxlength="500" value="${esc(e.url ?? '')}" placeholder="source link" aria-label="Source link" ${ro}>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener" style="color:var(--accent)">open ↗</a>` : ''}</div>
+      <div class="foot"><label class="agent" style="font-size:12.5px"><input type="checkbox" data-a="agent" ${e.agent ? 'checked' : ''}> Dreamforge's agent may pick it</label><span class="grow"></span><span class="saved" id="saved" aria-live="polite"></span>
+        ${own ? '' : `<button type="button" class="ico danger" data-a="del" title="Delete" aria-label="Delete">${ICON.trash}</button>`}</div>
+    </div></div>`;
+  const on = (sel, fn) => v.querySelectorAll(sel).forEach(b => b.onclick = fn);
+  const note = (t, bad) => { const n = $('saved'); if (!n) return; n.textContent = t; n.className = 'saved' + (bad ? ' bad' : ''); clearTimeout(note.t); if (!bad) note.t = setTimeout(() => { n.textContent = ''; }, 1600); };
+  const keep = async (patch, revert) => {  // one field saved the moment you leave it
+    try {
+      await post('/api/loras/video/update', { id:e.id, ...patch });
+      Object.assign(e, patch); holdView = true; try { paint(); } finally { holdView = false; }
+      if ('category' in patch) v.querySelector('.vw').dataset.cat = e.category;
+      note('Saved');
+    } catch (err) { note(err.message, true); revert?.(); }
+  };
+  v.querySelectorAll('[data-f]').forEach(el => {
+    const f = el.dataset.f;
+    el.onchange = () => {
+      const isNum = f.startsWith('strength'), val = isNum ? Number(el.value.trim().replace(',', '.')) : el.value.trim();
+      if (isNum && !Number.isFinite(val)) { note('A number, please', true); el.value = e[f]; return; }
+      if (f === 'name' && !val) { note('A LoRA needs a name', true); el.value = e.name; return; }
+      if (val === (e[f] ?? '')) return;
+      keep({ [f]: val }, () => { el.value = e[f] ?? ''; });
+    };
+    if (el.tagName === 'INPUT') el.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } };
+  });
+  const setPic = async data => { try { await post('/api/loras/video/update', { id:e.id, picture:data }); await refresh(); } catch (err) { note(err.message, true); } };
+  on('[data-n]', ev => stepView(+ev.currentTarget.dataset.n));
+  on('[data-a="close"]', () => v.close());
+  on('[data-a="pic"]', () => $('vpic').click());
+  on('[data-a="picrm"]', () => setPic(''));
+  $('vpic').onchange = async ev => { const f = ev.target.files[0]; if (f) setPic(await readPicture(f)); };
+  v.ondragover = ev => { if (![...(ev.dataTransfer?.types || [])].includes('Files')) return; ev.preventDefault(); v.classList.add('drop'); };
+  v.ondragleave = ev => { if (ev.target === v) v.classList.remove('drop'); };
+  v.ondrop = async ev => {
+    if (![...(ev.dataTransfer?.types || [])].includes('Files')) return;
+    ev.preventDefault(); v.classList.remove('drop');
+    const f = ev.dataTransfer.files[0];
+    if (f && /^image\/(png|jpeg|webp)$/.test(f.type)) setPic(await readPicture(f));
+  };
+  on('[data-a="del"]', () => { v.close(); askDelete(e); });
+  on('[data-a="accept"]', async () => { try { await post('/api/loras/video/update', { id:e.id, accept:true }); refresh(); } catch (err) { alert(err.message); } });
+  on('[data-a="dismiss"]', async () => { try { await post('/api/loras/video/update', { id:e.id, dismiss:true }); refresh(); } catch (err) { alert(err.message); } });
+  on('[data-play]', ev => openTry(e, ev.currentTarget.dataset.play));
+  on('[data-copy]', async ev => { const b = ev.currentTarget; try { await navigator.clipboard.writeText(e[b.dataset.copy] || ''); b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1200); } catch { b.textContent = 'No access'; } });
+  v.querySelector('[data-a="agent"]').onchange = async ev => { try { await post('/api/loras/video/update', { id:e.id, agent:ev.target.checked }); e.agent = ev.target.checked; holdView = true; try { paint(); } finally { holdView = false; } } catch (err) { ev.target.checked = !ev.target.checked; alert(err.message); } };
+}
+$('view').addEventListener('cancel', () => document.activeElement?.blur());  // Esc inside a field still saves it
+$('view').addEventListener('click', ev => { if (ev.target === $('view')) $('view').close(); });  // a click on the backdrop closes it
+document.addEventListener('keydown', ev => {
+  if ($('view').open) { if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) return; if (ev.key === 'ArrowLeft') stepView(-1); else if (ev.key === 'ArrowRight') stepView(1); return; }
+  if (ev.key === '/' && document.activeElement !== $('q') && !$('dlg').open) { ev.preventDefault(); $('q').focus(); }
+  if ((ev.key === 'Enter' || ev.key === ' ') && document.activeElement?.classList.contains('tile')) { ev.preventDefault(); document.activeElement.click(); }
+});
+$('q').oninput = ev => { query = ev.target.value; paint(); };
+
+// Upload: raw bytes to /api/upload (streams to disk), then the header probe, then the form.
+$('upload-btn').onclick = () => $('file').click();
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) upload(f); };
+function upload(file) {
+  if (!/\.safetensors$/i.test(file.name)) return alert('A .safetensors file, please.');
+  const dlg = $('dlg');
+  dlg.innerHTML = `<h3 style="margin:0 0 10px">Uploading ${esc(file.name)}</h3><div class="prog"><i id="bar"></i></div><p class="note" id="up-t">0 %</p>`;
+  dlg.showModal();
+  const xhr = new XMLHttpRequest();
+  xhr.open('POST', '/api/upload');
+  xhr.upload.onprogress = ev => { if (ev.lengthComputable) { const p = ev.loaded / ev.total * 100; $('bar').style.width = p + '%'; $('up-t').textContent = `${p.toFixed(0)} % of ${gb(ev.total)}`; } };
+  xhr.onerror = () => { $('up-t').innerHTML = '<span class="bad">Upload failed.</span>'; };
+  xhr.onload = async () => {
+    try {
+      const { id } = JSON.parse(xhr.responseText);
+      $('up-t').textContent = 'Reading the header …';
+      const probe = await post('/api/loras/video/probe', { upload_id:id });
+      openForm({ upload:{ id, name:file.name, probe } });
+    } catch (err) { $('up-t').innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+  };
+  xhr.send(file);
+}
+
+function readPicture(file) {
+  return new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(file); });
+}
+
+// One form for a new upload and for editing an entry.
+function openForm({ entry = null, upload = null }) {
+  const dlg = $('dlg'), detected = upload?.probe.family || null, v = entry || {};
+  const famPick = upload && !detected;
+  const defName = upload ? upload.name.replace(/\.safetensors$/i, '').replace(/[_-]+/g, ' ') : '';
+  let picture = null;  // undefined-ish: null = unchanged, '' = remove, data URL = new
+  dlg.innerHTML = `<form method="dialog" id="f">
+    <h3 style="margin:0">${entry ? 'Edit ' + esc(entry.name) : 'New LoRA'}</h3>
+    ${entry?.label && entry.label !== entry.name ? `<p class="note" style="margin:0">Before the rename: ${esc(entry.label)}</p>` : ''}
+    ${upload ? `<p class="note" style="margin:0">${esc(upload.name)} · ${gb(upload.probe.bytes)} · ${upload.probe.tensors} tensors · ${detected ? `header says <b>${esc(lib.families[detected])}</b>${upload.probe.slider ? ` · <b>slider</b>, made for ${upload.probe.slider[0]} … ${upload.probe.slider[1]}` : ''}` : '<span class="bad">the header does not say which model: pick one</span>'}</p>` : ''}
+    <label>Name<input type="text" name="name" required maxlength="120" value="${esc(v.name ?? defName)}"></label>
+    ${upload ? `<label>Model family<select name="family">${famPick ? '<option value="">Pick …</option>' : ''}${Object.entries(lib.families).map(([k, l]) => `<option value="${k}" ${k === (detected || fam) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="check" id="force-row" hidden><input type="checkbox" name="force"> Use my pick anyway (the header says otherwise)</label>` : `<p class="note" style="margin:0">Family: ${esc(lib.families[entry.family])}</p>`}
+    <div class="two"><label>Category (what it is for)<select name="category" required><option value="">Pick …</option>${Object.entries(lib.categories).filter(([k]) => k !== 'character' || v.link_key).map(([k, l]) => `<option value="${k}" ${k === (v.category ?? (upload?.probe.slider ? 'slider' : '')) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+      <label class="check" style="align-self:end"><input type="checkbox" name="agent" ${v.agent ? 'checked' : ''}> Dreamforge's agent may pick it</label></div>
+    <label>When to use it (one sentence the agent reads)<input type="text" name="when" maxlength="300" value="${esc(v.when ?? '')}" placeholder="e.g. she rides him facing away, seen from behind"></label>
+    <label>URL (where it came from)<input type="url" name="url" maxlength="500" value="${esc(v.url ?? '')}" placeholder="https://civitai.com/models/… or huggingface.co/…"></label>
+    <label>Keywords (trigger words)<input type="text" name="keywords" maxlength="300" value="${esc(v.keywords ?? '')}" placeholder="e.g. dr34ml4y style"></label>
+    <div class="two"><label>Recommended strength, min<input type="text" inputmode="decimal" name="strength_min" value="${v.strength_min ?? upload?.probe.slider?.[0] ?? 0.6}" placeholder="0–2 · negative = slider (±20)"></label>
+      <label>max<input type="text" inputmode="decimal" name="strength_max" value="${v.strength_max ?? upload?.probe.slider?.[1] ?? 1.0}" placeholder="0–2 · slider up to 20"></label></div>
+    <label>Prompt (a prompt that works with it; the Playground's +P puts it in)<textarea name="prompt" rows="3" style="min-height:0;height:auto" maxlength="4000" placeholder="e.g. kiri_8dc80, 1girl, solo, blue hair, bob cut, goggles on head …">${esc(v.prompt ?? '')}</textarea></label>
+    <label>Second example prompt (a different motif than the first)<textarea name="prompt2" rows="3" style="min-height:0;height:auto" maxlength="4000" placeholder="Another scene that shows the LoRA, so its range is visible …">${esc(v.prompt2 ?? '')}</textarea></label>
+    <label>Info (recommendations, notes)<textarea name="info" maxlength="20000" placeholder="What it does, prompts that work, what to avoid …">${esc(v.info ?? '')}</textarea></label>
+    ${upload?.probe.summary?.length ? `<details><summary class="note">What the file says</summary><dl>${upload.probe.summary.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('')}</dl></details>` : ''}
+    <p class="bad" id="err" style="margin:0" hidden></p>
+    <div class="picrow">
+      <img id="pic-prev" alt="" ${entry?.picture ? `src="/api/loras/video/picture/${encodeURIComponent(entry.id)}?v=${esc(entry.picture)}"` : 'hidden'}>
+      <button type="button" class="ico" id="pic-btn" title="Choose a picture, or drop one anywhere on this form" aria-label="Choose a picture">${ICON.imagePlus}</button>
+      <button type="button" class="ico danger" id="pic-rm" title="Remove the picture" aria-label="Remove the picture" ${entry?.picture ? '' : 'hidden'}>${ICON.trash}</button>
+      <input type="file" id="pic" accept="image/png,image/jpeg,image/webp" hidden>
+      <span class="grow"></span>
+      <button type="button" class="ico" id="cancel" title="${upload ? 'Discard' : 'Cancel'}" aria-label="${upload ? 'Discard' : 'Cancel'}">${ICON.x}</button>
+      <button type="submit" class="ico primary" id="save" title="${upload ? 'Add to library' : 'Save'}" aria-label="${upload ? 'Add to library' : 'Save'}">${ICON.check}</button>
+    </div>
+  </form>`;
+  if (!dlg.open) dlg.showModal();
+  const f = $('f');
+  const fam = f.elements.family;
+  if (fam) fam.onchange = () => { $('force-row').hidden = !(detected && fam.value && fam.value !== detected); };
+  $('pic-btn').onclick = () => $('pic').click();
+  $('pic').onchange = async e => { const file = e.target.files[0]; if (!file) return; picture = await readPicture(file); $('pic-prev').src = picture; $('pic-prev').hidden = false; $('pic-rm').hidden = false; };
+  $('pic-rm').onclick = () => { picture = ''; $('pic-prev').hidden = true; $('pic-rm').hidden = true; };
+  // drag and drop a picture anywhere on the form (also pasting works through the file button)
+  const take = async file => { if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return; picture = await readPicture(file); $('pic-prev').src = picture; $('pic-prev').hidden = false; $('pic-rm').hidden = false; };
+  const isFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
+  dlg.ondragover = ev => { if (!isFiles(ev)) return; ev.preventDefault(); dlg.classList.add('drop'); };
+  dlg.ondragleave = ev => { if (ev.target === dlg) dlg.classList.remove('drop'); };
+  dlg.ondrop = ev => { if (!isFiles(ev)) return; ev.preventDefault(); dlg.classList.remove('drop'); take(ev.dataTransfer.files[0]); };
+  $('cancel').onclick = () => dlg.close();  // an unused upload stays in the temp folder and is cleaned up with it
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    const num = x => Number(String(x).trim().replace(',', '.'));  // 0,5 and 0.5 both work
+    const body = { name:d.name, url:d.url, keywords:d.keywords, category:d.category, when:d.when, agent:!!d.agent, prompt:d.prompt, prompt2:d.prompt2, info:d.info, strength_min:num(d.strength_min), strength_max:num(d.strength_max), ...(picture !== null && { picture }) };
+    $('save').disabled = true; $('err').hidden = true;
+    $('save').classList.add('busy'); $('save').title = upload ? 'Checking and copying …' : 'Saving …';
+    try {
+      if (upload) await post('/api/loras/video/add', { ...body, upload_id:upload.id, filename:upload.name, family:d.family || null, force:!!d.force });
+      else await post('/api/loras/video/update', { ...body, id:entry.id });
+      dlg.close(); refresh();
+    } catch (err) {
+      $('err').textContent = err.message; $('err').hidden = false; $('save').disabled = false; $('save').classList.remove('busy');
+      if (/use anyway/i.test(err.message)) $('force-row').hidden = false;
+    }
+  };
+}
+
+async function askDelete(e) {
+  const dlg = $('dlg');
+  let used = [];
+  try { used = (await post('/api/loras/video/delete', { id:e.id })).used_by; } catch (err) { return alert(err.message); }
+  dlg.innerHTML = `<h3 style="margin:0 0 8px">Delete ${esc(e.name)}?</h3>
+    <p class="note">${used.length ? `<b class="bad">Used by ${used.length} Playground${used.length > 1 ? 's' : ''}</b> (${used.map(u => esc(u.title)).join(', ')}): those slots will be emptied. Clips already rendered keep their render info.` : 'No Playground uses it.'} The file (${gb(e.bytes)}) is removed from disk.</p>
+    <div class="row"><button type="button" class="ico" id="no" title="Cancel" aria-label="Cancel">${ICON.x}</button><button type="button" class="ico primary danger" id="yes" title="Delete" aria-label="Delete">${ICON.trash} Delete</button></div>`;
+  dlg.showModal();
+  $('no').onclick = () => dlg.close();
+  $('yes').onclick = async () => { try { await post('/api/loras/video/delete', { id:e.id, confirm:true }); dlg.close(); refresh(); } catch (err) { alert(err.message); } };
+}
+
+refresh();
+</script>
+</body>
+</html>

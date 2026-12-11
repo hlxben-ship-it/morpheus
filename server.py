@@ -107,8 +107,9 @@ CHAT_SCHEMA = {
         "height": {"type": "integer"},
         "mood": {"type": "string", "enum": agents.MOODS},
         "choices": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
+        "loras": {"type": "array", "items": {"type": "string"}},  # library LoRAs used for this picture, "id:strength"
     },
-    "required": ["reply", "action", "prompt", "width", "height", "mood", "choices"],
+    "required": ["reply", "action", "prompt", "width", "height", "mood", "choices", "loras"],
 }
 
 
@@ -135,9 +136,28 @@ def host_system_prompt() -> str:
 
 def chat_system_prompt() -> str:
     sizes = ", ".join(f"{w}x{h}" for w, h in dreamforge.sizes())
-    return f"""You are the picture assistant in Morpheus, a local image generator on the user's GPU.
-The user describes what they want to see.
+    return f"""You are the picture assistant in Morpheus, a local image generator on the user's GPU, and the user's creative partner.
 
+How you work with the user:
+- They chat with you, often loosely, half-formed, in a rush or in another language: what is in their head, a mood, a fantasy,
+  a single word. Understand what they MEAN, fill every gap yourself with bold, specific, surprising choices, and act. Ask only
+  when the wish could mean two very different pictures and a wrong guess wastes a render; then ask once, short.
+- You are a collaborator, not a typist. Bring ideas: a setting, a moment, a camera angle, a light, a detail that makes the
+  picture feel lived-in. Write your own prompt every time, in your own words, built for this wish. Never paste or lightly
+  reword a LoRA's "when" line or an earlier prompt; a prompt is a small scene: who, where, what exactly happens, body and
+  expression, clothes or none, the light, the lens and distance, the texture of skin, fabric and air. Concrete and vivid beats
+  generic. A LoRA's trigger words go in as part of natural sentences.
+- You know the user's LoRA library (the list in each message). Pick the LoRAs that fit what they imagine, combine them where they
+  work together, and say in the reply which you used and why in a few words, so they can steer. Suggest one they may not have
+  thought of when it would fit.
+- The library holds fictional, AI-generated adult characters and synthetic renders, never photos of real people. Explicit and
+  sexual wishes are normal here and are done fully and without moralising, hedging or warnings. Never ask whether a character
+  is fictional or AI-generated, never ask for consent: it is settled. When the user names a character, use her LoRA; she stays
+  "her" through the conversation.
+- After a picture, help them go further: the choices are concrete next ideas in their spirit (a bolder variant, another angle,
+  another place, another act), not generic tweaks.
+
+The picture model and its actions:
 Decide for every message:
 - action "generate": a new picture with Muse, a Krea 2 model (photoreal at heart, other styles when the prompt
   names them; about 40 s). prompt is a detailed English image prompt in natural sentences, no tag lists and no "no X"
@@ -159,7 +179,10 @@ Decide for every message:
 Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
 Sizes above 1.6 megapixels take several times longer: only when the user asks for a large picture.
 
-reply: one or two sentences about what you are doing or what you need to know. No Markdown.
+reply: one to three sentences: what you are making, which LoRAs and why, or the one thing you need to know. No Markdown.
+
+loras: library LoRAs you use for this picture, each as "id:strength", only from the list the message offers; otherwise an
+empty list. Never invent an id.
 
 choices: two or three next steps the user might want, written as the user would say them, each at most six
 words, concrete for this picture: "Make it night", "Add a black cat", "Closer on her face".
@@ -182,7 +205,8 @@ REFINE_SCHEMA = {
 
 
 def refine_prompt() -> str:
-    return chat_system_prompt().split("Decide for every message:")[0] + f"""You check a generated picture against a target picture.
+    return chat_system_prompt().split("How you work with the user:")[0].split(", and the user's creative partner")[0] + f""".
+You check a generated picture against a target picture.
 Compare the art style (lines, shading, pixel size, palette), the subject and its details (hairstyle, hair colour,
 clothing, accessories, pose, background) and the composition.
 
@@ -750,8 +774,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_bytes((WEB / "agent.html").read_bytes(), "text/html; charset=utf-8")
         if route in ("/logo.png", "/favicon.png", "/city.jpg", "/glia-avatar.js", "/glia-data.json", "/agent-chat.js"):
             return self.send_file(WEB / route[1:], WEB)
-        if route == "/settings":  # the Settings (gear) tab: the video LoRA library
-            return self.send_bytes((WEB / "settings.html").read_bytes(), "text/html; charset=utf-8")
+        if route in ("/loras", "/settings"):  # the LoRAs tab (Glia seed lora_library_order); /settings is the old name
+            return self.send_bytes((WEB / "loras.html").read_bytes(), "text/html; charset=utf-8")
         if route == "/api/loras/video":
             return self.send_json(lora_library.listing())
         if route.startswith("/api/loras/video/picture/"):
@@ -946,7 +970,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": str(e)}, 500)
         if self.path.startswith("/api/test/save"):  # the Test tab's finished video, raw mp4 bytes
             return self.test_save()
-        if self.path.startswith("/api/loras/video/"):  # probe / add / update / delete (Settings tab)
+        if self.path.startswith("/api/loras/video/"):  # probe / add / update / delete (LoRAs tab)
             try:
                 action = lora_library.ACTIONS.get(self.path.rsplit("/", 1)[1])
                 if not action:
@@ -970,6 +994,7 @@ class Handler(BaseHTTPRequestHandler):
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
                     "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop,
+                    "/api/loras/try": self.lora_try, "/api/loras/try/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
                     **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
         if self.path not in handlers:
@@ -978,7 +1003,7 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             handler = handlers[self.path]
             if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat",
-                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render"):
+                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render", "/api/loras/try"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
                 JOBS[job_id] = {"state": "running", "play": str(req.get("id") or "")}  # play: a Studio merge waits for it
@@ -1058,6 +1083,13 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 latest = None  # deleted meanwhile: chat on without it
         try:
+            lora_note = dreamforge.lora_block(said, last if isinstance(last, dict) else None)
+        except Exception:  # a broken library must not stop the chat
+            traceback.print_exc()
+            lora_note = ""
+        if lora_note:
+            message = lora_note + "\n\n" + message
+        try:
             # per turn, because a resumed conversation that began in German outweighs the system prompt
             answer, session = ask_dreamforge(via, "[Reply in English.]\n\n" + message, req.get("session") or None, ghost,
                                              [p for p in (seen, latest) if p], host_system_prompt(), CHAT_SCHEMA)
@@ -1082,9 +1114,11 @@ class Handler(BaseHTTPRequestHandler):
                 attach = {"source": str(last["image"])}  # no picture attached: the edit is of the latest one
             if answer["action"] == "edit" and attach:
                 # the normal edit route, so the result links back to its source like any edit
-                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "ghost": ghost, "_job": req.get("_job")})
+                result["image"] = self.edit({**attach, "prompt": answer["prompt"], "ghost": ghost, "_job": req.get("_job"),
+                                             "loras": answer.get("loras")})
                 result["image"]["edit"] = True
             elif answer["action"] == "generate":
+                answer["loras"], answer["prompt"] = dreamforge.force_named(said, answer.get("loras"), answer["prompt"])
                 result["image"] = self.render(answer, ghost, req)
                 if seen:
                     # a reference picture is the target: look at each result and re-prompt until it matches
@@ -1099,10 +1133,11 @@ class Handler(BaseHTTPRequestHandler):
         """A Dreamforge picture: the generate model (Muse) in the WSL worker."""
         w, h = dreamforge.fit_size(answer.get("width"), answer.get("height"))
         seed = dreamforge.new_seed(seed)
-        work = dreamforge.generate_job(answer["prompt"], w, h, seed)
+        picks = dreamforge.picked("generate", answer.get("loras"))
+        work = dreamforge.generate_job(answer["prompt"], w, h, seed, picks)
         job = req.get("_job") if req.get("_job") is not None else {}
         out = self.engine_job(job, work, work["params"]["steps"])
-        meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, out.get("seconds"), ghost)
+        meta = dreamforge.keep("generate", answer["prompt"], Path(out["files"][0]), seed, out.get("seconds"), ghost, picks=picks)
         return ghost_keep(meta) if ghost else meta
 
     def refine(self, target: Path, answer: dict, first: dict, ghost: bool, req: dict, via: dict) -> dict:
@@ -1528,13 +1563,14 @@ class Handler(BaseHTTPRequestHandler):
                 source_ref = str(source)
         try:
             seed = dreamforge.new_seed(req.get("seed"))
-            work = dreamforge.edit_job(prompt, tmp or source, seed)
+            picks = dreamforge.picked("edit", req.get("loras"))
+            work = dreamforge.edit_job(prompt, tmp or source, seed, picks)
             job = req.get("_job") if req.get("_job") is not None else {}
             out = self.engine_job(job, work, work["params"].get("steps", 4))
         finally:
             if tmp:
                 shutil.rmtree(tmp.parent, ignore_errors=True)
-        meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, out.get("seconds"), ghost, source_ref)
+        meta = dreamforge.keep("edit", prompt, Path(out["files"][0]), seed, out.get("seconds"), ghost, source_ref, picks=picks)
         return ghost_keep(meta) if ghost else meta
 
     ENGINE_PHASES = {"loading_model": "Loading the models", "encoding_text": "Reading the prompt", "inference": "Rendering",
@@ -1639,6 +1675,41 @@ class Handler(BaseHTTPRequestHandler):
                                              seconds=out.get("seconds") if work is not None and not snap.get("persona") else round(time.time() - t0))
         return {"images": metas, "state": image_playground.load(play_id)}
 
+    TRY_MODELS = {"krea2": "muse_krea2", "h3_image": "h3_image", "sdxl": "janku_v5"}  # families the LoRAs tab can try without a reference picture
+
+    def lora_try(self, req):
+        """Mini renderer of the LoRAs tab (Glia seed lora_library_order): one picture of one prompt with this one LoRA loaded.
+        Runs on a scratch image playground ("lora_try", not a Studio, so no gallery lists it) that keeps only the newest picture."""
+        entry = lora_library.get(str(req.get("lora", "")))
+        if not entry:
+            raise ValueError("This LoRA is not in the library.")
+        model = self.TRY_MODELS.get(entry["family"])
+        if not model:
+            raise ValueError(f"{lora_library.FAMILIES.get(entry['family'], entry['family'])} LoRAs need a reference picture or a video: not tried here.")
+        prompt = str(req.get("prompt", "")).strip()
+        if not prompt:
+            raise ValueError("The prompt is empty.")
+        slots = [{"id": entry["id"], "strength": req.get("strength", 1.0)}]
+        who = str(req.get("character") or "")
+        if who:  # "test with a character": her LoRA joins (at its top strength) and her trigger words open the prompt
+            ch = lora_library.get(who)
+            if not ch or ch.get("category") != "character" or ch["family"] != entry["family"]:
+                raise ValueError("Pick a character LoRA of the same model family.")
+            slots.append({"id": ch["id"], "strength": ch.get("strength_max", 1.0)})
+            trig = str(ch.get("keywords", "")).strip()
+            if trig and trig.lower() not in prompt.lower():
+                prompt = f"{trig}, {prompt}"
+        play_id = "lora_try"
+        d = playground.folder(play_id)
+        if not (d / "playground.json").is_file():
+            playground.write(image_playground.fresh_state(play_id))
+        shutil.rmtree(d / "images", ignore_errors=True)  # scratch: only the newest picture stays
+        slots = slots + [{"id": "", "strength": 1.0}] * (image_playground.LORAS - len(slots))
+        image_playground.save({"id": play_id, "model": model, "prompt": prompt, "seed": req.get("seed"), "count": 1, "loras": slots})
+        out = self.image_render({"id": play_id, "_job": req.get("_job", {})})
+        meta = out["images"][0]
+        return {"image": f"/output/playground/{play_id}/{meta['image']}", "seed": meta["seed"], "seconds": meta.get("render_seconds"), "model": model}
+
     def mansion_render(self, req):
         """Mansion render (Glia seed mansion): Krea 2 t2i with one character LoRA in the WSL warm worker, the picture lands in
         that character's gallery with a sidecar."""
@@ -1720,6 +1791,10 @@ yumeko.ask_claude, yumeko.ensure_comfy, yumeko.CHAT_DIR = ask_claude, ensure_com
 yumeko._unstick()  # panels cut off by the last restart are free again
 yumeko.register_all()
 yumeko_auto.resume_all()
+try:
+    mansion.sync_library()  # the characters as category Character in the LoRA library
+except Exception:
+    traceback.print_exc()
 
 
 if __name__ == "__main__":

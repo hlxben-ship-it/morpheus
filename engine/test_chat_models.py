@@ -15,7 +15,7 @@ import server
 
 KEY = "sk-or-v1-secret"
 GROK = {"id": "x-ai/grok-4.3", "label": "Grok 4.3"}
-GOOD = {"reply": "ok", "action": "generate", "prompt": "a flower", "width": 1024, "height": 1024, "mood": "happy", "choices": []}
+GOOD = {"reply": "ok", "action": "generate", "prompt": "a flower", "width": 1024, "height": 1024, "mood": "happy", "choices": [], "loras": []}
 
 
 def said(answer, **choice):

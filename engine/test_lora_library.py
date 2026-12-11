@@ -45,7 +45,7 @@ class LibraryTest(unittest.TestCase):
 
     def add(self, keys=H3_KEYS, name="Dream", payload=b"x" * 64, **kw):
         return lib.add({"upload_id": self.upload(name.replace(" ", "_") + str(len(payload)), keys, payload), "name": name,
-                        "keywords": "dr34m", "info": "long notes", "strength_min": 0.6, "strength_max": 0.9, **kw})
+                        "keywords": "dr34m", "info": "long notes", "strength_min": 0.6, "strength_max": 0.9, "category": "act", **kw})
 
     def test_detect_family(self):
         self.assertIsNone(lib.detect_family(REMOVED_KEYS))
@@ -106,15 +106,15 @@ class LibraryTest(unittest.TestCase):
 
     def test_slider_range_below_zero(self):  # a negative min marks a slider LoRA (ai-toolkit sliders ship ±15)
         for lo, hi in ((-1.5, 1.5), (-15, 15), (-20, 20)):
-            e = lib.clean_props({"name": "Size slider", "strength_min": lo, "strength_max": hi})
+            e = lib.clean_props({"name": "Size slider", "category": "slider", "strength_min": lo, "strength_max": hi})
             self.assertEqual((e["strength_min"], e["strength_max"]), (lo, hi))
             self.assertTrue(lib.is_slider(e))
             self.assertEqual(lib.strength_bounds(e), (-20, 20))
         for lo, hi in ((-21, 1), (-1, 21), (-1, -2)):
             with self.assertRaisesRegex(ValueError, "Slider range"):
-                lib.clean_props({"name": "x", "strength_min": lo, "strength_max": hi})
+                lib.clean_props({"name": "x", "category": "act", "strength_min": lo, "strength_max": hi})
         with self.assertRaisesRegex(ValueError, "Strength range"):  # a normal LoRA stays 0…2
-            lib.clean_props({"name": "x", "strength_min": 0.5, "strength_max": 2.5})
+            lib.clean_props({"name": "x", "category": "act", "strength_min": 0.5, "strength_max": 2.5})
         self.assertEqual(lib.strength_bounds({"strength_min": 0.6}), (0.0, 2.0))
 
     def test_slider_range_from_file_metadata(self):  # penis_size_krea2_v2: ZImageSliderTool writes the public range
@@ -165,6 +165,125 @@ class LibraryTest(unittest.TestCase):
         loras = playground.load(pg["id"])["loras"]
         self.assertEqual([l["id"] for l in loras], ["", ""])
         self.assertEqual(playground.snapshot(pg["id"])["loras"], [])
+
+    # ---- seed lora_library_order: categories, migration, the agent's search and pick ----
+    def test_category_is_required(self):
+        with self.assertRaisesRegex(ValueError, "Pick a category"):
+            self.add(category="")
+        with self.assertRaisesRegex(ValueError, "Pick a category"):
+            self.add(category="porn")
+        e = self.add()
+        self.assertEqual(lib.update({"id": e["id"], "name": "Dream 2"})["category"], "act")  # an update keeps the old one
+        with self.assertRaisesRegex(ValueError, "Pick a category"):
+            lib.update({"id": e["id"], "category": ""})
+
+    def seed_entries(self, rows):
+        items = []
+        for i, (name, family, kw) in enumerate(rows):
+            (self.tmp / "lib" / family).mkdir(parents=True, exist_ok=True)
+            f = self.tmp / "lib" / family / f"e{i}.safetensors"
+            f.write_bytes(b"x")
+            items.append({"id": f"e{i}", "name": name, "family": family, "file": f.name, "keywords": "", "info": "", "strength_min": 0.6,
+                          "strength_max": 1.0, "picture": None, **kw})
+        lib.write_entries(items)
+
+    def test_migration_sorts_strips_and_backs_up(self):
+        self.seed_entries([("Act: Missionary Position", "krea2", {"info": "Classic missionary. More text."}),
+                           ("Slider: Detail", "krea2", {"strength_min": -4, "strength_max": 4}),
+                           ("Look: Underboob", "krea2", {}), ("Solo: Fingering", "krea2", {}),
+                           ("MysticXXX KREA2 v4", "krea2", {}), ("snofs krea v1 6", "krea2", {}),
+                           ("Anything2Real", "qwen_edit", {}), ("Qwen Lightning 4step", "qwen_edit", {}),
+                           ("Kiri", "sdxl", {"link_key": "yumeko-1", "linked": "x"})])
+        self.assertEqual(lib.migrate_categories(), 9)
+        got = {e["name"]: e for e in lib.entries()}
+        self.assertEqual([got[n]["category"] for n in ("Missionary Position", "Detail", "Underboob", "Fingering")], ["act", "slider", "style", "act"])
+        self.assertEqual(got["Missionary Position"]["label"], "Act: Missionary Position")  # the old name stays
+        self.assertEqual(got["Missionary Position"]["suggested"]["when"], "Classic missionary.")
+        self.assertEqual(got["MysticXXX KREA2 v4"]["category"], "concept")
+        self.assertEqual(got["MysticXXX KREA2 v4"]["suggested"]["name"], "MysticXXX · general NSFW base")
+        self.assertTrue(got["snofs krea v1 6"]["unclear"])
+        self.assertEqual((got["Anything2Real"]["category"], got["Anything2Real"]["agent"]), ("tool", True))
+        self.assertFalse(got["Qwen Lightning 4step"]["agent"])  # the built-in one is never the agent's choice
+        self.assertEqual(got["Kiri"]["category"], "character")
+        self.assertTrue(got["Detail"]["agent"] and not got["Kiri"]["agent"])
+        self.assertTrue(list((self.tmp / "lib").glob("library.json.bak-*")))
+        self.assertEqual(lib.migrate_categories(), 0)  # once
+        self.assertEqual(len(list((self.tmp / "lib").glob("library.json.bak-*"))), 1)
+        self.assertTrue(all(e.get("category") in lib.CATEGORIES for e in lib.entries()))  # nothing left without one
+
+    def test_accept_and_dismiss_suggestion(self):
+        self.seed_entries([("Act: Piledriver", "krea2", {"info": "Piledriver pose."}), ("MysticXXX KREA2 v4", "krea2", {})])
+        lib.migrate_categories()
+        e = lib.update({"id": "e1", "accept": True})
+        self.assertEqual(e["name"], "MysticXXX · general NSFW base")
+        self.assertNotIn("suggested", e)
+        d = lib.update({"id": "e0", "dismiss": True})
+        self.assertEqual((d["name"], d["when"]), ("Piledriver", ""))
+        self.assertNotIn("suggested", d)
+
+    def test_candidates_pass_and_block(self):
+        self.seed_entries([("Missionary Position", "krea2", {"category": "act", "agent": True, "keywords": "missionary position", "when": "she lies on her back"}),
+                           ("Rimjob", "krea2", {"category": "act", "agent": True, "keywords": "pov_rimjob"}),
+                           ("MysticXXX base", "krea2", {"category": "concept", "agent": True}),
+                           ("Off for agent", "krea2", {"category": "act", "agent": False, "keywords": "missionary"}),
+                           ("Qwen thing", "qwen_edit", {"category": "tool", "agent": True, "keywords": "missionary"})])
+        got = [e["name"] for e in lib.candidates("a woman in missionary position on a bed", "krea2")]
+        self.assertEqual(got[0], "Missionary Position")           # pass: the trigger is in the wish
+        self.assertIn("MysticXXX base", got)                      # a Concept always gets its place
+        self.assertNotIn("Off for agent", got)                    # block: switched off for the agent
+        self.assertNotIn("Qwen thing", got)                       # block: another family
+        self.assertNotIn("Rimjob", got)                           # block: no match
+        (self.tmp / "lib" / "krea2" / "e0.safetensors").unlink()
+        self.assertNotIn("Missionary Position", [e["name"] for e in lib.candidates("missionary position", "krea2")])  # block: file gone
+        self.assertEqual(lib.candidates("anything", "sdxl"), [])
+
+    def test_a_named_person_is_never_crowded_out(self):
+        acts = [(f"Act {i}", "krea2", {"category": "act", "agent": True, "keywords": f"trig{i} bites penis", "when": "bites penis"}) for i in range(6)]
+        self.seed_entries(acts + [("Helena", "krea2", {"category": "character", "agent": True, "keywords": "rlyhelena"}),
+                                  ("Aria Vale", "krea2", {"category": "character", "agent": True, "keywords": "ar1a"}),
+                                  ("Mira", "krea2", {"category": "character", "agent": False, "keywords": "m1ra"}),
+                                  ("Base", "krea2", {"category": "concept", "agent": True})])
+        got = [e["name"] for e in lib.candidates("Helena in black lingerie bites penis trig0 trig1 trig2 trig3", "krea2")]
+        self.assertEqual(got[0], "Helena")                        # pass: named, first, although six acts out-score her
+        self.assertEqual(len(got), 6)
+        self.assertNotIn("Aria Vale", got)                        # block: a person nobody named is not offered
+        self.assertEqual([e["name"] for e in lib.candidates("Aria draws bites penis", "krea2")][:1], ["Aria Vale"])  # first word is enough
+        self.assertNotIn("Mira", [e["name"] for e in lib.candidates("Mira bites penis", "krea2")])  # block: agent switched off
+        self.assertNotIn("Helena", [e["name"] for e in lib.candidates("Helenas cat bites penis", "krea2")])  # a word, not a prefix
+
+    def test_prompt_block(self):
+        self.seed_entries([("Missionary Position", "krea2", {"category": "act", "agent": True, "keywords": "missionary position", "when": "on her back"}),
+                           ("Edit thing", "qwen_edit", {"category": "tool", "agent": True, "keywords": "angle"})])
+        text = lib.prompt_block("missionary position from the side", {"generate": "krea2", "edit": "qwen_edit"})
+        self.assertIn('For action "generate"', text)
+        self.assertIn("id=e0 | Act | Missionary Position | trigger words: missionary position | when: on her back | strength 0.6..1.0", text)
+        self.assertIn('For action "edit"', text)  # the whole library is on offer, matched or not
+        self.assertIn("The rest of the library:\n- id=e1 | Tool | Edit thing", text)
+        self.assertIn("Best matches for this wish:\n- id=e0", text)
+        self.assertIn("id=e0", lib.prompt_block("a red apple", {"generate": "krea2"}))   # no word in common: still listed, in the rest
+        self.assertEqual(lib.prompt_block("a red apple", {"generate": "sdxl"}), "")      # block: a family with no entries
+        self.assertIn("A Character entry is a specific person", text)   # the rule that makes the agent use a named person's LoRA
+
+    def test_sticky_person_stays_on_offer(self):
+        self.seed_entries([("Helena", "krea2", {"category": "character", "agent": True, "keywords": "rlyhelena"}),
+                           ("Base", "krea2", {"category": "concept", "agent": True})])
+        none = lib.prompt_block("she again, from behind", {"generate": "krea2"})
+        self.assertNotIn("Best matches for this wish:\n- id=e0", none)                       # block: nobody named, not offered first
+        self.assertIn("id=e0 | Character | Helena | trigger words: rlyhelena", lib.prompt_block("she again", {"generate": "krea2"}, ("e0",)))  # pass: sticky
+        self.assertIn("Best matches for this wish:\n- id=e0", lib.prompt_block("she again", {"generate": "krea2"}, ("e0",)))
+
+    def test_pick_valid_clamps(self):
+        self.seed_entries([("A", "krea2", {"category": "act", "agent": True, "strength_min": 0.6, "strength_max": 1.0}),
+                           ("A2", "krea2", {"category": "act", "agent": True}), ("B", "krea2", {"category": "body", "agent": True}),
+                           ("C", "krea2", {"category": "concept", "agent": True}), ("D", "krea2", {"category": "style", "agent": True}),
+                           ("S1", "krea2", {"category": "slider", "agent": True, "strength_min": -4, "strength_max": 8}),
+                           ("Off", "krea2", {"category": "pose", "agent": False}), ("Q", "qwen_edit", {"category": "tool", "agent": True})])
+        out = lib.pick_valid(["e0:5", "e1:1", "e2:0.1", "e3", "e4", "e5:99", "e6", "e7", "nope", {"id": "e0"}], "krea2")
+        self.assertEqual([p["id"] for p in out], ["e0", "e2", "e3", "e5"])       # one per category, max 3 plain, slider extra
+        self.assertEqual({p["id"]: p["strength"] for p in out}, {"e0": 1.0, "e2": 0.6, "e3": 1.0, "e5": 8.0})  # clamped into each range
+        self.assertTrue(all(p["path"].endswith(".safetensors") for p in out))
+        self.assertEqual(lib.pick_valid(None, "krea2"), [])
+        self.assertEqual(lib.pick_valid(["e7"], "krea2"), [])                  # wrong family
 
 
 if __name__ == "__main__":

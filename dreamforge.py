@@ -6,6 +6,7 @@ of it. Results land in output/ with a sidecar, like every gallery picture.
 """
 import json
 import random
+import re
 import time
 from pathlib import Path
 
@@ -73,21 +74,39 @@ def fit_size(width, height) -> tuple:
     return im.closest_size(sizes(), width, height)
 
 
-def generate_job(prompt: str, width: int, height: int, seed: int) -> dict:
+def families() -> dict:
+    """The LoRA family each chat action renders with."""
+    cfg = config()
+    return {"generate": im.get(cfg["generate"])["family"], "edit": im.get(cfg["edit"])["family"]}
+
+
+def lora_block(wish: str, last=None) -> str:
+    """last: the session's latest picture (its sidecar); a person it was rendered with stays on offer for "she", "again"."""
+    sticky = tuple(p["id"] for p in (last or {}).get("loras") or [] if _is_character(p["id"]))
+    return lora_library.prompt_block(wish, families(), sticky)
+
+
+def picked(role: str, picks) -> list:
+    """The agent's LoRA picks for an action, made safe, as the worker takes them (path, strength) plus names for the sidecar."""
+    return lora_library.pick_valid(picks, families()[role])
+
+
+def generate_job(prompt: str, width: int, height: int, seed: int, picks=None) -> dict:
     m = im.get(config()["generate"])
     params = {"prompt": prompt, "negative": "", "width": width, "height": height, "seed": seed, **im.defaults(m),
-              "loras": built_in_loras(m)}
+              "loras": built_in_loras(m) + [{"path": p["path"], "strength": p["strength"]} for p in picks or []]}
     if m.get("checkpoint"):  # Krea 2: which finetune
         params["checkpoint"] = m["checkpoint"]
     return {"kind": "image", "family": m["family"], "count": 1, "params": params}
 
 
-def edit_job(prompt: str, source: Path, seed: int) -> dict:
+def edit_job(prompt: str, source: Path, seed: int, picks=None) -> dict:
     m = im.get(config()["edit"])
     with Image.open(source) as img:
         w, h = morpheus.edit_size(*img.size)
     params = {"prompt": prompt, "negative": "", "width": w, "height": h, "seed": seed, **im.defaults(m),
-              "images": [str(Path(source).resolve())], "loras": built_in_loras(m)}
+              "images": [str(Path(source).resolve())],
+              "loras": built_in_loras(m) + [{"path": p["path"], "strength": p["strength"]} for p in picks or []]}
     return {"kind": "image", "family": m["family"], "count": 1, "params": params}
 
 
@@ -95,7 +114,7 @@ def new_seed(seed=None) -> int:
     return int(seed) if seed is not None and str(seed).strip() else random.randrange(1, SEED_MAX)
 
 
-def keep(role: str, prompt: str, file: Path, seed: int, seconds, ghost: bool, source_ref=None) -> dict:
+def keep(role: str, prompt: str, file: Path, seed: int, seconds, ghost: bool, source_ref=None, picks=None) -> dict:
     """The worker's PNG as a gallery picture (output/ + sidecar), or for ghost mode held in memory only."""
     img = Image.open(file).convert("RGB")
     key = KEYS[role]
@@ -103,9 +122,37 @@ def keep(role: str, prompt: str, file: Path, seed: int, seconds, ghost: bool, so
     meta = {"image": f"{name}_raw.png", "raw": f"{name}_raw.png", "prompt": prompt, "style": "none", "model": key,
             "width": img.width, "height": img.height, "seed": seed, "seconds": seconds,
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
+    if picks:  # which library LoRAs the agent used, for the sidecar and the gallery
+        meta["loras"] = [{"id": p["id"], "name": p["name"], "strength": p["strength"]} for p in picks]
     if role == "edit":
         meta["source"] = source_ref
     try:
         return morpheus.keep(meta, img, img, morpheus.OUTPUT, name, ghost)
     finally:
         Path(file).unlink(missing_ok=True)
+
+
+def force_named(wish: str, picks, prompt: str) -> tuple:
+    """A Character the wish names is always rendered with her LoRA, whatever the chat model picked: her id joins the picks
+    and her trigger word the prompt. Returns (picks, prompt)."""
+    picks = [p for p in (picks if isinstance(picks, list) else [])]
+    have = {str(p).partition(":")[0].strip() if isinstance(p, str) else str((p or {}).get("id", "")) for p in picks}
+    low, family = str(wish or "").lower(), families()["generate"]
+    for e in lora_library.entries():
+        if e.get("category") != "character" or e.get("family") != family or not e.get("agent"):
+            continue
+        if not lora_library.file_path(e).is_file() or not lora_library.names_person(e, low):
+            continue
+        if e["id"] not in have:
+            picks = [p for p in picks if not _is_character(p)] + [f"{e['id']}:{e.get('strength_max', 1.0)}"]
+            have.add(e["id"])
+        trig = re.split(r"[,;\n]", e.get("keywords", ""))[0].strip()
+        if trig and trig.lower() not in prompt.lower():
+            prompt = f"{trig}, {prompt}"
+    return picks, prompt
+
+
+def _is_character(pick) -> bool:
+    pid = str(pick).partition(":")[0].strip() if isinstance(pick, str) else str((pick or {}).get("id", ""))
+    e = lora_library.get(pid)
+    return bool(e and e.get("category") == "character")

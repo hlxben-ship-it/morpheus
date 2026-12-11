@@ -45,6 +45,7 @@ SDXL = ["lora_unet_input_blocks_1_0_emb_layers_1.lora_down.weight"]
 
 with tempfile.TemporaryDirectory() as tmp:
     mansion.DIR = Path(tmp) / "mansion"
+    lora_library.DIR = Path(tmp) / "lib"  # the characters are linked into the LoRA library: never the real one
 
     # import gate
     sd = fake_lora(SDXL)
@@ -61,6 +62,13 @@ with tempfile.TemporaryDirectory() as tmp:
     check("add: triggers split + deduped", c["triggers"] == ["ar1a", "red coat"])
     check("add: strength clamped, bad model → Muse default", c["strength"] == 1.5 and c["model"] == "muse_krea2")
     check("add: file + cover in the store", (mansion.folder(c["id"]) / "lora.safetensors").is_file() and c["cover"] == "cover.png")
+    lib = [e for e in lora_library.entries() if e.get("link_key") == f"mansion-{c['id']}"]
+    check("library: the character shows as Character, krea2, agent off, triggers as keywords",
+          len(lib) == 1 and (lib[0]["category"], lib[0]["family"], lib[0]["agent"], lib[0]["keywords"]) == ("character", "krea2", False, "ar1a, red coat"))
+    check("library: the character carries a 'when' that names her", "Aria Vale" in lib[0]["when"] and "specific person" in lib[0]["when"])
+    check("library: the entry points at the Mansion file", lora_library.file_path(lib[0]) == mansion.folder(c["id"]) / "lora.safetensors")
+    check("library: a Character cannot be added by hand", raises(lambda: lora_library.clean_props({"name": "X", "category": "character"}), "Mansion tab"))
+    check("library: the Mansion entry may keep its category", lora_library.clean_props({"name": "X"}, lib[0])["category"] == "character")
     check("state: lists the character", [x["id"] for x in mansion.state()["characters"]] == [c["id"]])
     check("state: Muse first and default", mansion.state()["default_model"] == "muse_krea2" and [m["id"] for m in mansion.models()] == ["muse_krea2", "lustify_krea2"])
     check("models: no reference-picture params", all("ref_scale" not in m["params"] for m in mansion.models()))
@@ -104,7 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
           and px[1]["path"].endswith("film.safetensors") and px[2]["strength"] == 0.6)
     check("extra: empty slots skipped", mansion.snapshot({**base, "loras": [{"id": ""}, {"id": "glow"}]})["loras"] == [{"id": "glow", "name": "Glow", "strength": 1.0}])
     check("extra: none given = no extras", mansion.snapshot(base)["loras"] == [] and len(mansion.worker_job(mansion.snapshot(base))["params"]["loras"]) == 1)
-    check("extra: a third slot ignored", len(mansion.snapshot({**base, "loras": [{"id": "film"}, {"id": "glow"}, {"id": "old"}]})["loras"]) == 2)
+    check("extra: slots beyond EXTRA ignored", len(mansion.snapshot({**base, "loras": [{"id": "film"}, {"id": "glow"}, {"id": "size"}, {"id": "old"}]})["loras"]) == mansion.EXTRA == 3)
     check("extra: other family refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "old"}]}), "not a Krea 2"))
     check("extra: missing file refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "gone"}]}), "missing"))
     check("extra: unknown id refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "nope"}]}), "gone from the library"))
@@ -129,11 +137,37 @@ with tempfile.TemporaryDirectory() as tmp:
     mansion.remove_picture({"id": c["id"], "file": meta["file"]})
     check("remove_picture: gone with its sidecar", mansion.gallery(c["id"]) == [] and not list((mansion.folder(c["id"]) / "gallery").iterdir()))
 
+    # Add to Mansion (seed mansion_add): a Dreamforge picture made with her LoRA is copied into her gallery
+    import morpheus  # noqa: E402
+    out = Path(tmp) / "output"; out.mkdir(); morpheus.OUTPUT = out
+    lid = mansion.lib_id(c["id"])
+    check("adopt: the character has a library id", bool(lid) and mansion.state()["characters"][0]["lora_id"] == lid)
+    (out / "a_raw.png").write_bytes(b"\x89PNG fake")
+    (out / "a.json").write_text(json.dumps({"image": "a_raw.png", "prompt": "ar1a on a balcony", "model": "muse-krea2", "width": 832, "height": 1216,
+                                           "seed": 7, "loras": [{"id": lid, "name": "Aria Vale", "strength": 0.9}]}), encoding="utf-8")
+    (out / "b_raw.png").write_bytes(b"\x89PNG fake")
+    (out / "b.json").write_text(json.dumps({"image": "b_raw.png", "prompt": "x", "model": "muse-krea2", "width": 8, "height": 8, "seed": 1, "loras": []}), encoding="utf-8")
+    r = mansion.adopt({"character": c["id"], "image": "a_raw.png"})
+    g = mansion.gallery(c["id"])
+    check("adopt: copied into the gallery with a Mansion-shaped sidecar", r["added"] and len(g) == 1 and g[0]["source"] == "dreamforge"
+          and g[0]["model"]["id"] == "muse_krea2" and g[0]["size"] == "832x1216" and g[0]["strength"] == 0.9 and (out / "a_raw.png").is_file())
+    check("adopt: twice makes no duplicate", mansion.adopt({"character": c["id"], "image": "a_raw.png"})["added"] is False and len(mansion.gallery(c["id"])) == 1)
+    check("state: lists what is adopted", mansion.state()["characters"][0]["adopted"] == ["a_raw.png"])
+    check("adopt: picture without her LoRA refused", raises(lambda: mansion.adopt({"character": c["id"], "image": "b_raw.png"}), "not made with"))
+    check("adopt: path escape refused", raises(lambda: mansion.adopt({"character": c["id"], "image": "../server.py"}), "gone"))
+    check("adopt: unknown character refused", raises(lambda: mansion.adopt({"character": "nope", "image": "a_raw.png"}), "gone"))
+    mansion.remove_picture({"id": c["id"], "file": g[0]["file"]})
+    check("adopt: removing the Mansion copy keeps the Dreamforge picture and re-offers Add",
+          (out / "a_raw.png").is_file() and mansion.state()["characters"][0]["adopted"] == [])
+
     # edit + delete
     u = mansion.update({"id": c["id"], "name": "Aria", "triggers": ["ar1a"], "model": "lustify_krea2"})["character"]
+    check("update: the library follows the new name and keeps the agent switch",
+          [e["name"] for e in lora_library.entries() if e.get("link_key") == f"mansion-{c['id']}"] == ["Aria"])
     check("update: props changed, source kept", u["name"] == "Aria" and u["triggers"] == ["ar1a"] and u["model"] == "lustify_krea2" and u["source"] == "https://civitai.com/models/123")
     mansion.delete({"id": c["id"]})
     check("delete: entry + folder gone", mansion.entries() == [] and not mansion.folder(c["id"]).exists())
+    check("delete: the library entry goes with it", not [e for e in lora_library.entries() if e.get("link_key") == f"mansion-{c['id']}"])
     check("delete: twice refused", raises(lambda: mansion.delete({"id": c["id"]}), "gone"))
 
     for f in lora_library.UPLOADS.glob("mansioncheck*"):

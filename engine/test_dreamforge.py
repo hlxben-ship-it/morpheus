@@ -149,6 +149,34 @@ class Chat(Fixture):
         self.assertEqual((seen[0]["params"]["steps"], seen[0]["params"]["cfg"], seen[0]["params"]["loras"]), (12, 1, []))
         self.assertEqual(r["image"]["model"], "muse-krea2")
 
+    def agent_look(self, on=True):
+        """The Krea 2 'look' entry as a Style LoRA, switched on or off for the agent (seed lora_library_order)."""
+        entries = [{"id": "qwen_lightning_4step", "name": "Lightning", "family": "qwen_edit", "file": "fast.safetensors"},
+                   {"id": "look", "name": "Look", "family": "krea2", "file": "look.safetensors", "category": "style", "agent": on,
+                    "keywords": "watercolour", "when": "a painted watercolour picture", "strength_min": 0.6, "strength_max": 1.0}]
+        return mock.patch.object(lora_library, "entries", lambda: entries)
+
+    def test_the_agent_may_use_a_library_lora_and_it_is_clamped(self):
+        seen, asked = [], []
+        h = self.handler(seen)
+        answer = {"reply": "ok", "prompt": "a watercolour flower", "width": 1024, "height": 1024, "mood": "happy", "choices": [],
+                  "action": "generate", "loras": ["look:5", "ghost:1"]}
+        with self.agent_look(), mock.patch.object(server, "ask_claude", lambda *a, **k: (asked.append(a[0]) or answer, "s1")):
+            r = h.chat({"message": "paint me a watercolour flower"})
+        self.assertIn("id=look | Style | Look | trigger words: watercolour", asked[0])          # offered with its trigger and "when"
+        self.assertEqual(seen[0]["params"]["loras"], [{"path": str((self.tmp / "lib" / "krea2" / "look.safetensors").resolve()), "strength": 1.0}])
+        self.assertEqual([(x["id"], x["strength"]) for x in r["image"]["loras"]], [("look", 1.0)])  # 5 clamped to its max; "ghost" dropped
+
+    def test_a_lora_switched_off_is_neither_offered_nor_used(self):
+        seen, asked = [], []
+        answer = {"reply": "ok", "prompt": "a watercolour flower", "width": 1024, "height": 1024, "mood": "happy", "choices": [],
+                  "action": "generate", "loras": ["look:0.8"]}
+        with self.agent_look(False), mock.patch.object(server, "ask_claude", lambda *a, **k: (asked.append(a[0]) or answer, "s1")):
+            r = self.handler(seen).chat({"message": "paint me a watercolour flower"})
+        self.assertNotIn("id=look", asked[0])
+        self.assertEqual(seen[0]["params"]["loras"], [])
+        self.assertNotIn("loras", r["image"])
+
     def test_an_edit_wish_asks_first_then_edits_the_latest_picture(self):
         seen, src = [], self.source()
         h, last = self.handler(seen), {"image": "src.png"}
@@ -194,10 +222,12 @@ class Chat(Fixture):
         self.say(h, "make it day", edit, sid="p1", last={"image": "src.png"})
         self.assertNotIn("p1", h.PENDING_EDIT)
 
-    def test_prompts_and_schemas_know_muse_and_no_loras(self):
+    def test_prompts_and_schemas_know_muse_and_the_lora_pick(self):
         for text in (server.chat_system_prompt(), server.refine_prompt(), json.dumps(server.CHAT_SCHEMA), json.dumps(server.REFINE_SCHEMA)):
-            self.assertNotIn("lora", text.lower())
             self.assertNotIn("z-image", text.lower())
+        self.assertIn("loras", server.CHAT_SCHEMA["required"])      # since seed lora_library_order the chat may pick library LoRAs
+        self.assertNotIn("lora", server.refine_prompt().lower())    # the judge of a result never sees them
+        self.assertNotIn("loras", server.REFINE_SCHEMA["properties"])
         self.assertIn("Muse", server.chat_system_prompt())
         self.assertIn("1024x1536", server.refine_prompt())
 
