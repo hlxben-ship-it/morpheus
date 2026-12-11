@@ -90,14 +90,14 @@
   .tile .dot.sug { background:rgb(138 108 216 / .25); border-color:var(--accent); color:#d9ccff; } .tile .dot.q { color:var(--danger); border-color:var(--danger); }
   .grid + .empty, .empty.big { grid-column:1/-1; text-align:center; padding:60px 0; font-size:15px; }
   /* the big preview */
-  #view { width:min(1180px, calc(100vw - 24px)); padding:0; overflow:hidden; }
-  .vw { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(320px,1fr); max-height:calc(100vh - 32px); }
+  #view { width:min(1400px, calc(100vw - 24px)); padding:0; overflow:hidden; }
+  .vw { display:grid; grid-template-columns:minmax(0,1fr) minmax(420px,1.05fr); grid-template-rows:minmax(0,1fr); width:100%; max-height:calc(100vh - 32px); overflow:hidden; }
   .vw .pic-side { position:relative; background:#07040f; display:grid; place-items:center; min-height:320px; }
   .vw .pic-side img { max-width:100%; max-height:calc(100vh - 32px); object-fit:contain; display:block; }
   .vw .pic-side .ph { font:700 120px/1 Montserrat, sans-serif; color:rgb(255 255 255 / .1); }
   .vw .nav { position:absolute; top:50%; transform:translateY(-50%); width:42px; height:42px; border-radius:50%; padding:0; display:grid; place-items:center; background:rgb(11 8 20 / .7); font-size:20px; backdrop-filter:blur(4px); }
   .vw .nav.l { left:12px; } .vw .nav.r { right:12px; }
-  .vw .side { padding:22px 22px 18px; overflow:auto; display:grid; gap:14px; align-content:start; }
+  .vw .side { min-height:0; min-width:0; padding:22px 22px 18px; overflow-y:auto; scrollbar-width:thin; scrollbar-gutter:stable; scrollbar-color:#8a78c9 #1a1330; display:grid; gap:14px; align-content:start; }
   .vw h2.t { margin:0; font:700 22px/1.2 Montserrat, sans-serif; letter-spacing:0; text-transform:none; color:var(--text); overflow-wrap:anywhere; }
   .vw .tags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .vw .tags .badge { margin:0; }
@@ -110,7 +110,7 @@
   .vw .foot { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding-top:4px; border-top:1px solid var(--line); margin-top:2px; }
   .vw .foot .grow { flex:1; }
   .vw .close { position:absolute; top:10px; right:10px; z-index:2; background:rgb(11 8 20 / .7); }
-  @media (max-width:820px) { .vw { grid-template-columns:1fr; overflow:auto; } .vw .pic-side img { max-height:48vh; } .grid { grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; } }
+  @media (max-width:820px) { .vw { grid-template-columns:1fr; grid-template-rows:none; overflow:auto; } .vw .pic-side img { max-height:48vh; } .grid { grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:10px; } }
 
   /* inline editing in the preview: fields look like text until you touch them */
   .vw .ed, .vw textarea, .vw select.catsel { font:inherit; color:inherit; background:transparent; border:1px solid transparent; border-radius:8px; padding:5px 8px; margin:-5px -8px; width:calc(100% + 16px); }
@@ -354,7 +354,7 @@ function renderView() {
   if (!e) { if (v.open) v.close(); return; }
   if (tryOn && tryOn.id === e.id) return renderTry(e);
   const s = e.suggested, own = mansion(e), ro = own ? 'disabled' : '';  // a Mansion character: Mansion owns name, words, strength …
-  const area = (f, rows, ph, dis = ro) => `<textarea data-f="${f}" rows="${rows}" maxlength="${f === 'info' ? 20000 : f.startsWith('prompt') ? 4000 : 300}" placeholder="${esc(ph)}" ${dis}>${esc(e[f] ?? '')}</textarea>`;
+  const area = (f, rows, ph, dis = ro) => `<textarea data-f="${f}" rows="${rows}" maxlength="${f === 'info' ? 20000 : f.startsWith('prompt') ? 4000 : f === 'recipe' ? 600 : f === 'variants' ? 1500 : 300}" placeholder="${esc(ph)}" ${dis}>${esc(Array.isArray(e[f]) ? e[f].join('\n') : (e[f] ?? ''))}</textarea>`;
   const play = f => f.startsWith('prompt') && TRY_FAMILIES.includes(e.family) ? `<button type="button" class="copy play" data-play="${f}" title="Render this prompt with this LoRA" aria-label="Render this prompt">${ICON.play}</button>` : '';
   const blk = (label, f, body, copy = false) => `<div class="blk"><h4>${label}${copy ? ` <span class="btns">${play(f)}<button type="button" class="copy" data-copy="${f}">Copy</button></span>` : ''}</h4>${body}</div>`;
   v.innerHTML = `<div class="vw" data-cat="${esc(e.category)}"><div class="pic-side">
@@ -366,6 +366,8 @@ function renderView() {
         <input type="text" class="t ed" data-f="name" maxlength="120" value="${esc(e.name)}" aria-label="Name" ${ro}>${e.label && e.label !== e.name ? `<div class="label">was: ${esc(e.label)}</div>` : ''}</div>
       ${s ? `<div class="sug"><span><b>Suggested</b>${s.name ? `<br>name: ${esc(s.name)}` : ''}${s.when ? `<br>when: ${esc(s.when)}` : ''}</span><button type="button" class="primary" data-a="accept">Accept</button><button type="button" data-a="dismiss">Dismiss</button></div>` : ''}
       ${blk('When to use', 'when', area('when', 2, 'One sentence the agent reads: when does a wish need this?'))}
+      ${blk('Recipe (tested, always kept)', 'recipe', area('recipe', 3, 'Only what keeps the anatomy right (limb positions) - no scene, light or outfit. Dreamforge puts it in unchanged.'))}
+      ${blk('Angle variants (one per line)', 'variants', area('variants', 3, 'Other tested camera angles of the same act; Dreamforge rotates through them'))}
       ${blk('Trigger words', 'keywords', `<input type="text" class="ed kwi" data-f="keywords" maxlength="300" value="${esc(e.keywords ?? '')}" placeholder="none" ${ro}>`, true)}
       ${blk('Example prompt', 'prompt', area('prompt', 3, 'A prompt that works with it (the Playground\'s +P puts it in)', ''), true)}
       ${blk('Second example prompt (other motif)', 'prompt2', area('prompt2', 3, 'Another scene that shows the LoRA, so its range is visible', ''), true)}
@@ -391,8 +393,8 @@ function renderView() {
       const isNum = f.startsWith('strength'), val = isNum ? Number(el.value.trim().replace(',', '.')) : el.value.trim();
       if (isNum && !Number.isFinite(val)) { note('A number, please', true); el.value = e[f]; return; }
       if (f === 'name' && !val) { note('A LoRA needs a name', true); el.value = e.name; return; }
-      if (val === (e[f] ?? '')) return;
-      keep({ [f]: val }, () => { el.value = e[f] ?? ''; });
+      if (val === (Array.isArray(e[f]) ? e[f].join('\n') : (e[f] ?? ''))) return;
+      keep({ [f]: val }, () => { el.value = Array.isArray(e[f]) ? e[f].join('\n') : (e[f] ?? ''); });
     };
     if (el.tagName === 'INPUT') el.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); el.blur(); } };
   });

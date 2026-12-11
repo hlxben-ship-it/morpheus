@@ -214,8 +214,18 @@ def clean_props(req: dict, old: dict | None = None) -> dict:
             "prompt2": str(req.get("prompt2", old.get("prompt2", ""))).strip()[:4000],  # a second example, a different motif
             "category": category, "when": str(req.get("when", old.get("when", ""))).strip()[:300],
             "agent": bool(req.get("agent", old.get("agent", False))),
+            # recipe = only the tested invariants (anatomy, limb positions), never scene / light / outfit; variants = alternative
+            # angles of the same act, one per picture (Glia: a recipe must not make every picture of a LoRA look alike)
+            "recipe": str(req.get("recipe", old.get("recipe", ""))).strip()[:600],
+            "variants": clean_variants(req.get("variants", old.get("variants", ""))),
             "info": str(req.get("info", old.get("info", ""))).strip()[:20000],
             "strength_min": round(lo, 2), "strength_max": round(hi, 2)}
+
+
+def clean_variants(v) -> list:
+    """Alternative angles as a list of short strings (a list, or one string with a line per variant)."""
+    items = v.splitlines() if isinstance(v, str) else (v if isinstance(v, list) else [])
+    return [str(x).strip()[:300] for x in items if str(x).strip()][:5]
 
 
 def slug(name: str, taken: set) -> str:
@@ -500,7 +510,9 @@ def prompt_block(wish: str, families: dict, sticky: tuple = ()) -> str:
             lo, hi = e.get("strength_min"), e.get("strength_max")
             lines.append(f'- id={e["id"]} | {CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
                          + (f' | trigger words: {e["keywords"]}' if e.get("keywords") else "")
-                         + (f' | when: {e["when"]}' if e.get("when") else "") + f" | strength {lo}..{hi}")
+                         + (f' | when: {e["when"]}' if e.get("when") else "") + f" | strength {lo}..{hi}"
+                         + (f' | KEEP (tested, always include): {e["recipe"]}' if e.get("recipe") else "")
+                         + (f' | angle variants (pick ONE per picture, rotate): {" / ".join(e["variants"])}' if e.get("variants") else ""))
         rest = catalogue(family, {e["id"] for e in best})
         if lines or rest:
             parts.append(f'For action "{action}":\n' + ("Best matches for this wish:\n" + "\n".join(lines) + "\n" if lines else "")
@@ -513,7 +525,9 @@ def prompt_block(wish: str, families: dict, sticky: tuple = ()) -> str:
             "trigger words into your own prompt sentences and list it in \"loras\" with a strength inside its range. "
             "A Character entry is a specific person: whenever the wish names her or means her (also \"she\", \"her again\"), you MUST "
             "use it, write her trigger words into the prompt and do not describe her looks yourself (hair, face, age): the LoRA carries "
-            "them. Use none when nothing clearly fits.]\n" + "\n".join(parts))
+            "them. A KEEP text is tested wording that stops anatomy from breaking: put it in unchanged, and vary everything around it "
+            "(room, light, outfit, hair, camera distance, mood) so pictures of the same LoRA do not all look alike. "
+            "Use none when nothing clearly fits.]\n" + "\n".join(parts))
 
 
 ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete}

@@ -264,6 +264,15 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(lib.prompt_block("a red apple", {"generate": "sdxl"}), "")      # block: a family with no entries
         self.assertIn("A Character entry is a specific person", text)   # the rule that makes the agent use a named person's LoRA
 
+    def test_recipe_and_variants_reach_the_agent(self):
+        self.seed_entries([("Rear Thing", "krea2", {"category": "act", "agent": True, "keywords": "rear thing", "when": "from behind",
+                                                    "recipe": "Lower legs flat behind her.", "variants": ["low angle", "from above"]})])
+        text = lib.prompt_block("rear thing", {"generate": "krea2"})
+        self.assertIn("KEEP (tested, always include): Lower legs flat behind her.", text)
+        self.assertIn("angle variants (pick ONE per picture, rotate): low angle / from above", text)
+        self.assertIn("vary everything around it", text)  # the rule that keeps pictures of one LoRA from looking alike
+        self.assertEqual(lib.clean_variants("a\n\n b \n"), ["a", "b"])
+
     def test_sticky_person_stays_on_offer(self):
         self.seed_entries([("Helena", "krea2", {"category": "character", "agent": True, "keywords": "rlyhelena"}),
                            ("Base", "krea2", {"category": "concept", "agent": True})])
