@@ -177,11 +177,23 @@ class Chat(Fixture):
         self.assertEqual(seen[0]["params"]["loras"], [])
         self.assertNotIn("loras", r["image"])
 
+    def test_choices_two_rows_plain_then_flame_then_rainbow(self):
+        import server
+        def row(kind, tag):
+            return [{"label": f"{tag}{i}", "text": "t", "kind": kind, "hot": i == 1, "wild": i == 2} for i in range(5)]
+        for _ in range(20):
+            out = server.normalize_choices(row("fresh", "n") + row("standard", "a"))
+            self.assertEqual([c["kind"] for c in out], ["standard"] * 5 + ["fresh"] * 5)
+            self.assertEqual([(c["hot"], c["wild"]) for c in out], ([(False, False)] * 3 + [(True, False), (False, True)]) * 2)
+        old = server.normalize_choices(["Plain", {"label": "X", "kind": "spice"}, {"label": ""}])
+        self.assertEqual([(c["label"], c["text"], c["hot"], c["wild"]) for c in old], [("Plain", "Plain", False, False), ("X", "X", True, False)])
+        self.assertEqual(server.normalize_choices(None), [])
+
     def test_an_edit_wish_asks_first_then_edits_the_latest_picture(self):
         seen, src = [], self.source()
         h, last = self.handler(seen), {"image": "src.png"}
         r = self.say(h, "make it night", {"action": "edit", "prompt": "make it night"}, last=last)
-        self.assertEqual((r["choices"], seen), ([h.REPROMPT_PILL, h.EDIT_PILL], []))
+        self.assertEqual(([c["label"] for c in r["choices"]], seen), ([h.REPROMPT_PILL, h.EDIT_PILL], []))
         r = self.say(h, h.EDIT_PILL, {"action": "edit", "prompt": "make it night"}, last=last)
         self.assertEqual((seen[0]["family"], seen[0]["params"]["images"]), ("qwen_edit", [str(src.resolve())]))
         self.assertTrue(r["image"]["edit"])

@@ -1250,6 +1250,14 @@
   .msg.dlg:not(.done) .dlg-choices { visibility: hidden; }
   .msg.dlg.done .dlg-choices button { animation: choice-in .3s steps(3, end) both; }
   .msg.dlg.done .dlg-choices button:nth-child(2) { animation-delay: .08s; } .msg.dlg.done .dlg-choices button:nth-child(3) { animation-delay: .16s; }
+  .msg.dlg.done .dlg-choices button:nth-child(n+4) { animation-delay: .24s; }
+  .dlg-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dlg-choices button.pill-fresh { border-style: dashed; }
+  .dlg-choices button.pill-spice { border-color: #f08aa8; color: #f08aa8; }
+  .dlg-choices .pill-cap { flex-basis: 100%; font: 600 11px/1 var(--term); letter-spacing: .12em; text-transform: uppercase; opacity: .55; margin-top: 4px; }
+  .dlg-choices button.pill-wild { border-color: transparent; color: #fff; background: linear-gradient(#1b1538, #1b1538) padding-box, linear-gradient(90deg, #f08aa8, #f6c06a, #7fe0a0, #4a78b0, #8a6cd8) border-box; border: 1px solid transparent; }
+  .dlg-choices .pill-break { flex-basis: 100%; height: 0; }
+  .dlg-choices .flame { vertical-align: -2px; margin-right: 5px; }
   @keyframes choice-in { from { opacity: 0; transform: translateY(6px); } }
   /* the choices look like the picture's own buttons (Again, Edit) and sit under the picture */
   /* the picture's progress inside her box: a pixel bar of whole blocks */
@@ -1711,12 +1719,7 @@
     if (m.text && host) dialogue(el, m, m === speaker);  // she speaks first, the picture follows under her words
     if (!m.text && !m.image && m.choices?.length && m === current()?.messages.at(-1)) {  // a bare question: just the buttons (Reprompt / Edit with Qwen)
       const menu = Object.assign(document.createElement('div'), { className: 'acts dlg-choices', role: 'group', ariaLabel: 'Choices' });
-      m.choices.forEach((c, i) => {
-        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: c, title: `Press ${i + 1}` });
-        b.dataset.n = i + 1;
-        b.onclick = () => { if (state.busy) return; setMode('chat'); $('input').value = c; submit(); };
-        menu.append(b);
-      });
+      fillPills(menu, m.choices);
       el.append(menu);
     }
     if (m.image) el.append(imageCard(m.image));
@@ -1762,7 +1765,7 @@
     const card = Object.assign(document.createElement('div'), { className: 'out' + (h.ghost ? ' ghosted' : '') });
     card.innerHTML = `<img src="${url(h.image)}" alt="${esc(h.prompt)}" class="${pixel ? 'pixel' : ''}" loading="lazy">
       <div class="acts"><span class="meta">${h.width}×${h.height} · ${esc(modelLabel(h.model))} · Seed ${h.seed} · ${h.seconds} s${loraNote(h)}</span>
-        <button type="button" data-a="again" title="Same settings, new seed">Again</button>
+        <button type="button" data-a="again" title="Tell the chat something was off: it tries again">Again</button>
         <button type="button" data-a="edit" title="Change this picture in a chat">Edit</button>
         <span class="more">
         <button type="button" class="ico" data-a="copy" title="Copy prompt" aria-label="Copy prompt">${ACT_ICON.copy}</button>
@@ -1781,7 +1784,9 @@
     return card;
   }
 
-  // One click to roll again: same prompt, model and format (or the same edit of the same source), new render seed.
+  // Again: on a generated picture the chat is told "something was off" and tries it again (its LoRA picks and prompt included);
+  // on an edit it re-runs the same edit of the same source with a new render seed.
+  const AGAIN_LINE = 'something was off, try again';
   async function again(h) {
     const s = ensureSession();
     try {
@@ -1790,8 +1795,8 @@
         addMessage({ role: 'user', kind: 'Again', text: h.prompt, thumb: url(h.source) }, s);
         await startJob(s, 'edit', '/api/edit', { prompt: h.prompt, source: h.source, ghost: state.ghost });
       } else {
-        addMessage({ role: 'user', kind: 'Again', text: h.prompt }, s);
-        await startJob(s, 'again', '/api/generate', { prompt: h.prompt, width: h.width, height: h.height, ghost: state.ghost });
+        lb.close();
+        await sendChat({ text: AGAIN_LINE, of: h });  // the chat gets the picture back and tries it again, not a bare re-roll
       }
     } catch (err) {
       addMessage({ role: 'bot', error: true, text: err.message }, s);
@@ -2139,15 +2144,16 @@
   });
 
   // ---------- Chat ----------
-  async function sendChat() {
-    const text = $('input').value.trim();
+  // sendChat(): the composer's text. sendChat({ text, of }): a fixed line to the chat about the picture `of` (the Again button).
+  async function sendChat(o = {}) {
+    const text = (o.text ?? $('input').value).trim();
     if (!text) return $('input').focus();
     if (!onClaude(current()) && !store.get('orKey', null)) return keyDialog();  // nothing is sent without a key
-    $('input').value = ''; grow(); stashDraft();  // sent: a reload mustn't bring it back
+    if (o.text == null) { $('input').value = ''; grow(); stashDraft(); }  // sent: a reload mustn't bring it back
     const s = ensureSession();
     const claude = onClaude(s), model = modelOf(s);
     if (!claude) { s.claude = null; s.gen = (s.gen || 0) + 1; }  // its Claude session won't know this turn: Sonnet starts a new one, with the conversation
-    const pic = state.chatPic;
+    const pic = o.text == null ? state.chatPic : null;
     // a gallery picture shows by its URL; an upload keeps only a small thumbnail in the saved session
     addMessage({ role: 'user', text, thumb: pic ? (pic.source ? url(pic.source) : await thumbnail(pic.upload)) : undefined }, s);
     detachChat();
@@ -2157,7 +2163,7 @@
         .map(m => ({ role: m.role, text: m.image ? `${m.text} (Prompt: ${m.image.prompt})` : m.text })) : undefined;
       // pictures from Again never pass the chat, so the newest one always goes along:
       // "make it a body shot" has to know which picture "it" is
-      const prev = s.messages.slice(0, -1).reverse().find(m => m.image)?.image;
+      const prev = o.of || s.messages.slice(0, -1).reverse().find(m => m.image)?.image;
       const last = prev && { image: prev.raw || prev.image, prompt: prev.prompt, model: prev.model, width: prev.width, height: prev.height };
       await startJob(s, 'chat', '/api/chat', { message: text, session: state.ghost ? null : s.claude, ghost: state.ghost, context,
         sid: s.sid || s.id, model, key: claude ? undefined : store.get('orKey', null),
@@ -2443,7 +2449,7 @@
   }
   let lbAt = -1;
   const lbStep = d => { const h = state.history[lbAt + d]; if (lbAt >= 0 && h) lightbox(h); };
-  lb.addEventListener('click', e => { if (e.target === lb) lb.close(); });
+  lb.addEventListener('click', e => { if (e.target === lb || e.target === $('lb-inner')) lb.close(); });  // the dark around the picture, also inside the dialog's own box
   // ← → walk the gallery, as in any picture viewer
   lb.addEventListener('keydown', e => {
     if (e.key === 'ArrowLeft') lbStep(-1); if (e.key === 'ArrowRight') lbStep(1);
@@ -2670,10 +2676,10 @@
     const shown = () => JSON.stringify(soul.current ? soul.agents.find(a => a.slug === soul.current) ?? null : soul.agents);
     const was = soul.agents?.length ? shown() : null;
     try { soul.agents = await (await fetch('/api/soul/agents')).json(); } catch { return; }
+    try { soul.frozen = (await (await fetch('/api/soul/frozen')).json()).frozen; document.body.classList.toggle('soul-locked', !!soul.frozen); } catch {}
     renderAgents();
     // the page already shows her from the list it had; a second render would start her figure over
     if (state.forge === 'soul' && shown() !== was) renderSoul();
-    try { soul.frozen = (await (await fetch('/api/soul/frozen')).json()).frozen; document.body.classList.toggle('soul-locked', !!soul.frozen); } catch {}
   }
   function renderAgents() {
     $('agents').replaceChildren(...soul.agents.map(a => {
@@ -4957,14 +4963,34 @@
     el.append(wrap);
     if (live && !m.job && m.choices?.length) {
       const menu = Object.assign(document.createElement('div'), { className: 'acts dlg-choices', role: 'group', ariaLabel: 'Suggestions' });
-      m.choices.forEach(c => {
-        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: c, title: `Press ${menu.children.length + 1}` });
-        b.dataset.n = menu.children.length + 1;  // the key that picks it, shown small
-        b.onclick = () => { if (state.busy) return; setMode('chat'); $('input').value = c; submit(); };
-        menu.append(b);
-      });
+      fillPills(menu, m.choices);
       el.append(menu);
     }
+  }
+  // pills in two rows: this picture first, the new ideas on their own line
+  function fillPills(menu, choices) {
+    let n = 0, fresh = false;
+    const cap = text => Object.assign(document.createElement('span'), { className: 'pill-cap', textContent: text });
+    const two = choices.some(c => typeof c !== 'string' && c.kind === 'fresh');  // plain questions / the edit pills get no captions
+    if (two) menu.append(cap('This picture'));
+    for (const c of choices) {
+      const isFresh = typeof c !== 'string' && c.kind === 'fresh';
+      if (isFresh && !fresh && n) menu.append(Object.assign(document.createElement('span'), { className: 'pill-break' }), cap('✦ New idea'));
+      fresh ||= isFresh;
+      menu.append(pillButton(c, ++n));
+    }
+  }
+  // a suggestion pill: short label on the button, the longer text on hover and sent on click; "spice" ones carry a flame
+  function pillButton(c, n) {
+    c = typeof c === 'string' ? { label: c, text: c, kind: 'standard' } : c;
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: [c.kind === 'fresh' && 'pill-fresh', (c.hot || c.kind === 'spice') && 'pill-spice', c.wild && 'pill-wild'].filter(Boolean).join(' ') });
+    if (c.wild) b.innerHTML = '<svg class="flame" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a10 10 0 0 0-20 0"/><path d="M6 17a6 6 0 0 1 12 0"/><path d="M10 17a2 2 0 0 1 4 0"/></svg>';
+    else if (c.hot || c.kind === 'spice') b.innerHTML = '<svg class="flame" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
+    b.append(document.createTextNode(c.label));
+    b.title = c.text && c.text !== c.label ? c.text : `Press ${n}`;
+    b.dataset.n = n;  // the key that picks it, shown small
+    b.onclick = () => { if (state.busy) return; setMode('chat'); $('input').value = c.text || c.label; submit(); };
+    return b;
   }
   // after each render: start her face once, think while she works, speak a reply that just landed
   async function hostAfterRender() {
@@ -5012,9 +5038,9 @@
   let skipTyping = null;
   addEventListener('keydown', e => {
     if (skipTyping && (e.key === 'Escape' || (e.target.id === 'input' && e.key.length === 1))) skipTyping();
-    // 1-3 pick her choices, as in a game menu, while the input is empty
-    if (/^[1-3]$/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !$('input').value && state.forge !== 'soul') {
-      const b = document.querySelectorAll('.hero .msg.dlg .dlg-choices button, .msg.dlg.speaking.done .dlg-choices button')[+e.key - 1];
+    // 1-8 pick her choices, as in a game menu, while the input is empty
+    if (/^[0-9]$/.test(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey && !$('input').value && state.forge !== 'soul') {
+      const b = document.querySelectorAll('.hero .msg.dlg .dlg-choices button, .msg.dlg.speaking.done .dlg-choices button')[(+e.key + 9) % 10];
       if (b) { e.preventDefault(); b.click(); }
     }
   });
@@ -5152,10 +5178,10 @@
     anim: 'Tuning one animation: say which one looks wrong and what is off, or pick it here. The rest stays.',
     restart: 'Starting over from this picture: say what the 8 new versions should try. Nothing changes until you send.' };
   async function soulSend(extra = {}) {
+    if (soul.frozen) return toast('Soulforge is frozen until the revamp.');
     const text = $('input').value.trim();
     if (!text) return $('input').focus();
     if (soul.job) return toast('Soulforge is still working on the last request.');
-    if (soul.frozen) return toast('Soulforge is frozen until the revamp.');
     $('input').value = ''; grow();
     const a = soul.agents.find(x => x.slug === soul.current);
     if (a) a.messages.push({ role: 'user', text });
