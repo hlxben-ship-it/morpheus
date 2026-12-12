@@ -38,6 +38,8 @@ import dreamforge
 import prompt_guide
 import yumeko
 import mansion
+import training
+import hyperlike
 import yumeko_auto
 import soulforge
 
@@ -223,7 +225,7 @@ Decide for every message:
 - Always look at an attached picture first{READ_TOOL}.
 - action "none": only answer or ask, no picture. Leave prompt empty.
 
-{prompt_guide.GUIDE}
+{prompt_guide.guide()}
 
 Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
 Sizes above 1.6 megapixels take several times longer: only when the user asks for a large picture.
@@ -519,7 +521,7 @@ noticeable thing first. Empty when done is true."""
 
 
 def ask_claude(message: str, session: str | None, ghost: bool = False, see: bool = False,
-               system: str | None = None, schema: dict | None = None) -> tuple[dict, str]:
+               system: str | None = None, schema: dict | None = None, timeout: int = 180) -> tuple[dict, str]:
     """One chat turn through the Claude Code CLI; returns the structured answer and the session id.
 
     Ghost turns are not saved by the CLI and cannot be resumed; the caller passes the conversation in the message.
@@ -532,7 +534,7 @@ def ask_claude(message: str, session: str | None, ghost: bool = False, see: bool
         cmd.append("--no-session-persistence")
     elif session:
         cmd += ["--resume", session]
-    p = subprocess.run(cmd, input=message, capture_output=True, text=True, encoding="utf-8", cwd=CHAT_DIR, timeout=180,
+    p = subprocess.run(cmd, input=message, capture_output=True, text=True, encoding="utf-8", cwd=CHAT_DIR, timeout=timeout,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     try:
         out = json.loads(p.stdout)
@@ -624,6 +626,7 @@ def history(offset: int = 0, limit: int = 60) -> tuple[list[dict], int]:
 
 # Chat, generate and edit started with "background": the result waits here for the page, also across a reload.
 JOBS: dict[str, dict] = {}
+TRAIN_JOBS: dict[str, dict] = {}  # Dreamforge Training: round id -> its render progress / stop flag
 
 
 def studio_merge(req):
@@ -759,7 +762,7 @@ def status() -> dict:
                 VRAM_TOTAL = json.loads(r.read())["devices"][0]["vram_total"]
     except (OSError, KeyError, IndexError, ValueError):
         pass
-    running = sum(1 for j in JOBS.values() if j.get("state") in ("running", "waiting"))
+    running = sum(1 for j in JOBS.values() if j.get("state") in ("running", "waiting")) + len(training.RUNNING)  # a Training round is a job too (restart check)
     return {"comfy": comfy, "busy": gpu.locked() or queue > 0, "queue": queue, "jobs": running,
             "load": GPU_STATS["load"], "vram": GPU_STATS["vram"], "vram_total": VRAM_TOTAL, "procs": GPU_STATS["procs"],
             "temp": GPU_TEMP.read(), "models": models}
@@ -840,7 +843,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(WEB / "create.js", WEB)
         if route == "/agent":  # the Agent test tab: the reusable prompt-writer chat (web/agent-chat.js) on its own
             return self.send_bytes((WEB / "agent.html").read_bytes(), "text/html; charset=utf-8")
-        if route in ("/logo.png", "/favicon.png", "/city.jpg", "/glia-avatar.js", "/glia-data.json", "/agent-chat.js"):
+        if route in ("/logo.png", "/favicon.png", "/city.jpg", "/glia-avatar.js", "/glia-data.json", "/agent-chat.js", "/rocket.js"):
             return self.send_file(WEB / route[1:], WEB)
         if route in ("/loras", "/settings"):  # the LoRAs tab (Glia seed lora_library_order); /settings is the old name
             return self.send_bytes((WEB / "loras.html").read_bytes(), "text/html; charset=utf-8")
@@ -867,6 +870,30 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             return self.wfile.write(data)
+        if route == "/training":  # Dreamforge Training (Glia seed dreamforge_training); no-store so a page edit shows on reload
+            data = (WEB / "training.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return self.wfile.write(data)
+        if route == "/api/training/state":
+            return self.send_json(training.overview())
+        if route.startswith("/api/training/round/"):
+            try:
+                r = training.load(urllib.parse.unquote(route.rsplit("/", 1)[1]))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 404)
+            job = TRAIN_JOBS.get(r["id"]) or {}
+            r["progress"] = {k: job.get(k) for k in ("phase", "step", "total")}
+            r["look"] = training.look_at(r)  # the pictures the coach opens itself (the page's carousel shows exactly these)
+            return self.send_json(r)
+        if route.startswith("/training-file/"):
+            try:
+                return self.send_file(training.pic_path(urllib.parse.unquote(route[len("/training-file/"):])), training.DIR)
+            except ValueError:
+                return self.send_error(404)
         if route == "/api/mansion/state":
             return self.send_json(mansion.state())
         if route.startswith("/api/mansion/character/"):
@@ -1027,6 +1054,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(mansion.ACTIONS[self.path.rsplit("/", 1)[1]](json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")))
             except ValueError as e:
                 return self.send_json({"error": str(e)}, 400)
+        if self.path == "/api/hyperlike":  # 🚀 the perfect-prompt log (hyperlike.py)
+            try:
+                return self.send_json(hyperlike.add(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
+        if self.path.startswith("/api/training/") and self.path.rsplit("/", 1)[1] in training.ACTIONS:
+            try:
+                return self.send_json(training.ACTIONS[self.path.rsplit("/", 1)[1]](json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")))
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 400)
         if self.path.startswith("/api/agentchat/"):  # open / send / close; send blocks until the agent answers
             try:
                 action = agent_chat.ACTIONS.get(self.path.rsplit("/", 1)[1])
@@ -1064,6 +1101,7 @@ class Handler(BaseHTTPRequestHandler):
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
                     "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop, "/api/mansion/auto_prompts": self.mansion_auto_prompts,
+                    "/api/training/start": self.training_start, "/api/training/stop": self.training_stop, "/api/training/coach": self.training_coach,
                     "/api/loras/try": self.lora_try, "/api/loras/try/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
                     **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
@@ -1794,6 +1832,44 @@ class Handler(BaseHTTPRequestHandler):
         out = self.engine_job(req.get("_job", {}), work, snap["total_steps"], engine=str(req.get("engine") or "wsl10"))
         files, seeds = out.get("files") or [out["file"]], out.get("seeds") or []
         return {"picture": mansion.add_result(snap, Path(files[0]), seeds[0] if seeds else None, out.get("seconds"))}
+
+    def training_start(self, req):
+        """Dreamforge Training: a new round; the brain writes the prompts and the pictures render in a thread, the page polls the round."""
+        r = training.new_round(req)
+        job = TRAIN_JOBS[r["id"]] = {}
+        ask = lambda message, system, schema: ask_claude(message, None, ghost=True, system=system, schema=schema)[0]
+
+        def render(prompt, loras, seed):
+            picks = dreamforge.picked("generate", [{"id": l["id"], "strength": l["strength"]} for l in loras])
+            work = dreamforge.generate_job(prompt, 1024, 1024, seed, picks)
+            return self.engine_job(job, work, work["params"]["steps"])["files"][0]
+
+        threading.Thread(target=training.run, args=(r["id"], ask, render, lambda: job.get("_stop")), daemon=True).start()
+        return r
+
+    def training_stop(self, req):
+        job = TRAIN_JOBS.get(str(req.get("id", "")))
+        if job is not None:
+            job["_stop"] = True
+        return {"ok": job is not None}
+
+    def training_coach(self, req):
+        """Close the round's rating (once) and let the coach, a second headless Claude, look at it in a thread."""
+        rid = str(req.get("id", ""))
+        if training.load(rid)["status"] == "rate":
+            training.finish(rid)
+        def ask(message, system, schema, pictures):  # the coach looks at the flagged pictures itself (copies in CHAT_DIR, Read tool)
+            CHAT_DIR.mkdir(exist_ok=True)
+            for name, src in pictures.items():
+                shutil.copyfile(src, CHAT_DIR / name)
+            try:
+                return ask_claude(message, None, ghost=True, see=bool(pictures), system=system, schema=schema, timeout=480)[0]
+            finally:
+                for name in pictures:
+                    (CHAT_DIR / name).unlink(missing_ok=True)
+
+        threading.Thread(target=training.coach, args=(rid, ask), daemon=True).start()
+        return training.load(rid)
 
     def mansion_auto_prompts(self, req):
         """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no extra cost)."""

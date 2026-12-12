@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training · Morpheus</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" href="/favicon.png">
+<!-- Dreamforge Training (Glia seed dreamforge_training): rounds of random pictures from moods, rated 0-10 with chips and a comment,
+     then a coach (headless Claude) proposes guide edits, LoRA suspects and probes. Start = setup, #r/<id> = a round.
+     The look follows mansion.html (same tokens). -->
+<style>
+  :root { --bg:#0a0614; --panel:#120b24; --raised:#1d1238; --line:#3a2470; --text:#eae6ff; --muted:#9a8fd0; --accent:#b14dff;
+    --pink:#ff2a6d; --cyan:#2de2e6; --green:#5fe3a1; --glow:rgba(177,77,255,.4); --px:'Silkscreen',monospace; color-scheme:dark; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--text); font:400 14.5px/1.55 Inter,system-ui,sans-serif;
+    background:radial-gradient(900px 500px at 85% -10%, rgba(177,77,255,.28), transparent 60%), radial-gradient(700px 420px at 0% 100%, rgba(255,42,109,.12), transparent 60%), var(--bg); background-attachment:fixed; }
+  h1, h2, h3 { font-family:var(--px); font-weight:400; letter-spacing:.06em; }
+  button, input, textarea { font:inherit; color:inherit; }
+  button { background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer; }
+  button:hover:not(:disabled) { border-color:var(--accent); } button:disabled { opacity:.45; cursor:default; }
+  button.go { background:linear-gradient(90deg, var(--accent), var(--pink)); color:#fff; border:0; font-family:var(--px); letter-spacing:.06em; box-shadow:0 0 18px var(--glow); padding:9px 18px; }
+  textarea, input { width:100%; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 9px; }
+  textarea { resize:vertical; } textarea:focus, input:focus { outline:none; border-color:var(--accent); }
+  .wrap { padding:20px 26px 60px; max-width:1600px; margin:0 auto; }
+  .bar { display:flex; align-items:center; gap:14px; margin:0 0 18px; flex-wrap:wrap; }
+  .bar h1 { margin:0; font-size:20px; color:var(--accent); text-shadow:0 0 14px var(--glow); letter-spacing:.12em; }
+  .bar a { color:var(--muted); text-decoration:none; } .bar a:hover { color:var(--text); }
+  .pill { font-family:var(--px); font-size:11px; padding:3px 9px; border:1px solid var(--line); border-radius:99px; color:var(--muted); }
+  .muted { color:var(--muted); font-size:12.5px; } .err { color:#ff9aa8; min-height:1em; margin:6px 0; }
+  h2 { font-size:14px; color:var(--accent); text-transform:uppercase; margin:22px 0 10px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  /* setup */
+  .moods { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; max-width:820px; }
+  .mood { text-align:left; padding:10px 12px; } .mood[aria-pressed="true"] { border-color:var(--pink); background:#2a1240; box-shadow:0 0 12px rgba(255,42,109,.35); }
+  .mood b { font-weight:600; } .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .seg button[aria-pressed="true"] { border-color:var(--cyan); color:var(--cyan); }
+  .tag { display:inline-flex; gap:6px; align-items:center; background:var(--raised); border:1px solid var(--line); border-radius:99px; padding:2px 4px 2px 10px; font-size:12.5px; margin:0 6px 6px 0; }
+  .tag button { padding:0 7px; border:0; background:none; color:var(--muted); }
+  table { border-collapse:collapse; font-size:13px; } td, th { padding:4px 12px 4px 0; text-align:left; } th { color:var(--muted); font-weight:500; }
+  .rounds a { color:var(--text); text-decoration:none; } .rounds a:hover { color:var(--accent); }
+  .bars { display:flex; gap:6px; align-items:flex-end; height:60px; }
+  .bars i { display:block; width:26px; background:linear-gradient(var(--pink), var(--accent)); border-radius:4px 4px 0 0; position:relative; }
+  .bars i span { position:absolute; bottom:-18px; left:0; right:0; text-align:center; font-size:10.5px; color:var(--muted); font-style:normal; }
+  /* round */
+  .status { display:flex; gap:12px; align-items:center; margin:0 0 14px; }
+  .pbar { flex:0 0 260px; height:6px; background:var(--raised); border-radius:99px; overflow:hidden; } .pbar i { display:block; height:100%; background:linear-gradient(90deg, var(--accent), var(--pink)); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
+  .card.done { border-color:#4a3a8a; } .card.skip { opacity:.5; }
+  .card .pic { aspect-ratio:1; background:#05030b; display:grid; place-items:center; cursor:zoom-in; position:relative; }
+  .card .pic img { width:100%; height:100%; object-fit:contain; display:block; }
+  .card .pic .probe { position:absolute; top:8px; left:8px; font-family:var(--px); font-size:10px; background:var(--cyan); color:#000; padding:2px 7px; border-radius:99px; }
+  .card .pic .num { position:absolute; top:8px; right:8px; font-family:var(--px); font-size:11px; color:var(--muted); }
+  .card .body { padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; }
+  .scores { display:grid; grid-template-columns:repeat(11, 1fr); gap:3px; }
+  .scores button { padding:4px 0; font-size:12px; border-radius:6px; }
+  .scores button[aria-pressed="true"] { background:linear-gradient(var(--pink), var(--accent)); border-color:transparent; color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; }
+  .chips button { font-size:11.5px; padding:2px 8px; border-radius:99px; }
+  .card .chips { display:grid; grid-template-columns:repeat(3, 1fr); gap:4px; }
+  .card .chips button { padding:4px 2px; border-radius:7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .foot .acts { display:flex; gap:6px; }
+  button.rocket { display:inline-flex; align-items:center; padding:4px 8px; } button.rocket[aria-pressed="true"] { color:#ffd36b; border-color:#ff8a3d; box-shadow:0 0 10px rgba(255,138,61,.45); }
+  button.mansion[aria-pressed="true"] { border-color:var(--green); color:#c8ffe3; }
+  .chips button[aria-pressed="true"] { border-color:var(--pink); color:#ffd0dc; background:#3a1030; }
+  .chips button.good[aria-pressed="true"] { border-color:var(--green); color:#c8ffe3; background:#0f3326; }
+  .card textarea { min-height:38px; font-size:13px; }
+  .card .who { font-size:11.5px; color:var(--muted); line-height:1.35; }
+  .card .foot { display:flex; justify-content:space-between; align-items:center; }
+  .send { position:sticky; bottom:0; margin-top:18px; padding:12px 16px; background:rgba(18,11,36,.95); border:1px solid var(--line); border-radius:12px; display:flex; gap:12px; align-items:center; backdrop-filter:blur(6px); }
+  .send textarea { flex:1; min-height:36px; }
+  /* coach */
+  .edit { border:1px solid var(--line); border-radius:10px; padding:12px; margin:0 0 10px; background:#0e0820; }
+  .edit .del { background:rgba(255,42,109,.12); border-left:3px solid var(--pink); padding:6px 10px; white-space:pre-wrap; font-size:12.5px; margin:6px 0; }
+  .edit .add { background:rgba(95,227,161,.10); border-left:3px solid var(--green); padding:6px 10px; white-space:pre-wrap; font-size:12.5px; margin:6px 0; }
+  .edit.accepted { border-color:var(--green); } .edit.rejected, .edit.invalid { opacity:.6; }
+  .state { font-family:var(--px); font-size:11px; }
+  /* send to coach: the cards fold into a stack, a carousel runs while the coach works, the proposals rise in below it */
+  .card.fold { transition:transform .7s cubic-bezier(.6,-.2,.4,1), opacity .7s; pointer-events:none; }
+  .send.fold { transition:opacity .3s, transform .3s; opacity:0; transform:translateY(20px); }
+  .stage { position:relative; margin:4px 0 18px; padding:18px 0 14px; border:1px solid var(--line); border-radius:16px; background:radial-gradient(ellipse at 50% 0%, #2a1250 0%, #0b0618 70%); overflow:hidden; }
+  .stage h3 { margin:0 0 12px 20px; font-size:12px; font-family:var(--px); letter-spacing:.14em; color:var(--accent); text-transform:uppercase; display:flex; gap:10px; align-items:center; }
+  .stage h3 .dots i { display:inline-block; width:6px; height:6px; margin:0 2px; border-radius:50%; background:var(--pink); animation:dot 1.2s infinite; } .stage h3 .dots i:nth-child(2) { animation-delay:.2s; } .stage h3 .dots i:nth-child(3) { animation-delay:.4s; }
+  @keyframes dot { 0%,80%,100% { opacity:.2; transform:scale(.7); } 40% { opacity:1; transform:scale(1.2); } }
+  .track { display:flex; gap:18px; padding:14px 0; transition:transform .9s cubic-bezier(.65,0,.35,1); will-change:transform; }
+  .slide { flex:0 0 220px; height:220px; border-radius:12px; overflow:hidden; position:relative; background:#05030b; border:1px solid var(--line); opacity:.35; transform:scale(.82); transition:transform .9s, opacity .9s, box-shadow .9s, border-color .9s; }
+  .slide img { width:100%; height:100%; object-fit:cover; display:block; }
+  .slide.on { opacity:1; transform:scale(1.08); border-color:var(--accent); box-shadow:0 0 0 2px var(--accent), 0 0 34px var(--glow); z-index:2; }
+  .slide .tagl { position:absolute; left:8px; bottom:8px; right:8px; font-size:11px; background:rgba(5,3,11,.8); border-radius:8px; padding:4px 8px; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .slide.look .eye { position:absolute; top:8px; left:8px; font-family:var(--px); font-size:10px; background:var(--cyan); color:#000; padding:2px 7px; border-radius:99px; }
+  .slide.on.look::after { content:""; position:absolute; left:0; right:0; height:38%; top:-40%; background:linear-gradient(180deg, transparent, rgba(110,231,255,.28), transparent); animation:scan 1.6s linear infinite; }
+  @keyframes scan { to { top:105%; } }
+  .stage.done .slide { opacity:.9; transform:scale(.9); } .stage.done .slide.look { opacity:1; }
+  .stage .clock { color:var(--muted); font-family:var(--px); font-size:11px; letter-spacing:0; text-transform:none; }
+  .rise > * { animation:rise .6s both cubic-bezier(.2,.8,.3,1); }
+  .rise > *:nth-child(1) { animation-delay:0.12s; } .rise > *:nth-child(2) { animation-delay:0.24s; } .rise > *:nth-child(3) { animation-delay:0.36s; } .rise > *:nth-child(4) { animation-delay:0.48s; } .rise > *:nth-child(5) { animation-delay:0.60s; } .rise > *:nth-child(6) { animation-delay:0.72s; } .rise > *:nth-child(7) { animation-delay:0.84s; } .rise > *:nth-child(8) { animation-delay:0.96s; } .rise > *:nth-child(9) { animation-delay:1.08s; } .rise > *:nth-child(10) { animation-delay:1.20s; } .rise > *:nth-child(11) { animation-delay:1.32s; } .rise > *:nth-child(12) { animation-delay:1.44s; } 
+  @keyframes rise { from { opacity:0; transform:translateY(26px); filter:blur(4px); } to { opacity:1; transform:none; filter:none; } }
+  .full { position:fixed; inset:0; background:rgba(5,3,11,.94); display:grid; place-items:center; z-index:60; cursor:zoom-out; }
+  .full img { max-width:96vw; max-height:92vh; } .full p { position:fixed; bottom:12px; left:20px; right:20px; color:var(--muted); font-size:12.5px; max-height:22vh; overflow:auto; }
+</style>
+<script src="/rocket.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar"><h1>TRAINING</h1><a href="#">Setup</a><span class="pill" id="ver">Guide v–</span><span class="muted">Rate pictures, Morpheus sharpens his prompt guide for Dreamforge and Mansion Auto Mode.</span></div>
+  <div id="app"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({ error:`HTTP ${r.status}` }));
+  if (j.error) throw new Error(j.error);
+  return j;
+};
+const store = { get:(k, d) => { try { return JSON.parse(localStorage.getItem('training.' + k)) ?? d; } catch { return d; } }, set:(k, v) => localStorage.setItem('training.' + k, JSON.stringify(v)) };
+let O = null, R = null, poll = null, err = '';
+const GOOD = new Set(['idea', 'look']);
+
+async function boot() {
+  try { O = await api('/api/training/state'); } catch (e) { $('app').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  $('ver').textContent = 'Guide v' + O.version;
+  route();
+}
+window.addEventListener('hashchange', route);
+async function route() {
+  clearTimeout(poll);
+  const m = location.hash.match(/^#r\/([\w-]+)/);
+  if (m) { await loadRound(m[1]); } else { R = null; setup(); }
+}
+
+// ---------- setup ----------
+function setup() {
+  const moods = store.get('moods', []), size = store.get('size', O.size);
+  const vs = O.scores, max = 10;
+  $('app').innerHTML = `
+    <h2>Moods</h2>
+    <div class="moods">${O.moods.map(m => `<button class="mood" data-m="${m.id}" aria-pressed="${moods.includes(m.id)}" title="${esc(m.hint)}">${m.emoji} <b>${esc(m.label)}</b></button>`).join('')}</div>
+    <div class="row" style="margin-top:14px"><span class="muted">Pictures per round</span><span class="seg row">${[5, 10, 15].map(n => `<button data-n="${n}" aria-pressed="${n === size}">${n}</button>`).join('')}</span>
+      <button class="go" id="start">Start round</button></div>
+    <p class="err" id="err">${esc(err)}</p>
+    <div class="row" style="gap:28px;align-items:flex-start">
+      <div style="flex:1;min-width:320px">
+        <h2>Morpheus' memory</h2>
+        <div class="box"><div class="muted" style="margin-bottom:6px">Overused motifs (the brain avoids them; × removes one)</div>
+          <div id="over">${O.overused.length ? O.overused.map((o, i) => `<span class="tag">${esc(o)}<button data-del="${i}" title="Remove">×</button></span>`).join('') : '<span class="muted">none yet</span>'}</div>
+          <div class="muted" style="margin:10px 0 6px">Probes for the next round</div>
+          ${O.probes.length ? `<ul style="margin:0;padding-left:18px">${O.probes.map(p => `<li><b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></li>`).join('')}</ul><button id="clearp" style="margin-top:8px">Drop probes</button>` : '<span class="muted">none</span>'}
+        </div>
+      </div>
+      <div style="min-width:280px">
+        <h2>Score per guide version</h2>
+        <div class="box">${vs.length ? `<div class="bars">${vs.map(v => `<i style="height:${Math.max(4, v.avg / max * 60)}px" title="v${v.version}: ${v.avg} avg over ${v.n}"><span>v${v.version}</span></i>`).join('')}</div>
+          <table style="margin-top:26px"><tr><th>Version</th><th>Avg</th><th>Pictures</th><th></th></tr>${vs.map(v => `<tr><td>v${v.version}</td><td>${v.avg}</td><td>${v.n}</td><td>${v.version < O.version ? `<button data-restore="${v.version}">Restore</button>` : '<span class="muted">current</span>'}</td></tr>`).join('')}</table>` : '<span class="muted">No rated rounds yet.</span>'}</div>
+      </div>
+    </div>
+    <h2>Rounds</h2>
+    <div class="box rounds">${O.rounds.length ? `<table><tr><th>Round</th><th>Moods</th><th>Status</th><th>Guide</th><th>Avg</th></tr>${O.rounds.map(r => `<tr><td><a href="#r/${r.id}">${esc(r.created)}</a></td><td>${esc(r.moods.join(', ') || '–')}</td><td>${esc(r.status)}</td><td>v${r.version}</td><td>${r.avg ?? '–'}</td></tr>`).join('')}</table>` : '<span class="muted">No rounds yet.</span>'}</div>`;
+  document.querySelectorAll('.mood').forEach(b => b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on);
+    store.set('moods', [...document.querySelectorAll('.mood[aria-pressed="true"]')].map(x => x.dataset.m)); });
+  document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { store.set('size', +b.dataset.n); document.querySelectorAll('[data-n]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const o = O.overused.filter((_, i) => i !== +b.dataset.del); await api('/api/training/overused', { overused:o }); O.overused = o; setup(); });
+  $('clearp') && ($('clearp').onclick = async () => { await api('/api/training/overused', { clear_probes:true }); O.probes = []; setup(); });
+  document.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => { try { const r = await api('/api/training/rollback', { version:+b.dataset.restore }); O.version = r.version; $('ver').textContent = 'Guide v' + r.version; setup(); } catch (e) { $('err').textContent = e.message; } });
+  $('start').onclick = async () => {
+    $('start').disabled = true; err = '';
+    try { const r = await api('/api/training/start', { moods:store.get('moods', []), n:store.get('size', O.size) }); location.hash = 'r/' + r.id; }
+    catch (e) { err = e.message; $('err').textContent = e.message; $('start').disabled = false; }
+  };
+}
+
+// ---------- a round ----------
+async function loadRound(id) {
+  const prev = R && R.id === id ? R : null;
+  try {
+    R = await api('/api/training/round/' + id);
+    if (prev) R.items.forEach((it, i) => { const p = prev.items[i]; if (p && p.file) Object.assign(it, { score:p.score, chips:p.chips, comment:p.comment, skipped:p.skipped, mansion:p.mansion || it.mansion, gallery:p.gallery || it.gallery, hyper:p.hyper || it.hyper }); });  // the page's own ratings are the newest
+  } catch (e) { $('app').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  if (prev && prev.status === 'coaching' && R.status === 'coached') reveal = true;  // the proposals rise in once
+  if (prev && prev.status === R.status && R.status === 'coaching' && !R.error && $('stage')) { /* keep the carousel running */ }
+  else paint();
+  if (R.status === 'coaching' && !R.error && !coachT0) coachT0 = Date.now();
+  if (['writing', 'rendering'].includes(R.status) || (R.status === 'coaching' && !R.error)) poll = setTimeout(() => location.hash.includes(id) && loadRound(id).then(() => {}), 2500);
+  if (R.status === 'coached' && O) api('/api/training/state').then(o => { O = o; $('ver').textContent = 'Guide v' + O.version; });
+}
+const rated = it => !it.file || it.skipped || Number.isInteger(it.score);
+
+// ---------- the coach stage: carousel of the round while the coach works; afterwards it stays as the row of pictures it looked at ----------
+let carT = null, carI = 0, reveal = false, coachT0 = 0;
+function stageView() {
+  const look = new Set(R.look || []), working = R.status === 'coaching';
+  const shown = R.items.map((it, i) => ({ it, i })).filter(x => x.it.file && !x.it.skipped && (working || look.has(x.i)));
+  const slides = shown.map(({ it, i }) => `<div class="slide ${look.has(i) ? 'look' : ''}" data-i="${i}"><img src="/training-file/${it.file}" alt="">
+    ${look.has(i) ? '<span class="eye">👁 MORPHEUS LOOKS</span>' : ''}<span class="tagl">#${i + 1} · ${Number.isInteger(it.score) ? it.score + '/10' : '–'}${it.chips.length ? ' · ' + esc(it.chips.map(c => (O.chips.find(x => x[0] === c) || [c, c])[1]).join(', ')) : ''}</span></div>`).join('');
+  return `<div class="stage ${working ? '' : 'done'}" id="stage"><h3>${working ? `Morpheus is studying your round <span class="dots"><i></i><i></i><i></i></span><span class="clock" id="clock"></span>`
+    : `Morpheus looked at ${look.size} picture${look.size === 1 ? '' : 's'} himself`}</h3><div class="track" id="track">${slides}</div></div>`;
+}
+function spin() {  // one slide to the centre every 1.6 s; the flagged ones get the scan line
+  clearInterval(carT);
+  const step = () => { const t = $('track'); if (!t) return clearInterval(carT); const sl = [...t.children]; if (!sl.length) return;
+    carI = (carI + 1) % sl.length; sl.forEach((x, k) => x.classList.toggle('on', k === carI));
+    const w = $('stage').clientWidth, c = sl[carI]; t.style.transform = `translateX(${w / 2 - c.offsetLeft - c.offsetWidth / 2}px)`;
+    const s = Math.round((Date.now() - coachT0) / 1000); if ($('clock')) $('clock').textContent = coachT0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : ''; };
+  carI = Math.max(-1, carI - 1); step(); carT = setInterval(step, 1600);
+}
+function foldCards() {  // Send to coach: every card flies into one stack in the middle and fades
+  const cards = [...document.querySelectorAll('.grid .card')], g = document.querySelector('.grid')?.getBoundingClientRect(); if (!g) return Promise.resolve();
+  const cx = g.left + g.width / 2, cy = Math.min(g.top + 220, innerHeight / 2);
+  document.querySelector('.send')?.classList.add('fold');
+  cards.forEach((c, k) => { const b = c.getBoundingClientRect(); c.classList.add('fold'); c.style.transitionDelay = (k * 0.04) + 's';
+    requestAnimationFrame(() => { c.style.transform = `translate(${cx - b.left - b.width / 2}px, ${cy - b.top - b.height / 2}px) scale(.42) rotate(${(k % 2 ? 1 : -1) * (3 + k * 2)}deg)`; c.style.opacity = k === cards.length - 1 ? 1 : .85; c.style.zIndex = k; }); });
+  return new Promise(r => setTimeout(() => { cards.forEach(c => { c.style.opacity = 0; }); setTimeout(r, 300); }, 750 + cards.length * 40));
+}
+
+function paint() {
+  const done = R.items.filter(it => it.file).length, n = R.items.length || R.n;
+  const pg = R.progress || {}, pct = n ? Math.round(((done + (pg.total ? (pg.step || 0) / pg.total : 0)) / n) * 100) : 0;
+  const head = {
+    writing:'The brain is writing the prompts …', rendering:`Rendering ${Math.min(done + 1, n)} of ${n}${pg.phase ? ' · ' + pg.phase : ''} — you can rate finished pictures already`,
+    rate:'Rate every picture (or skip it), then send the round to Morpheus.', coaching:R.error ? '' : 'Morpheus is reading your ratings …',
+    coached:'Morpheus has answered.', error:'' }[R.status] || R.status;
+  const keep = document.activeElement?.dataset?.c != null ? { i:document.activeElement.dataset.c, v:document.activeElement.value, s:document.activeElement.selectionStart } : null;
+  $('app').innerHTML = `
+    <div class="status"><span class="pill">${esc(R.created)}</span><span class="pill">Guide v${R.version}</span><span class="pill">${esc(R.moods.join(' · ') || 'no mood')}</span>
+      <span>${esc(head)}</span>${['writing', 'rendering'].includes(R.status) ? `<span class="pbar"><i style="width:${pct}%"></i></span><button id="stop">Stop</button>` : ''}</div>
+    ${R.error ? `<p class="err">${esc(R.error)}${R.status === 'coaching' ? ' <button id="recoach">Ask Morpheus again</button>' : ''}</p>` : ''}
+    ${['coaching', 'coached'].includes(R.status) && !R.error ? stageView() : ''}
+    ${R.coach ? `<div class="${reveal ? 'rise' : ''}">${coachView(R.coach)}</div>` : ''}
+    ${R.status === 'coaching' && !R.error ? '' : `${R.status === 'coached' ? '<h2>Your ratings</h2>' : ''}<div class="grid">${R.items.map((it, i) => card(it, i)).join('')}</div>`}
+    ${['rate', 'rendering'].includes(R.status) ? `<div class="send"><div class="chips"><button data-rc="samey" aria-pressed="${R.round_chips.includes('samey')}" title="The whole round felt samey: the brain must get more inventive">Whole round too samey</button></div>
+      <textarea id="rcomment" placeholder="About the whole round (optional)">${esc(R.round_comment)}</textarea>
+      <span class="muted" id="left"></span><button class="go" id="coach">Send to Morpheus</button></div>` : ''}
+`;
+  reveal = false;
+  if (R.status === 'coaching' && !R.error) spin(); else clearInterval(carT);
+  if (keep) { const t = document.querySelector(`[data-c="${keep.i}"]`); if (t) { t.value = keep.v; t.focus(); t.setSelectionRange(keep.s, keep.s); } }
+  wire();
+}
+function card(it, i) {
+  const who = [it.character ? '👤 ' + it.character : '👤 none', ...it.loras.filter(l => l.id !== it.character).map(l => `${l.name} ${l.strength}`)].join(' · ');
+  const open = ['rate', 'rendering'].includes(R.status);
+  return `<div class="card ${Number.isInteger(it.score) ? 'done' : ''} ${it.skipped ? 'skip' : ''}">
+    <div class="pic" data-full="${i}">${it.file ? `<img src="/training-file/${it.file}" alt="Picture ${i + 1}" loading="lazy">` : `<span class="muted">${it.error ? esc(it.error) : 'waiting …'}</span>`}
+      ${it.probe ? `<span class="probe" title="${esc(it.probe)}">PROBE</span>` : ''}<span class="num">#${i + 1}</span></div>
+    <div class="body">
+      <div class="who" title="${esc(it.prompt)}">${esc(who)}</div>
+      ${it.file ? `<div class="scores">${[...Array(11).keys()].map(s => `<button data-s="${i}:${s}" aria-pressed="${it.score === s}" ${open ? '' : 'disabled'}>${s}</button>`).join('')}</div>
+      <div class="chips">${O.chips.map(([id, label]) => `<button class="${GOOD.has(id) ? 'good' : ''}" data-chip="${i}:${id}" aria-pressed="${it.chips.includes(id)}" ${open ? '' : 'disabled'}>${esc(label)}</button>`).join('')}</div>
+      <textarea data-c="${i}" placeholder="Comment (optional)" ${open ? '' : 'disabled'}>${esc(it.comment)}</textarea>
+      <div class="foot"><span class="muted">${it.skipped ? 'skipped' : Number.isInteger(it.score) ? it.score + '/10' : 'not rated'}</span><span class="acts"><button class="rocket" data-hyper="${i}" aria-pressed="${!!it.hyper}" title="Hyperlike: a perfect prompt. Writes prompt, LoRAs and settings into the perfect-prompts file">${rocketIcon(14)}</button>${it.mansion_char ? `<button class="mansion" data-man="${i}" aria-pressed="${!!it.mansion}" ${it.mansion ? 'disabled' : ''} title="Copy this picture into ${esc(it.mansion_char)}'s Mansion gallery">${it.mansion ? 'In Mansion ✓' : '♥ Add to Mansion'}</button>` : `<button class="mansion" data-gal="${i}" aria-pressed="${!!it.gallery}" ${it.gallery ? 'disabled' : ''} title="Copy this picture into the Dreamforge gallery">${it.gallery ? 'In gallery ✓' : '♥ Add to gallery'}</button>`}${open ? `<button data-skip="${i}" title="Leave this picture out: no rating, not logged, Morpheus does not see it">${it.skipped ? 'Unskip' : 'Skip'}</button>` : ''}</span></div>` : ''}
+    </div></div>`;
+}
+function coachView(c) {
+  return `<h2>Morpheus · confidence ${esc(c.confidence)}</h2>
+    <div class="box"><p style="margin-top:0">${esc(c.summary)}</p>${c.creativity ? `<p class="muted">Creativity: ${esc(c.creativity)}</p>` : ''}</div>
+    <h2>Guide edits</h2>
+    ${c.edits.length ? c.edits.map((e, k) => `<div class="edit ${e.status}"><div class="row" style="justify-content:space-between"><b>${esc(e.why)}</b><span class="state">${esc(e.status)}${e.version ? ' → v' + e.version : ''}</span></div>
+      <div class="del">${esc(e.find)}</div><div class="add">${esc(e.replace)}</div>
+      ${e.status === 'open' ? `<div class="row"><input data-ec="${k}" placeholder="Comment for Morpheus (optional)" style="flex:1"><button data-acc="${k}">Accept</button><button data-rej="${k}">Reject</button></div>`
+        : e.comment ? `<p class="muted" style="margin:4px 0 0">Your comment: ${esc(e.comment)}</p>` : e.status === 'invalid' ? '<p class="muted" style="margin:4px 0 0">The text to replace is not (or no longer) in the guide.</p>' : ''}</div>`).join('') : '<p class="muted">No edit this round: not sure enough yet.</p>'}
+    <div class="row" style="gap:28px;align-items:flex-start">
+      <div style="flex:1;min-width:300px"><h2>Probes for the next round</h2><div class="box">${c.probes.length ? c.probes.map(p => `<p style="margin:0 0 8px"><b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></p>`).join('') : '<span class="muted">none</span>'}</div></div>
+      <div style="flex:1;min-width:300px"><h2>LoRA suspects</h2><div class="box">${c.lora_suspects.length ? c.lora_suspects.map(s => `<p style="margin:0 0 8px"><b>${esc(s.id)}</b>: ${esc(s.problem)}<br><span class="muted">${esc(s.evidence)}</span></p>`).join('') + '<p class="muted" style="margin:0">Tuning runs only on your GO: ask Glia to run tune_lora on one.</p>' : '<span class="muted">none</span>'}</div></div>
+      <div style="flex:1;min-width:240px"><h2>Overused, added</h2><div class="box">${c.overused.length ? c.overused.map(o => `<span class="tag" style="padding-right:10px">${esc(o)}</span>`).join('') : '<span class="muted">none</span>'}</div></div>
+    </div>
+    <p style="margin-top:18px"><a href="#" style="color:var(--accent)">Next round →</a></p>`;
+}
+let saveT = {};
+function save(i) {
+  const it = R.items[i];
+  clearTimeout(saveT[i]);
+  saveT[i] = setTimeout(() => api('/api/training/rate', { id:R.id, i, score:it.score, chips:it.chips, comment:it.comment, skip:!!it.skipped }).catch(e => alertErr(e)), 250);
+}
+function alertErr(e) { const p = document.createElement('p'); p.className = 'err'; p.textContent = e.message; $('app').prepend(p); setTimeout(() => p.remove(), 5000); }
+function left() { const n = R.items.filter(it => !rated(it)).length; if ($('left')) $('left').textContent = n ? `${n} to rate` : ''; if ($('coach')) $('coach').disabled = n > 0 || R.status !== 'rate'; }
+function wire() {
+  document.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const [i, s] = b.dataset.s.split(':').map(Number); const it = R.items[i]; it.score = it.score === s ? null : s; it.skipped = false; save(i); paint(); });
+  document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => { const [i, id] = b.dataset.chip.split(':'); const it = R.items[+i];
+    it.chips = it.chips.includes(id) ? it.chips.filter(c => c !== id) : [...it.chips, id]; save(+i); b.setAttribute('aria-pressed', it.chips.includes(id)); });
+  document.querySelectorAll('[data-c]').forEach(t => t.oninput = () => { R.items[+t.dataset.c].comment = t.value; save(+t.dataset.c); });
+  document.querySelectorAll('[data-man]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { const j = await api('/api/training/mansion', { id:R.id, i:+b.dataset.man }); R.items[+b.dataset.man].mansion = true; b.textContent = 'In Mansion ✓'; b.setAttribute('aria-pressed', 'true'); }
+    catch (e) { b.disabled = false; alertErr(e); } });
+  document.querySelectorAll('[data-hyper]').forEach(b => b.onclick = async () => { rocketLaunch(b); const i = +b.dataset.hyper;
+    try { await api('/api/hyperlike', { source:'training', id:R.id, i }); R.items[i].hyper = true; b.setAttribute('aria-pressed', 'true'); } catch (e) { alertErr(e); } });
+  document.querySelectorAll('[data-gal]').forEach(b => b.onclick = async () => { b.disabled = true;
+    try { await api('/api/training/gallery', { id:R.id, i:+b.dataset.gal }); R.items[+b.dataset.gal].gallery = true; b.textContent = 'In gallery ✓'; b.setAttribute('aria-pressed', 'true'); }
+    catch (e) { b.disabled = false; alertErr(e); } });
+  document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { const it = R.items[+b.dataset.skip]; it.skipped = !it.skipped; if (it.skipped) it.score = null; save(+b.dataset.skip); paint(); });
+  document.querySelectorAll('[data-full]').forEach(d => d.onclick = () => { const it = R.items[+d.dataset.full]; if (!it.file) return;
+    const f = document.createElement('div'); f.className = 'full'; f.innerHTML = `<img src="/training-file/${it.file}" alt=""><p>${esc(it.prompt)}</p>`; f.onclick = () => f.remove(); document.body.append(f); });
+  const rs = () => api('/api/training/rate', { id:R.id, chips:R.round_chips, comment:R.round_comment }).catch(alertErr);
+  document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const id = b.dataset.rc; R.round_chips = R.round_chips.includes(id) ? R.round_chips.filter(c => c !== id) : [...R.round_chips, id]; b.setAttribute('aria-pressed', R.round_chips.includes(id)); rs(); });
+  $('rcomment') && ($('rcomment').onchange = () => { R.round_comment = $('rcomment').value; rs(); });
+  $('stop') && ($('stop').onclick = () => api('/api/training/stop', { id:R.id }).catch(alertErr));
+  const coach = async () => { try { if ($('rcomment')) { R.round_comment = $('rcomment').value; await rs(); } if (scrollY > 0) { scrollTo({ top:0, behavior:'smooth' }); await new Promise(r => { const t0 = Date.now(), w = () => scrollY <= 1 || Date.now() - t0 > 900 ? r() : requestAnimationFrame(w); w(); }); }  // snap up first so the fold plays in view
+    const folded = foldCards(); await new Promise(r => setTimeout(r, 300)); await api('/api/training/coach', { id:R.id }); coachT0 = Date.now(); await folded; loadRound(R.id); } catch (e) { paint(); alertErr(e); } };
+  $('coach') && ($('coach').onclick = () => { $('coach').disabled = true; coach(); });
+  $('recoach') && ($('recoach').onclick = coach);
+  const decide = async (k, accept) => { try { R = { ...await api('/api/training/decide', { id:R.id, k, accept, comment:document.querySelector(`[data-ec="${k}"]`)?.value || '' }), progress:R.progress };
+    O = await api('/api/training/state'); $('ver').textContent = 'Guide v' + O.version; paint(); } catch (e) { alertErr(e); } };
+  document.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => decide(+b.dataset.acc, true));
+  document.querySelectorAll('[data-rej]').forEach(b => b.onclick = () => decide(+b.dataset.rej, false));
+  left();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelector('.full')?.remove(); });
+boot();
+</script>
+</body>
+</html>

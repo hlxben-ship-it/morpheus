@@ -206,7 +206,7 @@ with tempfile.TemporaryDirectory() as tmp:
     _, msg3, _ = mansion.auto_brief({"id": c["id"], "moods": ["explicit", "spicy", "nope"], "keywords": ["rain"]})
     check("auto: moods are expanded to their meaning, unknown ids dropped, own keywords stay separate",
           "fully nude" in msg3 and "turbo modifier" in msg3 and "innocent" not in msg3.split("Example prompt")[1] and "Own keywords for this session: rain." in msg3)
-    check("state: carries the mood list for the pills", [m["id"] for m in mansion.state()["moods"]] == ["trippy", "explicit", "innocent", "clothed", "hardcore", "couple", "group", "cum", "spicy"])
+    check("state: carries the mood list for the pills", [m["id"] for m in mansion.state()["moods"]] == ["trippy", "explicit", "innocent", "clothed", "hardcore", "couple", "group", "cum", "spicy", "detail", "fantasy", "wet", "dirty", "fetish"])
     check("auto: the brain is told to vary expressions and everything else, also against earlier prompts",
           "facial expression" in sysm and "OWN facial expression" in sysm and "earlier prompt" in sysm)
     _, msg4, _ = mansion.auto_brief({"id": c["id"], "moods": ["hardcore", "group"]})

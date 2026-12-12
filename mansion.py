@@ -16,6 +16,7 @@ from pathlib import Path
 
 import image_models as im
 import lora_library
+import prompt_guide
 import morpheus
 
 DIR = morpheus.ROOT / "models" / "loras" / "mansion"
@@ -374,6 +375,12 @@ def adopt(req: dict) -> dict:
         h = json.loads(side.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raise ValueError("This picture has no details.")
+    return adopt_file(c, src, h, name, "dreamforge")
+
+
+def adopt_file(c: dict, src: Path, h: dict, name: str, source: str) -> dict:
+    """Copy one picture (src + its sidecar dict h: prompt, loras, seed, width, height, model, seconds) into character c's gallery.
+    name = the dedupe key (from_file). Shared by Dreamforge's Add to Mansion and Dreamforge Training's."""
     pick = next((p for p in h.get("loras") or [] if p.get("id") == lib_id(c["id"])), None)
     if not pick:
         raise ValueError(f"This picture was not made with {c['name']}'s LoRA.")
@@ -403,7 +410,7 @@ def adopt(req: dict) -> dict:
                 "size": f"{h.get('width')}x{h.get('height')}", "params": {}, "prompt": prompt, "full_prompt": prompt,
                 "negative": "", "seed": seed, "strength": pick.get("strength", c.get("strength", 1)), "loras": others,
                 "file": f"{stem}.png", "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "render_seconds": h.get("seconds"),
-                "source": "dreamforge", "from_file": name}
+                "source": source, "from_file": name}
         tmp = g / f"{stem}.tmp"
         tmp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(g / f"{stem}.json")
@@ -424,6 +431,21 @@ MOODS = [  # Auto Mode pills: id, label, what the brain is told it means (the us
     ("group", "crew", "a crew of three or more, from threesomes up to orgies and sex parties, she in the middle of it.", "👯"),
     ("cum", "cum", "semen visible on her body and face, as the finishing detail of the scene.", "💦"),
     ("spicy", "extra spicy", "turbo modifier: push every other chosen mood to the extreme, bolder and edgier than normal; if no other mood is chosen, push the whole picture.", "🌶️"),
+    ("detail", "high detail", "Fill the scene with specific, lived-in detail instead of a clean stock-photo look: objects lying around that tell "
+     "what just happened or who lives there (clothes on the floor, a half-empty glass, open books, cables, food, toys, tools), textures, "
+     "clutter and small background stories. Invent them yourself and name each one concretely in the prompt.", "🔍"),
+    ("fantasy", "high fantasy", "Turn it into high fantasy: creatures and monsters may play a part, and the character may become a fantasy "
+     "race or being (an angel with feathered wings, a blue-skinned night elf, a demoness, a dryad), with fantasy armour, robes, weapons "
+     "and magic in fantasy places (ruined temples, elven forests, castles, dragon lairs).", "🐉"),  # the user, 2026-12-12 (Glia seed dreamforge_training)
+    ("wet", "wet", "Ultra wet, and gladly over the top: dripping, glistening, soaked skin and hair, sweat beads, oil sheen, water "
+     "running down her body, arousal visibly wet, clothes (if any) soaked through and clinging; showers, rain, pools, steam, spilled "
+     "drinks. Name where the wetness is and how it catches the light.", "💧"),
+    ("dirty", "dirty", "Dirty and sloppy: lots of saliva (drool strings, spit, a glistening wet mouth and chin), messy smeared makeup, "
+     "sweaty tousled hair, and sex in grimy places: a train-station toilet, a backstage toilet at a party, a graffiti stairwell, a "
+     "dim alley, a muddy field or mud pit, a dive-bar bathroom. Plays well with wet: sloppy and soaked.", "🪣"),
+    ("fetish", "fetish", "Fetish play, a different kink each prompt: bondage and shibari ropes, cuffs, collars and leashes, latex and "
+     "PVC, leather harnesses, gags, blindfolds, spanking marks, golden shower (piss play), foot worship, wax play, chastity, pet play, "
+     "a dungeon or a St. Andrew's cross, dom/sub dynamics. Invent your own too; show the gear and the act concretely.", "⛓️"),  # the user, 2026-12-12
 ]
 AUTO_MAX = 3  # extra LoRAs the brain may add to one Auto Mode picture (the page has 4 slots, the brain keeps one free)
 AUTO_SCHEMA = {"type": "object", "properties": {"prompts": {"type": "array", "items": {"type": "object", "properties": {
@@ -481,12 +503,13 @@ def auto_brief(req: dict) -> tuple:
               "is drawn by the extra LoRAs of the library you are given. So for every prompt choose 0-3 extra LoRAs by what that prompt shows, at most one per "
               "kind (Concept, Act, Pose, Body, Outfit, Style; sliders extra), strength inside the listed range, and weave each one's trigger words into the "
               "prompt text. For a hardcore, explicit, couple, group or cum prompt you MUST pick the fitting Act / Concept LoRAs (a Concept such as the default NSFW "
-              "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. Answer each prompt as {prompt, loras:[{id, strength}]}.")
+              "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. Answer each prompt as {prompt, loras:[{id, strength}]}."
+              "\n\n" + prompt_guide.guide())  # the shared craft rules (Glia seed dreamforge_training): Training feedback improves these prompts too
     look = ", ".join(x for x in (c.get("look"), ("hair: " + c["hair"]) if c.get("hair") else "") if x)
     msg = [f"Character: {c['name']}." + (f" Her look: {look}." if look else ""),
            f"Example prompt (style and length reference only, do not copy it):\n{(c.get('example') or '')[:1500]}"]
     if moods:
-        msg.append("Moods for this session (every prompt follows all of them together):\n" + "\n".join(f"- {m[1]}: {m[2]}" for m in moods))
+        msg.append("Moods for this session (every prompt follows all of them together):\n" + prompt_guide.mood_lines(moods))
     msg.append("Own keywords for this session: " + (", ".join(words) if words else "none, surprise me inside her usual style") + ".")
     if steer:
         msg.append(f"Steering note from the user (applies to these new prompts): {steer}")

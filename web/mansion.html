@@ -164,6 +164,7 @@
   .judge { position:absolute; left:0; right:0; bottom:26px; z-index:3; display:flex; gap:34px; justify-content:center; pointer-events:none; }
   .judge button { pointer-events:auto; width:84px; height:84px; border-radius:50%; font-size:34px; padding:0; background:rgba(10,6,20,.42); backdrop-filter:blur(8px); border-width:2px; opacity:.72; transition:opacity .15s, transform .15s, background .15s; }
   .judge button:hover:not(:disabled) { opacity:1; transform:scale(1.08); background:rgba(10,6,20,.7); }
+  .chip.rocket.on { color:#ffd36b; border-color:#ff8a3d; box-shadow:0 0 10px rgba(255,138,61,.45); }
   .judge .hot { border-color:#ff6a3d; } .judge .not { border-color:#7fb2ff; } .judge button:disabled { opacity:.35; }
   .asteer { width:min(100%, 520px); }
   @media (max-width:900px) { .auto { grid-template-columns:1fr; } .stage { height:72vh; } }
@@ -176,7 +177,7 @@
   .auto .pbody > div > label { display:flex; align-items:center; gap:8px; margin-bottom:8px; font:600 13px/1 var(--ui, Inter, sans-serif); color:var(--text); letter-spacing:.01em; }
   .auto .pbody > div > label::before { content:''; width:4px; height:14px; border-radius:2px; background:linear-gradient(var(--accent), var(--pink)); box-shadow:0 0 8px var(--glow); }
   .auto .pbody > div > label .muted { font-weight:400; font-size:11.5px; }
-  #apre { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  #apre { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; }  /* 14 moods in 5×3 so the panel still fits without a scrollbar */
   #apre button { height:auto; height:62px; flex-direction:column; justify-content:center; gap:2px; padding:4px; border-radius:14px; font-size:12.5px; font-weight:600; letter-spacing:.01em; color:#a79bd6; white-space:nowrap; min-width:0;
     position:relative; overflow:hidden; background:linear-gradient(165deg, #1a1033, #0e0720); border:1px solid #2b1b52; transition:transform .14s, box-shadow .14s, border-color .14s, color .14s; }
   #apre .em { font-size:24px; filter:grayscale(.75) brightness(.8); transition:transform .18s, filter .18s; }
@@ -223,6 +224,7 @@
   .ss-x { top:14px; right:14px; }
   .ss-hint { left:0; right:0; bottom:14px; text-align:center; color:var(--muted); font-size:12px; pointer-events:none; }
 </style>
+<script src="/rocket.js"></script>
 </head>
 <body>
 <div class="wrap" id="app"></div>
@@ -656,7 +658,7 @@ function autoStop() {  // leaving the page or pressing Stop: no new renders; the
   if (was) autoSave();
   document.removeEventListener('keydown', autoKey);
 }
-const autoKey = e => { if (!A.run || e.target.closest?.('input, textarea')) return; if (e.key === 'ArrowRight') { e.preventDefault(); autoJudge(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); autoJudge(false); } else if (e.key === 'Enter') autoMax(); else if (e.key === 'f') autoJudge(false, 'noface'); else if (e.key === 'b') autoJudge(false, 'broken'); };
+const autoKey = e => { if (!A.run || e.target.closest?.('input, textarea')) return; if (e.key === 'ArrowRight') { e.preventDefault(); autoJudge(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); autoJudge(false); } else if (e.key === 'Enter') autoMax(); else if (e.key === 'f') autoJudge(false, 'noface'); else if (e.key === 'b') autoJudge(false, 'broken'); else if (e.key === 'r') autoHyper(); };
 const newRun = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 async function autoView(cid, run) {
   const r = await api('/api/mansion/character/' + encodeURIComponent(cid)), c = r.character;
@@ -705,8 +707,8 @@ function autoPlay() {
   $('apanel').querySelector('#aplay').outerHTML = '<button class="danger" id="astop" style="height:44px">■ Stop</button>';
   $('astop').onclick = () => { autoStop(); A.status = 'Stopped'; autoPaint(); $('astop').outerHTML = '<button class="go" id="aplay" style="height:54px;font-size:18px">▶ PLAY</button>';
     $('aplay').onclick = () => { A.runId = newRun(); history.replaceState(null, '', `#auto/${encodeURIComponent(A.cid)}/${A.runId}`); postPath(); autoPlay(); }; };
-  $('astage').innerHTML = `<div class="deck" id="adeck"></div><div class="judge"><button class="not" id="anot" title="Not hot (←)" aria-label="Not hot">✕</button><button class="hot" id="ahot" title="Hot (→)" aria-label="Hot">🔥</button></div><div class="tools"><span class="chip" id="apinfo" tabindex="0" aria-label="Show the prompt sent for this picture">ⓘ<span class="tip" id="aptip"></span></span><button type="button" class="chip" id="amax" title="Full view (Enter)" aria-label="Full view">⤢</button></div><div class="flags"><button type="button" id="anoface" title="The character LoRA did not take: wrong face. Deletes the picture and logs it (F)">🫥 Face lost</button><button type="button" id="abroken" title="Something went wrong: anatomy, limbs, prompt. Deletes the picture and logs it (B)">💥 Broken</button></div>`;
-  $('anot').onclick = () => autoJudge(false); $('ahot').onclick = () => autoJudge(true); $('amax').onclick = autoMax; $('anoface').onclick = () => autoJudge(false, 'noface'); $('abroken').onclick = () => autoJudge(false, 'broken');
+  $('astage').innerHTML = `<div class="deck" id="adeck"></div><div class="judge"><button class="not" id="anot" title="Not hot (←)" aria-label="Not hot">✕</button><button class="hot" id="ahot" title="Hot (→)" aria-label="Hot">🔥</button></div><div class="tools"><span class="chip" id="apinfo" tabindex="0" aria-label="Show the prompt sent for this picture">ⓘ<span class="tip" id="aptip"></span></span><button type="button" class="chip" id="amax" title="Full view (Enter)" aria-label="Full view">⤢</button><button type="button" class="chip rocket" id="ahyper" title="Hyperlike: a perfect prompt. Writes prompt, LoRAs and settings into the perfect-prompts file (R)" aria-label="Hyperlike">${rocketIcon(16)}</button></div><div class="flags"><button type="button" id="anoface" title="The character LoRA did not take: wrong face. Deletes the picture and logs it (F)">🫥 Face lost</button><button type="button" id="abroken" title="Something went wrong: anatomy, limbs, prompt. Deletes the picture and logs it (B)">💥 Broken</button></div>`;
+  $('anot').onclick = () => autoJudge(false); $('ahot').onclick = () => autoJudge(true); $('amax').onclick = autoMax; $('ahyper').onclick = autoHyper; $('anoface').onclick = () => autoJudge(false, 'noface'); $('abroken').onclick = () => autoJudge(false, 'broken');
   new ResizeObserver(() => { const im = $('acard')?.querySelector('img'); if (im) autoFit(im); }).observe($('adeck'));
   autoSave(); autoPaint(); autoLoop(gen);
 }
@@ -766,6 +768,11 @@ async function autoLoop(gen) {  // keeps `stack` pictures ready, then waits for 
     }
   }
 }
+function autoHyper() {  // 🚀 the current picture's recipe into models/hyperlike.jsonl (hyperlike.py); the swipe stays the user's own call
+  const p = A.ready[0], b = $('ahyper'); if (!p || !b) return;
+  rocketLaunch(b); p.hyper = true; b.classList.add('on');
+  api('/api/hyperlike', { source:'mansion', id:A.cid, file:p.file, moods:A.moods, keywords:A.words }).catch(e => { A.error = e.message; });
+}
 function autoJudge(hot, flag) {
   const p = A.ready.shift(); if (!p) return;
   api('/api/mansion/audit', { id:A.cid, file:p.file, verdict:flag || (hot ? 'hot' : 'not'), prompt:p.prompt, loras:p.loras || [], moods:A.moods, keywords:A.words, steer:A.steer }).catch(() => {});
@@ -801,6 +808,7 @@ function autoPaint() {
     deck.innerHTML = `<div class="card">${j?.previews ? `<img src="/api/job/${A.job}/preview?n=${j.previews}" alt="" onload="autoFit(this)">` : ''}<span class="wait">${esc(A.status || 'Starting …')}${j?.total ? ` · ${j.step || 0}/${j.total}` : ''}</span><span class="pbar"><i style="width:${pct}%"></i></span></div>`;
   }
   $('aptip').textContent = cur?.prompt || ''; $('apinfo').style.visibility = cur ? '' : 'hidden';
+  if ($('ahyper')) { $('ahyper').disabled = !cur; $('ahyper').classList.toggle('on', !!cur?.hyper); }
   $('anot').disabled = $('ahot').disabled = $('anoface').disabled = $('abroken').disabled = !cur;
   const inflight = A.job ? 1 : 0, q = A.prompts.length, bt = autoBatch();
   const segN = Math.min(A.stack, 10), on = A.ready.length ? Math.max(1, Math.round(A.ready.length / A.stack * segN)) : 0;

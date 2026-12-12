@@ -1,0 +1,341 @@
+"""Dreamforge Training (Glia seed dreamforge_training) without GPU or Claude: the round (brain → renders), rating, the log, the
+coach's proposal, accept / reject / rollback of guide edits, and that Dreamforge and Mansion Auto Mode read the edited guide.
+python -m unittest engine.test_training"""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from PIL import Image
+
+import mansion
+import prompt_guide
+import training
+
+GUIDE = "Writing the image prompt. Rule one: order is emphasis.\n" + "Filler rule that keeps the guide long enough. " * 8 + "\nRule two: hands render clean on a surface."
+CAST = [{"id": "ana", "name": "Ana", "keywords": "ana_x", "category": "character"}]
+
+
+def fake_pick(picks, family):
+    return [{"id": p["id"], "name": p["id"].title(), "category": "x", "path": "p", "strength": float(p.get("strength", 1.0))}
+            for p in picks if p["id"] in ("ana", "act1")]
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "g.md").write_text("<!-- version: 1 -->\n" + GUIDE + "\n", encoding="utf-8")
+        self.patches = [mock.patch.object(training, "DIR", self.tmp / "t"),
+                        mock.patch.object(prompt_guide, "FILE", self.tmp / "g.md"),
+                        mock.patch.object(prompt_guide, "HISTORY", self.tmp / "hist"),
+                        mock.patch.object(training, "characters", lambda: CAST),
+                        mock.patch.object(training.lora_library, "pick_valid", fake_pick),
+                        mock.patch.object(training.lora_library, "get", lambda i: {"id": i, "category": "character" if i == "ana" else "act"} if i in ("ana", "act1") else None),
+                        mock.patch.object(training.dreamforge, "families", lambda: {"generate": "krea2", "edit": "qwen"}),
+                        mock.patch.object(training.mansion, "auto_library", lambda: [])]
+        for p in self.patches:
+            p.start()
+        training.RUNNING.clear()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def brain(self, n=3, probe=""):
+        return lambda msg, system, schema: {"prompts": [{"prompt": f"scene {i}", "character": "ana" if i else "ghost", "probe": probe if i == 0 else "",
+                                                         "loras": [{"id": "act1", "strength": 0.8}, {"id": "nope", "strength": 1}]} for i in range(n)]}
+
+    def render_ok(self, prompt, loras, seed):
+        f = self.tmp / f"{seed}.png"
+        Image.new("RGB", (8, 8)).save(f)
+        return f
+
+    def round(self, n=3, render=None, **kw):
+        r = training.new_round({"moods": ["explicit", "bogus"], "n": n})
+        return training.run(r["id"], self.brain(n, **kw), render or self.render_ok)
+
+    def rate_all(self, r, score=6, chips=("limbs",)):
+        for i in range(len(r["items"])):
+            training.rate({"id": r["id"], "i": i, "score": score, "chips": list(chips) + ["bogus"], "comment": "legs wrong"})
+
+
+class RoundTest(Base):
+    def test_brief_carries_moods_guide_overused_probes(self):
+        training._save_state({"overused": ["rooftop at dusk"], "probes": [{"hypothesis": "legs need owners", "instruction": "one clause per leg"}]})
+        system, msg = training.brief(["explicit"], 10)
+        self.assertIn("Rule two: hands", system)
+        hint = next(m[2] for m in mansion.MOODS if m[0] == "explicit")
+        self.assertIn(hint, msg)
+        self.assertIn("rooftop at dusk", msg)
+        self.assertIn("legs need owners", msg)
+        self.assertIn("id=ana", msg)
+
+    def test_detail_and_fantasy_switches_reach_the_brain(self):
+        r = training.new_round({"moods": ["detail", "fantasy"], "n": 2})
+        self.assertEqual(r["moods"], ["detail", "fantasy"])
+        _, msg = training.brief(r["moods"], 2)
+        self.assertIn("objects lying around", msg)
+        self.assertIn("night elf", msg)
+        self.assertNotIn("night elf", training.brief(["explicit"], 2)[1])
+        self.assertIn("night elf", dict((m[0], m[2]) for m in mansion.MOODS)["fantasy"])  # Mansion Auto Mode has them too
+        self.assertEqual([m[0] for m in mansion.MOODS][-3:], ["wet", "dirty", "fetish"])
+
+    def test_run_renders_and_cleans(self):
+        r = self.round()
+        self.assertEqual(r["status"], "rate")
+        self.assertEqual(r["error"], "")  # a finished round is not reported as cut off by a restart
+        self.assertEqual(training.load(r["id"])["error"], "")
+        self.assertEqual(r["moods"], ["explicit"])  # an unknown mood is dropped
+        self.assertEqual(r["items"][0]["character"], "")  # an unknown character becomes none
+        self.assertEqual(r["items"][1]["character"], "ana")
+        self.assertEqual([l["id"] for l in r["items"][1]["loras"]], ["ana", "act1"])  # unknown LoRA dropped
+        self.assertTrue((training.DIR / "pics" / r["items"][2]["file"]).is_file())
+
+    def test_ratings_given_while_rendering_survive(self):
+        r = training.new_round({"n": 3})
+        def render(prompt, loras, seed):
+            if prompt == "scene 1":  # the user rates picture 0 while picture 1 renders
+                training.rate({"id": r["id"], "i": 0, "score": 8, "chips": ["hands"], "comment": "nice"})
+            return self.render_ok(prompt, loras, seed)
+        out = training.run(r["id"], self.brain(3), render)
+        self.assertEqual((out["items"][0]["score"], out["items"][0]["chips"], out["items"][0]["comment"]), (8, ["hands"], "nice"))
+        self.assertEqual(training.load(r["id"])["items"][0]["score"], 8)
+        self.assertEqual(out["status"], "rate")
+
+    def test_a_fifth_of_every_round_has_no_character(self):
+        all_ana = lambda msg, system, schema: {"prompts": [{"prompt": f"scene {i}", "character": "ana", "probe": "", "loras": []} for i in range(10)]}
+        r = training.new_round({"n": 10})
+        out = training.run(r["id"], all_ana, self.render_ok)
+        self.assertEqual([it["character"] for it in out["items"]], ["ana"] * 8 + ["", ""])
+        self.assertEqual(out["items"][9]["loras"], [])  # the character LoRA went with it
+        self.assertIn("Exactly 2 of them have NO character", training.brief([], 10)[1])
+        mixed = lambda msg, system, schema: {"prompts": [{"prompt": f"s{i}", "character": "" if i < 4 else "ana", "probe": "", "loras": []} for i in range(10)]}
+        r = training.new_round({"n": 10})
+        out = training.run(r["id"], mixed, self.render_ok)
+        self.assertEqual(sum(1 for it in out["items"] if not it["character"]), 4)  # more than a fifth is left alone
+
+    def test_one_failed_render_does_not_end_the_round(self):
+        def render(prompt, loras, seed):
+            if prompt == "scene 1":
+                raise RuntimeError("worker died")
+            return self.render_ok(prompt, loras, seed)
+        r = self.round(render=render)
+        self.assertEqual(r["status"], "rate")
+        self.assertIn("worker died", r["items"][1]["error"])
+        self.assertIsNone(r["items"][1]["file"])
+
+    def test_brain_failure_is_an_error_round(self):
+        r = training.new_round({"n": 2})
+        out = training.run(r["id"], lambda *a: {"prompts": []}, self.render_ok)
+        self.assertEqual(out["status"], "error")
+        self.assertFalse(training.RUNNING)
+
+    def test_second_round_blocked_while_one_runs(self):
+        training.new_round({"n": 2})
+        with self.assertRaises(ValueError):
+            training.new_round({"n": 2})
+
+    def test_round_cut_by_restart_opens_for_rating(self):
+        r = training.new_round({"n": 2})
+        training.RUNNING.clear()  # the server restarted
+        self.assertEqual(training.load(r["id"])["status"], "error")  # no picture yet
+        r = self.round()
+        r["status"] = "rendering"
+        training._save(r)
+        self.assertEqual(training.load(r["id"])["status"], "rate")
+
+    def test_probe_is_spent_when_used(self):
+        training._save_state({"probes": [{"hypothesis": "H1", "instruction": "do x"}, {"hypothesis": "H2", "instruction": "do y"}]})
+        r = self.round(probe="H1")
+        self.assertEqual(r["items"][0]["probe"], "H1")
+        self.assertEqual([p["hypothesis"] for p in training.state()["probes"]], ["H2"])
+
+
+class RateTest(Base):
+    def test_rate_validates_and_drops_unknown_chips(self):
+        r = self.round()
+        with self.assertRaises(ValueError):
+            training.rate({"id": r["id"], "i": 0, "score": 11})
+        with self.assertRaises(ValueError):
+            training.rate({"id": r["id"], "i": 9, "score": 5})
+        r = training.rate({"id": r["id"], "i": 0, "score": 7, "chips": ["hands", "bogus"], "comment": "x"})
+        self.assertEqual((r["items"][0]["score"], r["items"][0]["chips"]), (7, ["hands"]))
+        r = training.rate({"id": r["id"], "chips": ["samey"], "comment": "seen it"})
+        self.assertEqual((r["round_chips"], r["round_comment"]), (["samey"], "seen it"))
+
+    def test_finish_blocks_until_all_rated_then_logs(self):
+        r = self.round()
+        training.rate({"id": r["id"], "i": 0, "score": 3})
+        with self.assertRaises(ValueError):
+            training.finish(r["id"])
+        training.rate({"id": r["id"], "i": 1, "skip": True})
+        training.rate({"id": r["id"], "i": 2, "score": 9, "chips": ["idea"]})
+        r = training.finish(r["id"])
+        self.assertEqual(r["status"], "coaching")
+        rows = training.log_rows()
+        self.assertEqual([x["score"] for x in rows], [3, 9])  # the skipped one is not logged
+        self.assertEqual(rows[1]["version"], 1)
+        self.assertIsNotNone(rows[1]["seed"])
+        self.assertEqual(training.version_scores(), [{"version": 1, "n": 2, "avg": 6.0}])
+
+
+class MansionTest(Base):
+    def test_add_to_mansion_copies_a_character_picture(self):
+        r = self.round()
+        calls = []
+        with mock.patch.object(training.lora_library, "get", lambda i: {"id": i, "category": "character", "link_key": "mansion-mely"} if i == "ana" else None), \
+             mock.patch.object(training.mansion, "get", lambda cid: {"id": cid, "name": "Mely"}), \
+             mock.patch.object(training.mansion, "adopt_file", lambda c, src, h, name, source: calls.append((c["id"], src, h, name, source)) or {"added": True}):
+            self.assertEqual(training.load(r["id"])["items"][1]["mansion_char"], "mely")
+            out = training.to_mansion({"id": r["id"], "i": 1})
+            self.assertTrue(out["added"] and out["round"]["items"][1]["mansion"])
+            cid, src, h, name, source = calls[0]
+            self.assertEqual((cid, source, name), ("mely", "training", f"training/{r['items'][1]['file']}"))
+            self.assertTrue(src.is_file())
+            self.assertEqual(h["prompt"], "scene 1")
+            with self.assertRaises(ValueError):  # picture 0 has no character
+                training.to_mansion({"id": r["id"], "i": 0})
+
+    def test_no_mansion_button_without_a_mansion_character(self):
+        r = self.round()
+        self.assertEqual(training.load(r["id"])["items"][1]["mansion_char"], "")  # ana has no Mansion link
+        with self.assertRaises(ValueError):
+            training.to_mansion({"id": r["id"], "i": 1})
+
+
+class LookTest(Base):
+    def test_coach_looks_at_bad_and_best_pictures_only(self):
+        r = self.round(n=7)
+        for i, (score, chips) in enumerate([(2, []), (6, ["limbs"]), (7, []), (9, []), (10, []), (5, ["idea"]), (None, [])]):
+            training.rate({"id": r["id"], "i": i, "score": score, "chips": chips, "skip": score is None})
+        r = training.load(r["id"])
+        self.assertEqual(training.look_at(r), [0, 1, 4, 3])  # worst first, then the 10 and the 9; a 7, a 5 with only a good chip and a skip stay out
+        training.finish(r["id"])
+        got = {}
+        answer = {"summary": "", "confidence": "low", "edits": [], "lora_suspects": [], "probes": [], "overused": [], "creativity": ""}
+        training.coach(r["id"], lambda msg, system, schema, pics: got.update(msg=msg, pics=pics) or answer)
+        self.assertEqual(sorted(got["pics"]), sorted(training.look_name(r["id"], i) for i in (0, 1, 3, 4)))
+        self.assertTrue(all(p.is_file() for p in got["pics"].values()))
+        self.assertIn(f"#1 = {training.look_name(r['id'], 1)}", got["msg"])
+
+    def test_at_most_six_pictures_bad_ones_first(self):
+        r = self.round(n=10)
+        for i in range(10):
+            training.rate({"id": r["id"], "i": i, "score": 10 if i >= 7 else i % 4})
+        seen = training.look_at(training.load(r["id"]))
+        self.assertEqual(len(seen), 6)
+        self.assertEqual(sum(1 for i in seen if i >= 7), 2)  # two of the three 10s
+
+
+class CoachTest(Base):
+    def coached(self, edits):
+        r = self.round()
+        self.rate_all(r)
+        training.finish(r["id"])
+        answer = {"summary": "legs", "confidence": "medium", "edits": edits, "lora_suspects": [{"id": "act1", "problem": "legs", "evidence": "3/3"}],
+                  "probes": [{"hypothesis": "H", "instruction": "I"}], "overused": ["rooftop"], "creativity": ""}
+        self.seen = {}
+        return training.coach(r["id"], lambda msg, system, schema, pics: self.seen.update(pics=pics, msg=msg) or answer)
+
+    def test_coach_marks_unfit_edits_and_stores_probes(self):
+        r = self.coached([{"find": "Rule two: hands render clean on a surface.", "replace": "Rule two: hands render clean on a surface. Rule three: legs.", "why": "legs"},
+                          {"find": "not in the guide", "replace": "x", "why": "bad"}])
+        self.assertEqual(r["status"], "coached")
+        self.assertEqual([e["status"] for e in r["coach"]["edits"]], ["open", "invalid"])
+        self.assertEqual(training.state()["probes"], [{"hypothesis": "H", "instruction": "I"}])
+        self.assertEqual(training.state()["overused"], ["rooftop"])
+
+    def test_accept_writes_a_new_version_everyone_reads(self):
+        r = self.coached([{"find": "Rule two: hands render clean on a surface.", "replace": "Rule two: hands render clean on a surface. Rule three: legs one clause each.", "why": "legs"}])
+        r = training.decide({"id": r["id"], "k": 0, "accept": True, "comment": "good"})
+        self.assertEqual(r["coach"]["edits"][0]["status"], "accepted")
+        self.assertEqual(prompt_guide.version(), 2)
+        self.assertIn("Rule three: legs", prompt_guide.guide())
+        self.assertIn("Rule one", (prompt_guide.HISTORY / "v1.md").read_text(encoding="utf-8"))
+        self.assertIn("Rule three: legs", prompt_guide.check_system())  # the checker
+        with mock.patch.object(mansion, "get", lambda i: {"name": "Ana", "example": ""}):
+            self.assertIn("Rule three: legs", mansion.auto_brief({"id": "ana"})[0])  # Mansion Auto Mode (Grill #5)
+        with self.assertRaises(ValueError):  # decided once only
+            training.decide({"id": r["id"], "k": 0, "accept": False})
+
+    def test_mood_note_reaches_only_its_mood(self):
+        prompt_guide.save(prompt_guide.full() + "\n\n## Mood notes\n### fantasy\n(no notes yet)\n### explicit\n(no notes yet)")
+        r = self.coached([{"find": "### fantasy\n(no notes yet)", "replace": "### fantasy\nWings attach at the shoulder blades.", "why": "wings"}])
+        training.decide({"id": r["id"], "k": 0, "accept": True})
+        self.assertNotIn("Wings attach", prompt_guide.guide())  # not in the general rules
+        self.assertNotIn("Wings attach", training.brief(["explicit"], 3)[1])
+        self.assertIn("Wings attach", training.brief(["fantasy"], 3)[1])
+        self.assertIn("Wings attach", training.coach_brief(r["id"]))  # the coach sees the whole file
+        self.assertEqual(prompt_guide.mood_notes("explicit"), "")
+        with mock.patch.object(mansion, "get", lambda i: {"name": "Ana", "example": ""}):
+            self.assertIn("Wings attach", mansion.auto_brief({"id": "ana", "moods": ["fantasy"]})[1])
+            self.assertNotIn("Wings attach", str(mansion.auto_brief({"id": "ana", "moods": ["trippy"]})))
+
+    def test_gallery_add_copies_and_blocks_twice(self):
+        r = self.round(3)
+        kept = []
+        with mock.patch.object(training.dreamforge, "keep", lambda role, prompt, f, seed, sec, ghost, picks=None: kept.append((prompt, Path(f).is_file(), picks))):
+            training.to_gallery({"id": r["id"], "i": 0})
+            with self.assertRaises(ValueError):
+                training.to_gallery({"id": r["id"], "i": 0})
+        self.assertEqual(kept[0][:2], ("scene 0", True))
+        self.assertTrue(training.load(r["id"])["items"][0]["gallery"])
+        self.assertTrue(training.pic_path(training.load(r["id"])["items"][0]["file"]).is_file())  # the training copy stays
+
+    def test_hyperlike_logs_the_recipe_once(self):
+        import hyperlike
+        r = self.round(3)
+        with mock.patch.object(hyperlike, "FILE", self.tmp / "hl.jsonl"):
+            self.assertTrue(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
+            self.assertFalse(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
+            row = hyperlike.rows()[0]
+            self.assertEqual((row["prompt"], row["moods"], "act1" in [l["id"] for l in row["loras"]]), ("scene 1", ["explicit"], True))
+            self.assertIn("seed", row)
+            g = [{"file": "a.png", "prompt": "p", "loras": [{"id": "x"}], "seed": 7, "width": 896}]
+            with mock.patch.object(hyperlike.mansion, "gallery", lambda cid: g):
+                hyperlike.add({"source": "mansion", "id": "ana", "file": "a.png", "moods": ["wet"]})
+                with self.assertRaises(ValueError):
+                    hyperlike.add({"source": "mansion", "id": "ana", "file": "gone.png"})
+            self.assertEqual((hyperlike.rows()[1]["seed"], hyperlike.rows()[1]["moods"]), (7, ["wet"]))
+
+    def test_reject_keeps_guide_and_feeds_the_comment_back(self):
+        r = self.coached([{"find": "Rule one: order is emphasis.", "replace": "Rule one: whatever.", "why": "simplify"}])
+        training.decide({"id": r["id"], "k": 0, "accept": False, "comment": "order matters, keep it"})
+        self.assertEqual(prompt_guide.version(), 1)
+        self.assertIn("Rule one: order is emphasis.", prompt_guide.guide())
+        self.assertIn("REJECTED: simplify | user's comment: order matters, keep it", training.coach_brief(r["id"]))
+
+    def test_accept_fails_when_the_guide_moved_on(self):
+        r = self.coached([{"find": "Rule one: order is emphasis.", "replace": "Rule one: changed.", "why": "a"}])
+        prompt_guide.save(GUIDE.replace("Rule one: order is emphasis.", "Rule one: edited by hand."))
+        with self.assertRaises(ValueError):
+            training.decide({"id": r["id"], "k": 0, "accept": True})
+        self.assertEqual(training.load(r["id"])["coach"]["edits"][0]["status"], "invalid")
+
+    def test_rollback_restores_as_new_version(self):
+        prompt_guide.save(GUIDE + "\nRule nine.")
+        self.assertEqual(training.rollback({"version": 1}), {"version": 3})
+        self.assertNotIn("Rule nine", prompt_guide.guide())
+        with self.assertRaises(ValueError):
+            training.rollback({"version": 42})
+
+    def test_coach_failure_keeps_round_open_for_retry(self):
+        r = self.round()
+        self.rate_all(r)
+        training.finish(r["id"])
+        def boom(*a):
+            raise RuntimeError("cli down")
+        r = training.coach(r["id"], boom)
+        self.assertEqual(r["status"], "coaching")
+        self.assertIn("cli down", r["error"])
+
+    def test_guide_save_refuses_an_empty_guide(self):
+        with self.assertRaises(ValueError):
+            prompt_guide.save("tiny")
+
+
+if __name__ == "__main__":
+    unittest.main()

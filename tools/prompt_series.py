@@ -49,7 +49,7 @@ PREFIX = ("[Reply in English. Give exactly ten choices in two rows of five, as a
 
 def writer_system(arm: str) -> str:
     full = server.chat_system_prompt()
-    return full if arm != "base" else full.replace(prompt_guide.GUIDE, "")
+    return full if arm != "base" else full.replace(prompt_guide.guide(), "")
 
 
 def write_prompt(wish: str, arm: str) -> dict:

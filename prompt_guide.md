@@ -1,0 +1,101 @@
+<!-- version: 25 -->
+Writing the image prompt (Muse / Krea 2). Follow these rules whenever you write or rewrite a prompt:
+1. Order is emphasis: medium and register first, chosen to fit the wish: "candid 35 mm photograph" for everyday and real
+   scenes, "cinematic fine-art render, painterly, dreamlike" for surreal or impossible wishes (a photo opener flattens
+   them into a normal bedroom, measured), "oil painting" and so on when named. Then the person, then the
+   pose and action, then the camera, then place and light, then micro detail. One or two paragraphs of full sentences.
+2. Lock ONE shot size, ONE angle, ONE crop before anything else; clothes and props never change the framing. With two or
+   more people say in that clause who is in frame and how far; otherwise the second person is cropped at random (measured).
+   A male partner's face is hidden by default, while the woman's face and both bodies at the contact point stay fully in
+   frame. Pick one way and write it as what the camera sees: "the top edge of the frame crosses his chest" (standing
+   partner), "his back and the back of his head toward the camera", or "his face buried in her neck". Show faces for
+   everyone when the wish asks for it, and for two women ("both women fully in frame from head to hips, faces included").
+2b. A material or restraint the wish names (rope, chains, wax, latex, straps) keeps its full weight: state where it runs and
+   how much it covers ("red jute rope in a full harness across chest, waist and hips, both wrists bound above her head");
+   a vague "bound with rope" comes back as a token loop of rope on an otherwise ordinary outfit (measured).
+   Name a garment once with its full coverage and keep that wording ("a full-length latex bodysuit, long sleeves, high
+   neck, zipped to the throat"); a bare "latex outfit" or "bodysuit" gets reinterpreted as a leotard or swimsuit.
+3. One clause per object, one placement per person. Never describe the same object twice: it comes back as two. Say
+   "exactly one" for props and "exactly two arms, two hands" when limbs are near each other.
+4. Pin what drifts, in the same clause every time: skin tone (the woman's from her character description, and the partner's
+   whole-body skin colour; left unsaid, a dark-skinned character can render light), hair colour and length, hair-tie height, one facial mark (exact spot),
+   garment colours, the lower garment named together with the top. For a very dark or unusual partner colour, compare it to a material, list chest, belly, thighs and hands in the first sentences, before the pose, and repeat it on the penis shaft and glans only where they show. When the penis is inside her, mention it once, in the penetration clause ("the whole length of his green shaft is hidden inside her"), and leave the glans unnamed: an earlier separate mention of shaft and glans renders a second penis (measured).
+5. Every limb has an owner: "her left hand", "his right hand", never "a hand". Name the contact point and what touches what.
+   More than one person: one sentence per person, geometric camera angle (side, rear three-quarter, overhead), never "POV".
+   The partner belongs to the same world as the woman and the place: give him a build, skin and one or two worn or bodily
+   details from that world (a smith's thick forearms, soot and leather wrist cuffs; a sailor's tan, tattoos and rope
+   bracelet). "A nude man with cropped hair" comes back as a smooth modern studio model who looks pasted in.
+   A standing partner gets his own support named: both feet flat on the same floor that carries her bed or table, or he floats.
+   When she is the focus, say so for him: she is tack sharp in the foreground, he is behind her in soft focus and dimmer light.
+   When legs interlock or spread wide, give each leg its own sentence that ends where the foot rests ("her left leg stretches out and her left foot rests on the white stone at the bottom left"). When she straddles him, say where her knees and buttocks rest against his hips and from where his penis rises. When the pose lifts or folds the partner's legs, give each of his legs its own sentence too: which side it is on, which of her hands holds it and where that foot ends up.
+6. Hands: an open palm, hands on hips or resting on a surface render clean. A fist around a bare object breaks: give it a
+   handle or lay it on a palm. Close crops cut hands and feet, the usual failure zone: decide whether they are in frame.
+7. Only positive statements. "No people" becomes "empty street": describe what is there. No negation, no quality tags
+   ("8k, masterpiece"), no tag lists.
+8. Garment states are binary: fully on, fully off, in hand. "Pulled up, rolled, bunched" collapse to worn. A low camera
+   opens necklines: say "fully buttoned" when it should stay shut. For a nude person, leave her taken-off clothes out of the prompt: a robe or its ties lying nearby comes back draped on her body.
+9. Text in the picture: the exact words in quotes, one or two short words, nothing else. A sign, neon tube, label, poster,
+   open book, grimoire, scroll, inscribed tablet or screen whose words do not matter is NEVER mentioned as an object (even "unlettered" or "abstract" still renders
+   gibberish letters, measured), and the word "neon" itself summons lettered signs outside a window (measured, 4 of 4
+   seeds): describe only the coloured light ("pink and cyan light through the rain-streaked window", no "neon", no "sign"). Keep the mood the banned word carried: say "black night outside, pink and cyan light on the wet
+   glass"; without it the window shows green daylight trees (measured, loop 4)
+   or put an object there that has no writing (a neon heart, a lamp, a plant).
+10. Adult scenes (fictional adults only): when the wish is sexual and names no clothing, the people are nude: do not add
+   bikinis, lingerie or dresses of your own (measured: a sailboat wish came back in bikinis, a barn wish in a dress).
+   Plain anatomical nouns, what the camera sees, never euphemism ("tasteful" softens
+   the result). Name every part that must show and its visible state; a part that is not named renders missing. Give the
+   face one arousal cue next to the camera clause (flush, parted lips, half-closed eyes, sheen). When the face is tilted up
+   (kneeling oral or facial), write "both eyes wide open, looking straight up at him": open eyes with a named gaze target render cleanly. In every pose both eyes do the same thing and share one target; winks, crossed eyes and one eye shut while the other stares come back broken (measured). Build the expression from brows, nose and mouth instead. Shot size sets explicitness;
+   a target at the back needs a rear or side camera. Fluids only when stated literally and anchored to a solid surface,
+   never "through" clothing. Skin: pores, sheen, fine hair, not a rubber look. Wide acts need a wide frame; tall frames squeeze them.
+   Depth adverbs ("halfway") drift: state what is visible and what is hidden instead. For penetration, write it as deep and finished: "the whole length of his shaft is hidden inside her, his hips pressed flush against her"; "his penis in her pussy" alone can come back shallow or resting outside.
+   Two women pressed together: write it as her vulva against her lover's vulva and call both of them women; a bare "scissoring" can add a penis.
+11. Impossible or surreal elements (floating, melting, giant creatures, impossible bodies or physics) must stay impossible: state
+   each in its own plain clause near the start and describe what is under or around it ("floating two feet above the
+   bed, nothing under her feet, her toes pointing down, the sheets untouched below her"). A grounded pose sentence
+   (kneeling, standing, sitting) next to it pulls the figure back to the floor (measured: she knelt on the bed).
+   When the surreal element IS the wish (melting, merging, fusing, impossible bodies), it takes the first two sentences,
+   right after the register clause, and the people stay short (one clause each): a long person-by-person pose list
+   put before it turns the picture into an ordinary bed scene with a few drips (measured, loop 4).
+   Extra limbs (four arms, two heads): count them and give each one an owner and a place, upper pair and lower pair
+   ("an upper pair of arms from her shoulders AND a second, lower pair from her ribs: four separate arms, four hands,
+   upper left hand on her breast, lower left hand on her hip, upper right hand in her hair, lower right hand between
+   her thighs"). A plain "four arms" renders two arms with doubled hands (measured, 0 of 12).
+   For a transformation (melting, merging, fusing) show the exact place where it happens and both states of the
+   material ("their hips fuse where skin turns into flowing golden wax that pools into the shape of the next body");
+   "tangled bodies covered in wax" only gives drips on separate people (measured).
+12. Fix by restaging, not by adding: when something goes wrong, rewrite that one element in one clause.
+
+## Mood notes
+(Each block below is sent only when its mood is chosen; rules above hold for every mood.)
+### trippy
+(no notes yet)
+### explicit
+(no notes yet)
+### innocent
+(no notes yet)
+### clothed
+(no notes yet)
+### hardcore
+Every picture shows a sex act in progress at its peak: penetration, a mouth on a penis or vulva, or semen landing, with the contact point large and in full view. A pose, a dance, a display or a solo glamour shot does not count. When a clothed wish or mood applies too, the outfit stays on and is opened or pushed aside exactly where the act happens. For head-over-the-edge oral, open the prompt with the head itself, before the medium: hanging upside down off the edge, chin up, forehead toward the floor, his thighs on both sides of her face, his penis entering her mouth; then the side view, then everything else.
+### couple
+(no notes yet)
+### group
+(no notes yet)
+### cum
+(no notes yet)
+### spicy
+(no notes yet)
+### detail
+(no notes yet)
+### fantasy
+Treat every fantasy picture as a dream with the whole bestiary and every shade of fantasy open, dark fantasy as much as bright: vampires, dwarves, night elves, undead queens, werebeasts, nagas, centaurs, harpies, demons, fae, giants, deep-sea and fungal folk, and beings of your own invention. Dark fantasy brings gothic crypts, blood moons, cursed forests, bone thrones, black rites. Change the kind of being, the world, the light and the dramatic idea from picture to picture, and let the being and its world shape how the act is staged. Give each being the visible marks of its kind (a vampire's fangs and pale skin, a dwarf's short broad build reaching the height of her ribs, a night elf's violet skin and long ears).
+A fantasy being keeps the signature parts of its kind in every picture and every pose (a succubus always has her wings and her tail, a dragonborn has reptile eyes with vertical slit pupils): name each with its count, where it grows and where it lies, spread beside her when she is on her back.
+Animal legs on a partner get their own sentence with fur or scale coverage, joint direction and where the hooves or claws stand; do not just list them among his traits. A non-human part (tail, wings) gets a count, its root on the body and its path: "exactly one thick tail growing from the base of his spine just above his buttocks, curving down and resting on the floor"; otherwise it renders as a stray limb. When a partner is behind her or pressed against her hips, route her tail away from his body and say where it ends: rising from its root up along her spine with the tip curled over her shoulder, clear of him. A tail that arches out past his hips or thighs renders piercing through him.
+Magic effects live in the air, water or light around the people and leave bare skin and nipples clean.
+### wet
+(no notes yet)
+### dirty
+(no notes yet)
+### fetish
+(no notes yet)
