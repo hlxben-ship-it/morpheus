@@ -35,6 +35,7 @@ import studio
 import studio_models
 from engine import jobs as engine_jobs, wsl_runner as engine_wsl
 import dreamforge
+import prompt_guide
 import yumeko
 import mansion
 import yumeko_auto
@@ -97,6 +98,8 @@ def ensure_comfy(timeout: float = 300) -> None:
 # still named after Imageer: sessions started there before the rename only resume from the same folder
 CHAT_DIR = Path(tempfile.gettempdir()) / "imageer-chat"
 READ_TOOL = " with the Read tool"  # how Claude opens a picture; left out for models that get it in the message
+
+CHECK_DEFAULT = False  # seed prompt_check: flipped on once the test series shows the check lowers defects
 
 CHAT_SCHEMA = {
     "type": "object",
@@ -219,6 +222,8 @@ Decide for every message:
   describe the attached picture's style, colours, subject and composition in detail in the prompt.
 - Always look at an attached picture first{READ_TOOL}.
 - action "none": only answer or ask, no picture. Leave prompt empty.
+
+{prompt_guide.GUIDE}
 
 Formats (generate): {sizes}. Use 1024x1024 unless the wish or the subject speaks for portrait or landscape.
 Sizes above 1.6 megapixels take several times longer: only when the user asks for a large picture.
@@ -1058,7 +1063,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/playground/stop": self.job_stop,
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
-                    "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop,
+                    "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop, "/api/mansion/auto_prompts": self.mansion_auto_prompts,
                     "/api/loras/try": self.lora_try, "/api/loras/try/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
                     **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
@@ -1184,6 +1189,10 @@ class Handler(BaseHTTPRequestHandler):
                 result["image"]["edit"] = True
             elif answer["action"] == "generate":
                 answer["loras"], answer["prompt"] = dreamforge.force_named(said, answer.get("loras"), answer["prompt"])
+                if req.get("check", CHECK_DEFAULT):  # sanity pass on the written prompt, before the render
+                    answer["prompt"], note = prompt_guide.check(
+                        answer["prompt"], lambda m, s, sc: ask_dreamforge(via, m, None, True, [], s, sc)[0])
+                    result["check_note"] = note
                 result["image"] = self.render(answer, ghost, req)
                 if seen:
                     # a reference picture is the target: look at each result and re-prompt until it matches
@@ -1785,6 +1794,12 @@ class Handler(BaseHTTPRequestHandler):
         out = self.engine_job(req.get("_job", {}), work, snap["total_steps"], engine=str(req.get("engine") or "wsl10"))
         files, seeds = out.get("files") or [out["file"]], out.get("seeds") or []
         return {"picture": mansion.add_result(snap, Path(files[0]), seeds[0] if seeds else None, out.get("seconds"))}
+
+    def mansion_auto_prompts(self, req):
+        """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no extra cost)."""
+        system, message, n = mansion.auto_brief(req)
+        out, _ = ask_claude(message, None, ghost=True, system=system, schema=mansion.AUTO_SCHEMA)
+        return {"prompts": mansion.auto_clean(out, n)}
 
     def playground_upscale(self, req):
         """Upscale a shelf clip (G4/G13): RelayVSR (quick) or SeedVR2 3B (best), x1.5 to x4 in 0.5 steps. The result is

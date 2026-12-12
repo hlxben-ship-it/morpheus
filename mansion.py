@@ -22,7 +22,7 @@ DIR = morpheus.ROOT / "models" / "loras" / "mansion"
 MODELS = ("muse_krea2", "lustify_krea2")  # the first is the default
 SEED_MAX = 2**31 - 1
 LOCK = threading.Lock()
-TEXT = {"name": 80, "example": 4000, "negative": 2000}  # "description" (Stage 1) was replaced by "source"; old entries keep theirs, unused
+TEXT = {"name": 80, "look": 300, "hair": 120, "example": 4000, "negative": 2000}  # "description" (Stage 1) was replaced by "source"; old entries keep theirs, unused
 
 
 def index_path() -> Path:
@@ -54,7 +54,7 @@ def sync_library() -> None:
         cover = folder(e["id"]) / e["cover"] if e.get("cover") else None
         s = float(e.get("strength", 1))
         lora_library.link(f"mansion-{e['id']}", "krea2", f,
-                          {"name": e["name"], "keywords": ", ".join(e.get("triggers") or []), "url": e.get("source", ""),
+                          {"name": e["name"], "keywords": ", ".join(e.get("triggers") or []), "url": e.get("source", ""), "look": e.get("look", ""), "hair": e.get("hair", ""),
                            "info": "Mansion character. Use her trigger words in the prompt. Managed in the Mansion tab.",
                            "when": f"A specific person: use it whenever the wish names {e['name']} or means her; her trigger words go into the prompt.",
                            "strength_min": round(max(0.1, s - 0.2), 2), "strength_max": round(s, 2)}, cover)
@@ -218,7 +218,8 @@ def state() -> dict:
         c["count"], c["latest"] = len(g), g[0]["file"] if g else None
         c["lora_id"] = lib_id(c["id"])
         c["adopted"] = [m["from_file"] for m in g if m.get("from_file")]
-    return {"characters": chars, "models": models(), "default_model": MODELS[0]}
+    chars.sort(key=lambda c: (-c["count"], c["name"].casefold()))  # the overview: most pictures first, a tie by name
+    return {"characters": chars, "models": models(), "default_model": MODELS[0], "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS]}
 
 
 def character(cid: str) -> dict:
@@ -231,7 +232,7 @@ def full_prompt(triggers: list, prompt: str) -> str:
     return ", ".join(missing + [prompt.strip()]) if missing else prompt.strip()
 
 
-EXTRA = 3  # extra LoRA slots (3: Puls sends body + explicit + act) on top of the character's own, like Studio's: picked from the LoRA library, Krea 2 only
+EXTRA = 4  # extra LoRA slots (4: the Use page shows four; Puls sends 3: body + explicit + act) on top of the character's own, like Studio's: picked from the LoRA library, Krea 2 only
 
 
 def extra_loras(slots) -> list:
@@ -377,6 +378,14 @@ def adopt(req: dict) -> dict:
     if not pick:
         raise ValueError(f"This picture was not made with {c['name']}'s LoRA.")
     g = folder(c["id"]) / "gallery"
+    others = []  # the picture's other LoRAs ride along as the extra slots, so "reuse settings" brings them back; unusable ones are dropped, not fatal
+    for p in h.get("loras") or []:
+        if p is pick or not isinstance(p, dict) or len(others) >= EXTRA:
+            continue
+        try:
+            others += extra_loras([{"id": p.get("id"), "strength": p.get("strength", 1.0)}])
+        except ValueError:
+            pass
     with LOCK:
         if any(m.get("from_file") == name for m in gallery(c["id"])):
             return {"added": False, "adopted": adopted(c["id"])}
@@ -392,7 +401,7 @@ def adopt(req: dict) -> dict:
         prompt = str(h.get("prompt", ""))
         meta = {"character": c["id"], "model": {"id": mid, "label": im.get(mid)["label"]},
                 "size": f"{h.get('width')}x{h.get('height')}", "params": {}, "prompt": prompt, "full_prompt": prompt,
-                "negative": "", "seed": seed, "strength": pick.get("strength", c.get("strength", 1)), "loras": [],
+                "negative": "", "seed": seed, "strength": pick.get("strength", c.get("strength", 1)), "loras": others,
                 "file": f"{stem}.png", "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "render_seconds": h.get("seconds"),
                 "source": "dreamforge", "from_file": name}
         tmp = g / f"{stem}.tmp"
@@ -405,6 +414,122 @@ def adopted(cid: str) -> list:
     return [m["from_file"] for m in gallery(cid) if m.get("from_file")]
 
 
+MOODS = [  # Auto Mode pills: id, label, what the brain is told it means (the user's wording, 2026-12-11), emoji; change them here
+    ("trippy", "trippy", "imaginative, fantastical, dreamlike scenes: surreal worlds, impossible settings and light; fantasy-styled erotic scenes rather than everyday rooms.", "🍄"),
+    ("explicit", "explicit", "fully nude photographs: she is naked, her body clearly shown, nothing covering her.", "🔞"),
+    ("innocent", "innocent", "an innocent look: soft, sincere eyes, mostly looking into the camera, but the exact expression changes from prompt to prompt (shy, curious, wide-eyed, bashful, hopeful, quietly amused, wistful, startled-sweet).", "😇"),
+    ("clothed", "clothed", "she wears clothes, a different outfit in every prompt, including inventive outfits you make up yourself.", "👗"),
+    ("hardcore", "hardcore", "porn: explicit, graphic sex scenes; they may be solo (self-pleasure) or with a partner, direct and unfiltered.", "😈"),
+    ("couple", "couple", "a couple: she and one partner, a man by default, sometimes another woman; just the two of them.", "💑"),
+    ("group", "crew", "a crew of three or more, from threesomes up to orgies and sex parties, she in the middle of it.", "👯"),
+    ("cum", "cum", "semen visible on her body and face, as the finishing detail of the scene.", "💦"),
+    ("spicy", "extra spicy", "turbo modifier: push every other chosen mood to the extreme, bolder and edgier than normal; if no other mood is chosen, push the whole picture.", "🌶️"),
+]
+AUTO_MAX = 3  # extra LoRAs the brain may add to one Auto Mode picture (the page has 4 slots, the brain keeps one free)
+AUTO_SCHEMA = {"type": "object", "properties": {"prompts": {"type": "array", "items": {"type": "object", "properties": {
+    "prompt": {"type": "string"},
+    "loras": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "strength": {"type": "number"}}, "required": ["id", "strength"]}}},
+    "required": ["prompt", "loras"]}}}, "required": ["prompts"]}
+
+
+def auto_library() -> list:
+    """The Krea 2 library entries the brain may add to a picture (the user's agent switch on, not a character or tool, file present).
+    Without them an Act / Body / Concept wish stays soft: the character LoRA alone cannot draw what a LoRA was trained for."""
+    return [e for e in lora_library.entries() if e.get("family") == "krea2" and e.get("agent") and e.get("category") not in ("character", "tool")
+            and lora_library.file_path(e).is_file()]
+
+
+def auto_catalogue(entries: list) -> str:
+    lines = []
+    for e in sorted(entries, key=lambda x: (x.get("category", ""), x.get("name", ""))):
+        lines.append(f'- id={e["id"]} | {lora_library.CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
+                     + (f' | trigger words: {e["keywords"]}' if e.get("keywords") else "")
+                     + (f' | when: {lora_library.first_sentence(e["when"], 170)}' if e.get("when") else "")
+                     + f' | strength {e.get("strength_min")}..{e.get("strength_max")}'
+                     + (f' | KEEP (tested, put in unchanged): {e["recipe"]}' if e.get("recipe") else "")
+                     + (f' | angle variants (pick ONE per picture): {" / ".join(e["variants"])}' if e.get("variants") else ""))
+    return "\n".join(lines)
+
+
+def _used(h: dict) -> str:
+    names = [str(n)[:40] for n in (h.get("loras") or []) if n][:4]
+    return f" [LoRAs: {', '.join(names)}]" if names else ""
+
+
+def auto_brief(req: dict) -> tuple:
+    """Auto Mode: what the brain (Claude CLI) is told when the page needs the next prompts for one character.
+    Returns (system, message, n). The page sends her id, the chosen keywords, the live steering note, n and the verdicts so far."""
+    c = get(str(req.get("id", "")))
+    try:
+        n = max(1, min(10, int(req.get("n", 5))))
+    except (TypeError, ValueError):
+        n = 5
+    words = [str(w).strip()[:60] for w in (req.get("keywords") or []) if str(w).strip()][:20]
+    steer = str(req.get("steer", "")).strip()[:600]
+    moods = [m for m in MOODS if m[0] in (req.get("moods") or [])]
+    hist = [h for h in (req.get("history") or []) if isinstance(h, dict) and str(h.get("prompt", "")).strip()][-24:]
+    system = ("You write image prompts for Krea 2, a photographic text-to-image model, for a private local studio that makes pictures of ONE "
+              "fictional adult character. You answer only with the JSON the schema asks for.\n"
+              "Each prompt is one natural-language description in the style of the example (a short paragraph of about 60-110 words: subject and "
+              "pose, outfit, setting, light, camera, mood). Do NOT write her trigger words or her name; the app puts them in front itself. "
+              "Keep her look as given (face, hair, build) unless the steering note changes it. The prompts of one batch must go in clearly "
+              "DIFFERENT directions: no two prompts of a batch may share a setting, pose, camera angle, light or facial expression, and they must also differ "
+              "from every earlier prompt you are shown. Every prompt names its OWN facial expression, one that fits the moment and varies widely "
+              "(for example amused, smouldering, surprised, laughing, dreamy, intense, teasing, flushed, shy, bored, ecstatic, defiant, playful, tender), "
+              "and she does not always look into the camera. All prompts honour the chosen moods and keywords. "
+              "The character LoRA alone only makes HER; what a picture shows beyond her (a sex act, a body shape, an outfit, a whole NSFW look) "
+              "is drawn by the extra LoRAs of the library you are given. So for every prompt choose 0-3 extra LoRAs by what that prompt shows, at most one per "
+              "kind (Concept, Act, Pose, Body, Outfit, Style; sliders extra), strength inside the listed range, and weave each one's trigger words into the "
+              "prompt text. For a hardcore, explicit, couple, group or cum prompt you MUST pick the fitting Act / Concept LoRAs (a Concept such as the default NSFW "
+              "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. Answer each prompt as {prompt, loras:[{id, strength}]}.")
+    look = ", ".join(x for x in (c.get("look"), ("hair: " + c["hair"]) if c.get("hair") else "") if x)
+    msg = [f"Character: {c['name']}." + (f" Her look: {look}." if look else ""),
+           f"Example prompt (style and length reference only, do not copy it):\n{(c.get('example') or '')[:1500]}"]
+    if moods:
+        msg.append("Moods for this session (every prompt follows all of them together):\n" + "\n".join(f"- {m[1]}: {m[2]}" for m in moods))
+    msg.append("Own keywords for this session: " + (", ".join(words) if words else "none, surprise me inside her usual style") + ".")
+    if steer:
+        msg.append(f"Steering note from the user (applies to these new prompts): {steer}")
+    if hist:
+        hot = [h for h in hist if h.get("hot")]
+        cold = [h for h in hist if not h.get("hot")]
+        if hot:
+            msg.append("The user marked these HOT (go further in these directions, but do not repeat them):\n" + "\n".join("- " + str(h["prompt"])[:240] + _used(h) for h in hot))
+        if cold:
+            msg.append("The user marked these NOT hot (stay away from what they have in common):\n" + "\n".join("- " + str(h["prompt"])[:240] + _used(h) for h in cold))
+    lib = auto_library()
+    if lib:
+        msg.append("Extra LoRA library (choose per prompt):\n" + auto_catalogue(lib))
+    msg.append(f"Write exactly {n} new prompts.")
+    return system, "\n\n".join(msg), n
+
+
+def auto_clean(out, n: int) -> list:
+    """The brain's answer → [{prompt, loras:[{id, name, strength}]}]; a LoRA that is unknown, of another family, missing or a duplicate is dropped, not fatal."""
+    items = out.get("prompts") if isinstance(out, dict) else None
+    res = []
+    for it in (items if isinstance(items, list) else []):
+        text, picks = (it, []) if isinstance(it, str) else ((it.get("prompt"), it.get("loras")) if isinstance(it, dict) else (None, []))
+        text = str(text or "").strip()[:1800]
+        if not text:
+            continue
+        chosen, kinds = [], set()
+        for x in (picks if isinstance(picks, list) else []):
+            e = lora_library.get(str(x.get("id", ""))) if isinstance(x, dict) else None
+            if not e or e.get("category") in ("character", "tool") or e["id"] in {c["id"] for c in chosen}:
+                continue
+            try:
+                chosen += extra_loras([{"id": e["id"], "strength": x.get("strength", 1.0)}])
+            except ValueError:
+                pass
+            if len(chosen) >= AUTO_MAX:
+                break
+        res.append({"prompt": text, "loras": chosen})
+    if not res:
+        raise ValueError("The brain gave no prompts. Try again.")
+    return res[:n]
+
+
 def file_path(rel: str) -> Path:
     """/mansion-file/<id>/<cover | gallery/x.png>: only pictures inside the store."""
     p = (DIR / rel).resolve()
@@ -413,4 +538,20 @@ def file_path(rel: str) -> Path:
     return p
 
 
-ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete, "remove_picture": remove_picture, "adopt": adopt}
+def audit(req: dict) -> dict:
+    """Auto Mode verdict log: one JSON line per judged picture (hot / not / noface / broken) with its prompt and LoRAs.
+    Only ever appended; meant to be mined later (see seed auto_audit_mining)."""
+    import json as _j, time as _t
+    verdict = str(req.get("verdict", ""))
+    if verdict not in ("hot", "not", "noface", "broken"):
+        raise ValueError("verdict must be hot, not, noface or broken")
+    row = {"ts": _t.strftime("%Y-%m-%dT%H:%M:%S"), "character": str(req.get("id", "")), "verdict": verdict, "file": str(req.get("file", "")),
+           "prompt": str(req.get("prompt", ""))[:4000], "loras": req.get("loras") or [], "moods": req.get("moods") or [],
+           "keywords": req.get("keywords") or [], "steer": str(req.get("steer", ""))[:500]}
+    path = DIR / "auto_audit.jsonl"
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(_j.dumps(row, ensure_ascii=False) + "\n")
+    return {"ok": True}
+
+
+ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete, "remove_picture": remove_picture, "audit": audit, "adopt": adopt}

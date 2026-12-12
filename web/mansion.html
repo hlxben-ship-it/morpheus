@@ -115,7 +115,7 @@
   .strip .bin.armed { background:#d62f55; border-color:#ff9aa8; width:auto; padding:0 7px; font-size:11px; gap:4px; grid-auto-flow:column; }
   @media (hover:none) { .strip .bin { opacity:.85; } }
   .strip img { width:100%; height:100%; object-fit:cover; display:block; }
-  .ratios { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; } .ratio { display:flex; justify-content:flex-end; min-height:62px; flex-direction:column; align-items:center; gap:4px; padding:7px 6px 5px; background:transparent; border-radius:10px; }
+  .ratios { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; } .ratio { display:flex; justify-content:flex-end; min-height:58px; flex-direction:column; align-items:center; gap:4px; padding:7px 6px 5px; background:transparent; border-radius:10px; }
   .ratio i { display:block; border:2px solid var(--muted); border-radius:2px; } .ratio span { font-size:10.5px; }
   .ratio[aria-pressed="true"] { border-color:var(--accent); } .ratio[aria-pressed="true"] i { border-color:var(--accent); }
   .asp { position:relative; }
@@ -131,6 +131,97 @@
   .box { position:fixed; inset:0; z-index:40; background:rgba(5,3,12,.92); display:grid; place-items:center; } .box img { max-width:96vw; max-height:94vh; }
   @media (max-width:1100px) { .use, .use.chat-on { grid-template-columns:minmax(320px,420px) minmax(0,1fr); height:auto; } .use.chat-on .chatcol { grid-column:1 / -1; height:70vh; } .viewer { height:calc(100vh - 86px); } .gal { grid-column:1 / -1; } }
   @media (max-width:820px) { .use { grid-template-columns:1fr; } .viewer { height:70vh; } .wrap { padding:14px; } }
+  /* Auto Mode: setup panel + the swipe stage */
+  .auto { display:grid; grid-template-columns:minmax(320px,1fr) minmax(0,2fr); gap:18px; align-items:stretch; }
+  .auto .panel { display:grid; gap:14px; padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; } .pills button { height:36px; border-radius:999px; padding:0 14px 0 10px; font-size:13.5px; font-weight:600; letter-spacing:.02em; display:inline-flex; align-items:center; gap:6px; transition:transform .12s, box-shadow .12s; }
+  .pills button .em { font-size:18px; line-height:1; filter:saturate(1.2); } .pills button:hover { transform:translateY(-2px) scale(1.04); } .pills button[aria-pressed="true"] { box-shadow:0 0 14px var(--glow); } .pills button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .stacks { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; } .stacks button { height:46px; padding:0; display:grid; place-items:center; border-radius:12px; color:var(--muted); transition:transform .12s, box-shadow .12s; }
+  .stacks button:hover { transform:translateY(-2px); } .stacks button[aria-checked="true"] { border-color:var(--accent); color:var(--text); box-shadow:0 0 14px var(--glow); background:var(--raised); }
+  .stk { display:grid; justify-items:center; gap:4px; } .stk b { font:400 17px/1 var(--px, monospace); } .stk i { display:flex; gap:3px; } .stk u { width:7px; height:4px; border-radius:2px; background:#2b1b52; transform:skewX(-14deg); } .stk u.on { background:linear-gradient(90deg, var(--accent), var(--pink)); }
+  .stacks button[aria-checked="true"] .stk u.on { box-shadow:0 0 6px var(--glow); }
+  @media (min-width:901px) { #apanel.playing #apre button { height:44px; flex-direction:row; gap:8px; font-size:12px; } #apanel.playing #apre .em { font-size:18px; } .hud .score .sc { padding:2px 12px; } .hud .sc b { font-size:22px; } }
+  .deck.waiting ~ .judge, .deck.waiting ~ .flags, .deck.waiting ~ .tools { visibility:hidden; }
+  .deck.waiting .card .wait { inset:auto 0 46px; font-size:14px; color:var(--text); } .deck.waiting .card .pbar { left:20%; right:20%; bottom:30px; height:6px; border-radius:3px; overflow:hidden; }
+  .flags { position:absolute; left:14px; bottom:14px; display:flex; gap:8px; z-index:3; opacity:.14; transition:opacity .18s; } .flags:hover, .flags:focus-within { opacity:1; }
+  .flags button { height:30px; padding:0 12px; font-size:12px; border-radius:999px; color:#d8d0f5; background:rgba(10,6,20,.55); border:1px solid rgba(160,130,255,.3); backdrop-filter:blur(8px); } .flags button:hover:not(:disabled) { border-color:var(--accent); } .flags button:disabled { opacity:.4; }
+  .tools { position:absolute; right:14px; bottom:14px; display:flex; gap:8px; z-index:6; }
+  .chip { position:relative; width:32px; height:32px; display:grid; place-items:center; padding:0; font-size:16px; border-radius:999px; color:#d8d0f5; background:rgba(10,6,20,.5); border:1px solid rgba(160,130,255,.3); backdrop-filter:blur(8px); opacity:.55; cursor:pointer; transition:opacity .15s, border-color .15s; }
+  .chip:hover, .chip:focus-visible { opacity:1; border-color:var(--accent); }
+  .chip .tip { position:absolute; right:0; bottom:42px; width:min(460px, 60vw); padding:12px 14px; border-radius:12px; font:400 12.5px/1.5 var(--ui, Inter, sans-serif); text-align:left; color:var(--text); background:rgba(12,7,26,.94); border:1px solid #3a2470; box-shadow:0 12px 40px rgba(0,0,0,.6); white-space:pre-wrap; pointer-events:none; opacity:0; transform:translateY(4px); transition:opacity .15s, transform .15s; }
+  .chip:hover .tip, .chip:focus-visible .tip { opacity:1; transform:none; }
+  .amax { position:fixed; inset:0; z-index:95; background:rgba(0,0,0,.94); display:grid; place-items:center; cursor:zoom-out; } .amax img { max-width:100vw; max-height:100vh; object-fit:contain; }
+  #aerr:empty { display:none; } .pbody { display:flex !important; flex-direction:column; } .pbody > .grow { flex:1 1 auto; display:flex; flex-direction:column; min-height:64px; } .pbody > .grow textarea { flex:1; min-height:0; resize:none; height:auto; }
+  .stage { position:relative; height:calc(100vh - 126px); min-height:420px; }
+  .stage > .empty { margin:0; padding:20px; }
+  .deck { position:absolute; inset:0; border:1px solid var(--line); border-radius:18px; background:#05030c; box-shadow:inset 0 0 40px rgba(0,0,0,.6); overflow:hidden; touch-action:pan-y; user-select:none; }
+  .card { position:absolute; inset:12px; display:grid; place-items:center; cursor:grab; transition:transform .25s ease, opacity .25s ease; }
+  .card img { display:block; border:2px solid #000; border-radius:6px; box-shadow:0 10px 40px rgba(0,0,0,.6); pointer-events:none; }
+  .card .stamp { position:absolute; top:18px; padding:4px 12px; border:3px solid; border-radius:8px; font:700 22px var(--px, monospace); letter-spacing:.08em; opacity:0; }
+  .card .stamp.hot { left:18px; color:#ff6a3d; border-color:#ff6a3d; } .card .stamp.not { right:18px; color:#7fb2ff; border-color:#7fb2ff; }
+  .card .wait { position:absolute; inset:auto 0 12px; text-align:center; font-size:12.5px; color:var(--muted); text-shadow:0 1px 4px #000; }
+  .card .pbar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.12); } .card .pbar i { display:block; height:100%; background:var(--accent); }
+  .judge { position:absolute; left:0; right:0; bottom:26px; z-index:3; display:flex; gap:34px; justify-content:center; pointer-events:none; }
+  .judge button { pointer-events:auto; width:84px; height:84px; border-radius:50%; font-size:34px; padding:0; background:rgba(10,6,20,.42); backdrop-filter:blur(8px); border-width:2px; opacity:.72; transition:opacity .15s, transform .15s, background .15s; }
+  .judge button:hover:not(:disabled) { opacity:1; transform:scale(1.08); background:rgba(10,6,20,.7); }
+  .judge .hot { border-color:#ff6a3d; } .judge .not { border-color:#7fb2ff; } .judge button:disabled { opacity:.35; }
+  .asteer { width:min(100%, 520px); }
+  @media (max-width:900px) { .auto { grid-template-columns:1fr; } .stage { height:72vh; } }
+  /* Auto Mode "loadout" screen: the mood tiles are the memorable part, the HUD below reads like a game's status bar */
+  .auto .panel { background:radial-gradient(420px 220px at 0% 0%, rgba(177,77,255,.16), transparent 70%), radial-gradient(360px 240px at 100% 100%, rgba(255,42,109,.12), transparent 70%), var(--panel);
+    border:1px solid #33206a; box-shadow:0 0 0 1px rgba(177,77,255,.08), 0 18px 50px rgba(0,0,0,.45); gap:14px; padding:14px; }
+  .auto .panel { display:flex; flex-direction:column; gap:12px; } .pbody { display:grid; gap:14px; align-content:start; min-height:0; }
+  #apanel:not(.playing) .hud { display:none; }
+  @media (min-width:901px) { .auto .panel { height:calc(100vh - 126px); } .pbody { flex:1; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#3a2470 transparent; padding-right:2px; } }
+  .auto .pbody > div > label { display:flex; align-items:center; gap:8px; margin-bottom:8px; font:600 13px/1 var(--ui, Inter, sans-serif); color:var(--text); letter-spacing:.01em; }
+  .auto .pbody > div > label::before { content:''; width:4px; height:14px; border-radius:2px; background:linear-gradient(var(--accent), var(--pink)); box-shadow:0 0 8px var(--glow); }
+  .auto .pbody > div > label .muted { font-weight:400; font-size:11.5px; }
+  #apre { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; }
+  #apre button { height:auto; height:62px; flex-direction:column; justify-content:center; gap:2px; padding:4px; border-radius:14px; font-size:12.5px; font-weight:600; letter-spacing:.01em; color:#a79bd6; white-space:nowrap; min-width:0;
+    position:relative; overflow:hidden; background:linear-gradient(165deg, #1a1033, #0e0720); border:1px solid #2b1b52; transition:transform .14s, box-shadow .14s, border-color .14s, color .14s; }
+  #apre .em { font-size:24px; filter:grayscale(.75) brightness(.8); transition:transform .18s, filter .18s; }
+  #apre button:hover { transform:translateY(-3px); border-color:#5a38b0; color:#fff; } #apre button:hover .em { filter:none; }
+  #apre button[aria-pressed="true"] { color:#fff; border:1.5px solid transparent; transform:none;
+    background:linear-gradient(165deg, #3c1c78, #1b0e3c) padding-box, linear-gradient(135deg, var(--accent), var(--pink)) border-box; box-shadow:0 0 24px rgba(177,77,255,.42), inset 0 0 22px rgba(255,42,109,.16); }
+  #apre button[aria-pressed="true"] .em { filter:none; transform:scale(1.2) translateY(-1px); }
+  #apre button[aria-pressed="true"]::after { content:''; position:absolute; top:7px; right:7px; width:7px; height:7px; border-radius:50%; background:var(--pink); box-shadow:0 0 9px var(--pink); }
+  .hud { display:grid; gap:8px; padding:10px; border-radius:14px; background:linear-gradient(180deg, rgba(29,18,56,.75), rgba(10,6,20,.8)); border:1px solid #2f1d62; }
+  .score { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .sc { display:flex; align-items:center; justify-content:space-between; padding:4px 14px; border-radius:11px; background:#0a0516; border:1px solid #2a1850; }
+  .sc span { font-size:20px; } .sc b { font:400 28px/1 var(--px, monospace); letter-spacing:.03em; }
+  .sc.hot b { color:#ff9a5c; text-shadow:0 0 14px rgba(255,106,61,.65); } .sc.not b { color:#9fc2ff; text-shadow:0 0 14px rgba(127,178,255,.55); }
+  .lane { display:flex; align-items:center; gap:12px; } .ready { font:400 13px var(--px, monospace); color:var(--text); min-width:44px; text-align:right; }
+  .segs { flex:1; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; gap:4px; }
+  .segs i { height:14px; border-radius:4px; background:#150c2b; border:1px solid #2b1b52; transform:skewX(-14deg); }
+  .segs i.on { background:linear-gradient(90deg, var(--accent), var(--pink)); border-color:transparent; box-shadow:0 0 10px var(--glow); }
+  .segs i.busy { border-color:var(--accent); animation:segpulse 1.1s ease-in-out infinite; }
+  @keyframes segpulse { 0%, 100% { background:#150c2b; } 50% { background:rgba(177,77,255,.45); } }
+  .ticker { display:flex; align-items:center; gap:9px; font-size:12.5px; color:var(--text); min-height:18px; } .ticker .bad { color:#ff8aa0; }
+  .dot { flex:none; width:8px; height:8px; border-radius:50%; background:#3b2a6d; } .dot.idle { background:#6b5aa8; } .dot.live { background:var(--accent); box-shadow:0 0 10px var(--accent); animation:segpulse2 1s ease-in-out infinite; }
+  @keyframes segpulse2 { 50% { opacity:.35; } }
+  .tags { display:flex; flex-wrap:wrap; gap:6px; } .tags:empty { display:none; } .tags span { padding:3px 9px; font-size:11.5px; border-radius:999px; color:var(--cyan); border:1px solid rgba(80,230,255,.35); background:rgba(80,230,255,.06); }
+  .queue { display:flex; align-items:center; gap:10px; font-size:11.5px; color:var(--muted); }
+  .pips { display:flex; gap:4px; } .pips:empty { display:none; } .pips i { width:7px; height:7px; border-radius:50%; background:var(--accent); opacity:.8; }
+  .queue span { flex:1; min-width:0; } .queue button { flex:none; width:34px; height:30px; padding:0; border-radius:9px; font-size:16px; }
+  .panel button.go { position:relative; overflow:hidden; height:52px; font-size:18px; box-shadow:0 0 28px rgba(255,42,109,.35), 0 0 12px var(--glow); }
+  .panel button.go::after { content:''; position:absolute; inset:0; background:linear-gradient(105deg, transparent 35%, rgba(255,255,255,.28) 50%, transparent 65%); transform:translateX(-120%); animation:shine 3.2s ease-in-out infinite; }
+  @keyframes shine { 55%, 100% { transform:translateX(120%); } }
+  .panel button.danger { border-color:#7a2340; color:#ff8aa0; background:#1c0b1f; } .panel button.danger:hover { background:#2d0f2a; }
+  @media (prefers-reduced-motion:reduce) { .panel button.go::after, .segs i.busy, .dot.live { animation:none; } }
+  .ss { position:fixed; inset:0; z-index:90; background:#000; overflow:hidden; cursor:none; }
+  .ss.ui { cursor:default; }
+  .ss-l { position:absolute; inset:0; opacity:0; transition:opacity 1.8s ease; }
+  .ss-l.on { opacity:1; }
+  .ss-l img { position:absolute; inset:0; width:100%; height:100%; }
+  .ss-l .bg { object-fit:cover; filter:blur(38px) brightness(.55) saturate(1.2); transform:scale(1.15); }
+  .ss-l .fg { object-fit:contain; will-change:transform; }
+  .ss-t { position:absolute; box-sizing:border-box; border:2px solid #000; overflow:hidden; background:#000; will-change:transform; }
+  .ss-one { left:50%; top:50%; margin:0; translate:-50% -50%; }
+  .ss-t img { width:100%; height:100%; object-fit:cover; display:block; will-change:transform; }
+  .ss-x, .ss-hint { position:absolute; z-index:2; opacity:0; transition:opacity .4s; }
+  .ss.ui .ss-x, .ss.ui .ss-hint { opacity:1; }
+  .ss-x { top:14px; right:14px; }
+  .ss-hint { left:0; right:0; bottom:14px; text-align:center; color:var(--muted); font-size:12px; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -149,7 +240,7 @@ const S = { models:[], def:'muse_krea2', chars:[], lib:[], c:null, gallery:[], v
 const modelOf = id => S.models.find(m => m.id === id) || S.models[0];
 
 // ---------- extra LoRA slots (like Studio's): the LoRA library's Krea 2 entries, on top of the character's own ----------
-const XSLOTS = 2;
+const XSLOTS = 4;
 const libOf = id => id && S.lib.find(e => e.id === id) || null;
 const lpic = e => e.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(e.id)}?v=${encodeURIComponent(e.picture)}" alt="" loading="lazy">` : `<span class="ph">${esc((e.name || '?')[0])}</span>`;
 const lmin = e => e.strength_min ?? .5, lmax = e => e.strength_max ?? 1.2, isSlider = e => lmin(e) < 0;  // slider LoRA (negative min): its own range
@@ -200,12 +291,13 @@ function openPick(f, i) {
 
 async function route() {
   const h = location.hash.slice(1);
-  document.body.classList.remove('usepage');
+  document.body.classList.remove('usepage'); autoStop();
   try {
     const st = await api('/api/mansion/state');
-    S.models = st.models; S.def = st.default_model; S.chars = st.characters;
+    S.models = st.models; S.def = st.default_model; S.chars = st.characters; S.moods = st.moods || [];
     if (h === 'import') return importView();
     if (h.startsWith('edit/')) return editView(decodeURIComponent(h.slice(5)));
+    if (h.startsWith('auto/')) { const [cid, run] = h.slice(5).split('/').map(decodeURIComponent); return autoView(cid, run); }
     if (h.startsWith('c/')) return useView(decodeURIComponent(h.slice(2)));
     home();
   } catch (e) { $('app').innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -215,7 +307,7 @@ window.addEventListener('hashchange', route);
 function postPath() {
   if (parent === window) return;
   const h = location.hash.slice(1);
-  const path = h === 'import' ? '/mansion/import' : h.startsWith('c/') ? '/mansion/' + h.slice(2)
+  const path = h === 'import' ? '/mansion/import' : h.startsWith('auto/') ? '/mansion/' + h.slice(5).replace('/', '/auto/') : h.startsWith('c/') ? '/mansion/' + h.slice(2)
     : h.startsWith('edit/') ? '/mansion/' + h.slice(5) + '/edit' : '/mansion/';  // not /mansion: that is the bare inner page
   parent.postMessage({ mansionPath:path }, location.origin);
 }
@@ -224,13 +316,22 @@ const bar = (title, back = true, acts = '') => `<div class="bar">${back ? '<a hr
 
 // ---------- start page: the shelf ----------
 function home() {
-  $('app').innerHTML = `${bar('MANSION', false)}
+  const total = S.chars.reduce((n, c) => n + (c.count || 0), 0);
+  $('app').innerHTML = `${bar('MANSION', false, `<button id="fap" ${total ? '' : 'disabled'} title="Fullscreen slideshow over every resident's gallery, shuffled. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button>`)}
     <div class="shelf-head"><h2>Residents</h2><span class="muted">Krea 2 character LoRAs · ${S.chars.length}</span></div>
     <div class="shelfgrid">${S.chars.map(c => `<a class="peek" href="#c/${encodeURIComponent(c.id)}">
       <span class="pv">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : c.latest ? `<img src="${pic(c.id, 'gallery/' + c.latest)}" alt="">` : `<span class="blank">${esc(c.name[0] || '?')}</span>`}</span>
       ${c.count ? `<span class="tag">${c.count}</span>` : ''}
       <span class="cap"><b>${esc(c.name)}</b><small>${esc(c.triggers.join(', ') || host(c.source))}</small></span></a>`).join('')}
       <a class="peek more" href="#import">+ Import LoRA</a></div>`;
+  $('fap').onclick = async () => {  // every resident's gallery, one pool
+    $('fap').disabled = true; $('fap').textContent = 'Loading …';
+    try {
+      const gs = await Promise.all(S.chars.filter(c => c.count).map(c => api('/api/mansion/character/' + encodeURIComponent(c.id)).then(r => r.gallery.map(g => pic(c.id, 'gallery/' + g.file)))));
+      slideshow('', gs.flat());
+    } catch (e) { alert(e.message); }
+    $('fap').disabled = false; $('fap').textContent = '▶ Fap Mode';
+  };
 }
 
 // ---------- import / edit ----------
@@ -243,6 +344,8 @@ function charForm(c, isNew, gal = []) {
     <div><label for="src">Source <span class="muted">(where you got the LoRA)</span></label><input id="src" type="url" placeholder="https://civitai.com/models/…" value="${esc(c.source)}"></div>
     <div><label for="trig">Triggers <span class="muted">(Enter or comma adds; they go in front of every prompt)</span></label>
       <div class="chips" id="chips"></div><input id="trig" placeholder="e.g. ar1a_char" style="margin-top:6px"></div>
+    <div><label for="look">Short description <span class="muted">(Dreamforge writes it into her prompts, e.g. 22 years old, blue eyes, freckles)</span></label><input id="look" maxlength="300" placeholder="22 years old, blue eyes, light freckles" value="${esc(c.look || '')}"></div>
+    <div><label for="hair">Default hairstyle + colour <span class="muted">(Dreamforge uses it unless the wish names another)</span></label><input id="hair" maxlength="120" placeholder="long wavy blonde hair" value="${esc(c.hair || '')}"></div>
     <div><label for="ex">Example prompt</label><textarea id="ex" rows="4" placeholder="She stands on a balcony at dusk, soft rim light, 35 mm photo">${esc(c.example)}</textarea></div>
     <div><label for="neg">Default negative <span class="muted">(only used with CFG above 1)</span></label><textarea id="neg" rows="2">${esc(c.negative)}</textarea></div>
     <div class="row" style="align-items:flex-end"><div style="flex:1"><label>Strength <span id="sv">${c.strength ?? 1}</span></label><input id="str" type="range" min=".1" max="1.5" step=".05" value="${c.strength ?? 1}" style="padding:0"></div>
@@ -269,7 +372,7 @@ function wireForm(c) {
     r.onload = () => { cover = r.result; coverFrom = null; mark(); $('cvp').innerHTML = `<img src="${cover}" alt="">`; }; r.readAsDataURL(f); };
   if ($('cvgal')) $('cvgal').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return;
     coverFrom = b.dataset.f; cover = null; $('cv').value = ''; mark(); $('cvp').innerHTML = `<img src="${pic(c.id, 'gallery/' + coverFrom)}" alt="">`; };
-  return () => { take(); return { name:$('name').value, source:$('src').value, triggers:trig, example:$('ex').value,
+  return () => { take(); return { name:$('name').value, source:$('src').value, triggers:trig, look:$('look').value, hair:$('hair').value, example:$('ex').value,
     negative:$('neg').value, strength:+$('str').value, model:$('mdl').value, ...(cover ? { cover } : coverFrom ? { cover_from:coverFrom } : {}) }; };
 }
 function importView() {
@@ -313,6 +416,80 @@ async function editView(cid) {
     try { await api('/api/mansion/delete', { id:c.id }); location.hash = ''; } catch (e) { $('err').textContent = e.message; } };
 }
 
+// ---------- Fap Mode: a fullscreen slideshow of one character's gallery (dynamic like a Photos "memory") ----------
+function slideshow(cid, urls) {
+  if (!urls.length) return;
+  const FADE = 1800, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+  const order = () => { const a = [...urls]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  // collage layouts for a landscape screen: [x, y, w, h] in % of the screen (a portrait screen gets them transposed)
+  const LAYOUTS = { 2:[[[0,0,50,100],[50,0,50,100]]],  // edge to edge: the thin black frames are the only gaps
+    3:[[[0,0,33.4,100],[33.4,0,33.3,100],[66.7,0,33.3,100]], [[0,0,50,100],[50,0,50,50],[50,50,50,50]]],
+    4:[[[0,0,50,50],[50,0,50,50],[0,50,50,50],[50,50,50,50]], [[0,0,25,100],[25,0,25,100],[50,0,25,100],[75,0,25,100]]],
+    5:[[[0,0,40,100],[40,0,30,50],[70,0,30,50],[40,50,30,50],[70,50,30,50]], [[0,0,33.4,50],[33.4,0,33.3,50],[66.7,0,33.3,100],[0,50,33.4,50],[33.4,50,33.3,50]]] };
+  let q = order(), qi = 0, hist = [], hi = -1, paused = false, timer = 0, ui = 0, top = 0, token = 0;
+  const take = n => { const out = []; for (let k = 0; k < n; k++) { if (qi >= q.length) { q = order(); qi = 0; if (q[0] === out[out.length - 1]) q.push(q.shift()); } out.push(q[qi++]); } return out; };
+  const root = document.createElement('div'); root.className = 'ss';
+  root.innerHTML = '<div class="ss-l"></div><div class="ss-l"></div><button class="ss-x" aria-label="Close slideshow">✕</button><div class="ss-hint"></div>';
+  document.body.appendChild(root); document.documentElement.style.overflow = 'hidden';  // no page scrollbar behind it
+  const layers = [...root.querySelectorAll('.ss-l')], hint = root.querySelector('.ss-hint');
+  const HINT = 'Esc closes · space pauses · ← → skip';
+  hint.textContent = HINT;
+  const plan = () => {  // a scene: one big picture, or a collage of 2-5 that fly in one after the other
+    let n = 1, r = Math.random() * 31;  // how many pictures on a page: 1 half the time, each next count half as likely (16:8:4:2:1)
+    for (const w of [16, 8, 4, 2, 1]) { if (r < w) break; r -= w; n++; }
+    n = Math.min(n, urls.length);
+    if (n < 2) return { kind:'single', urls:take(1) };
+    const lay = pick(LAYOUTS[n]);
+    const tall = innerHeight > innerWidth * 1.1, flip = Math.random() < .5;
+    return { kind:'collage', urls:take(lay.length), rects:lay.map(([x, y, w, h]) => { if (tall) [x, y, w, h] = [y, x, h, w]; if (flip) x = 100 - x - w;
+      return { x, y, w, h }; }).sort(() => Math.random() - .5) };
+  };
+  const single = (L, sc) => {  // the picture whole, in a thin black frame that hugs it, over a blurred copy of itself
+    const u = sc.urls[0], [w, h] = dims[u] || [1, 1], k = Math.min(innerWidth / w, innerHeight / h);
+    L.innerHTML = `<img class="bg" src="${u}" alt=""><div class="ss-t ss-one" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"><img src="${u}" alt=""></div>`;
+    const z0 = Math.random() < .5 ? 1 : 1.08, z1 = z0 === 1 ? 1.08 : 1, r = () => (Math.random() - .5) * 2;
+    L.querySelector('.ss-one img').animate([{ transform:`scale(${z0}) translate(${r()}%, ${r()}%)` }, { transform:`scale(${z1}) translate(${r()}%, ${r()}%)` }], { duration:9500, easing:'ease-in-out', fill:'forwards' });
+    return 6000;
+  };
+  const collage = (L, sc) => {
+    L.innerHTML = `<img class="bg" src="${sc.urls[0]}" alt="">`;
+    const axis = Math.random() < .5 ? 'X' : 'Y', mixed = Math.random() < .6, dir0 = Math.random() < .5 ? -1 : 1, DUR = 1100;
+    sc.urls.forEach((u, k) => {  // all slide in at the same moment, straight along one axis; with "mixed" some come from the opposite side and glide over each other
+      const r = sc.rects[k], t = document.createElement('div'); t.className = 'ss-t';
+      t.style.cssText = `left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;z-index:${k + 1}`;
+      t.innerHTML = `<img src="${u}" alt="">`; L.appendChild(t);
+      const dir = mixed && k % 2 ? -dir0 : dir0, off = dir * (axis === 'X' ? 105 : 105);
+      t.animate([{ transform:`translate${axis}(${off}${axis === 'X' ? 'vw' : 'vh'})` }, { transform:'none' }], { duration:DUR, easing:'cubic-bezier(.22,.8,.2,1)', fill:'both' });
+      t.firstChild.animate([{ transform:'scale(1.02)' }, { transform:`scale(${rnd(1.06, 1.12)})` }], { duration:9000, easing:'ease-out', fill:'forwards' });
+    });
+    return DUR + 3500;  // slide in together, then a beat to look at the full page
+  };
+  const dims = {}, preload = us => Promise.all(us.map(u => new Promise(res => { const im = new Image(); im.onload = () => { dims[u] = [im.naturalWidth, im.naturalHeight]; res(); }; im.onerror = res; im.src = u; setTimeout(res, 6000); })));
+  const play = async sc => {
+    const my = ++token; clearTimeout(timer);
+    await preload(sc.urls); if (my !== token) return;
+    top ^= 1; const L = layers[top], hold = sc.kind === 'single' ? single(L, sc) : collage(L, sc);
+    L.classList.add('on'); layers[top ^ 1].classList.remove('on');
+    if (!paused) timer = setTimeout(() => go(1), hold);
+  };
+  const go = step => {
+    if (step < 0) { if (hi > 0) play(hist[--hi]); return; }
+    if (hi < hist.length - 1) { play(hist[++hi]); return; }
+    hist.push(plan()); if (hist.length > 30) { hist.shift(); } hi = hist.length - 1; play(hist[hi]);
+  };
+  const bye = () => { token++; clearTimeout(timer); clearTimeout(ui); document.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', fs);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); root.remove(); document.documentElement.style.overflow = ''; };
+  const fs = () => { if (!document.fullscreenElement) bye(); };
+  const key = e => { if (e.key === 'Escape') { e.preventDefault(); bye(); } else if (e.key === ' ') { e.preventDefault(); toggle(); }
+    else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+  const toggle = () => { paused = !paused; clearTimeout(timer); if (!paused) timer = setTimeout(() => go(1), 800); hint.textContent = paused ? 'Paused · space continues' : HINT; };
+  root.onmousemove = () => { root.classList.add('ui'); clearTimeout(ui); ui = setTimeout(() => root.classList.remove('ui'), 2500); };
+  root.onclick = e => { if (e.target.closest('.ss-x')) bye(); else toggle(); };
+  document.addEventListener('keydown', key, true);
+  root.requestFullscreen?.().then(() => document.addEventListener('fullscreenchange', fs)).catch(() => {});
+  go(1);
+}
+
 // ---------- Use + gallery ----------
 async function useView(cid) {
   document.body.classList.add('usepage');
@@ -327,7 +504,7 @@ async function useView(cid) {
   const m = modelOf(f.model);
   if (!m.sizes.includes(f.size)) f.size = m.sizes.find(s => { const [w, h] = s.split('x'); return +h > +w; }) || m.sizes[0];
   const shown = S.gallery.find(g => g.file === S.viewing);
-  $('app').innerHTML = `${bar(c.name.toUpperCase(), true, `<button id="writer" class="${S.writer ? 'on' : ''}" aria-pressed="${S.writer}" title="The OpenRouter prompt writer, primed for Mansion, this character and Krea 2 (costs OpenRouter credit per message)">✦ Prompt writer</button><a href="#edit/${encodeURIComponent(c.id)}"><button>Edit character</button></a>`)}
+  $('app').innerHTML = `${bar(c.name.toUpperCase(), true, `<button id="writer" class="${S.writer ? 'on' : ''}" aria-pressed="${S.writer}" title="The OpenRouter prompt writer, primed for Mansion, this character and Krea 2 (costs OpenRouter credit per message)">✦ Prompt writer</button><button id="fap" title="Fullscreen slideshow of this character's gallery: shuffled, slow crossfades, drifting zoom. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button><a href="#auto/${encodeURIComponent(c.id)}"><button id="automode" title="Swipe mode: renders pictures for you to rate hot or not, and writes new prompts from your verdicts">⚡ Auto Mode</button></a><a href="#edit/${encodeURIComponent(c.id)}"><button>Edit character</button></a>`)}
   <div class="use${S.writer ? ' chat-on' : ''}" id="use"><div class="side">
     ${c.source ? `<p class="muted" style="margin:0">Source: <a href="${esc(c.source)}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">${esc(host(c.source))} ↗</a></p>` : ''}
     ${c.triggers.length ? `<div><span class="lbl">Triggers (always in front)</span><div class="chips">${c.triggers.map(t => `<span class="chip trig">${esc(t)}</span>`).join('')}</div></div>` : ''}
@@ -354,6 +531,8 @@ async function useView(cid) {
   paintSlots(f);
   $('p').oninput = e => { f.prompt = e.target.value; writerTask(); };
   $('writer').onclick = () => showWriter(!S.writer);
+  $('fap').onclick = () => slideshow(c.id, S.gallery.map(g => pic(c.id, 'gallery/' + g.file)));
+  $('fap').disabled = !S.gallery.length;
   if (S.writer) showWriter(true);
   $('neg').oninput = e => f.negative = e.target.value;
   $('seed').oninput = e => f.seed = e.target.value;
@@ -452,6 +631,195 @@ async function showToWriter(src) {
   const blob = await (await fetch(src)).blob();
   const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
   S.chat.addImage(url);
+}
+
+// ---------- Auto Mode: render in the background, swipe hot / not hot, the brain writes the next prompts from the verdicts ----------
+// Every game (run) has its own address, #auto/<character>/<run>, and its state in localStorage: a reload (or a dev restart of the page) picks it up where it was,
+// also re-attaching to the render that is running on the server.
+const A = { run:false, runId:null, cid:null, c:null, words:[], moods:[], steer:'', stack:5, ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'', size:null, model:null, gen:0, thinking:null, tok:0 };
+const AUTO_KEY = 'mansion.auto.';
+const STACKS = [3, 5, 10, 50];
+const autoBatch = () => A.stack <= 5 ? 5 : 10;  // prompts per brain call, whatever the stack: 5 for the small stacks, 10 for 10 and 50
+const stackIcon = n => `<span class="stk"><b>${n}</b><i>${Array.from({ length:5 }, (_, k) => `<u class="${k < ({3:1,5:2,10:4,50:5}[n] || 1) ? 'on' : ''}"></u>`).join('')}</i></span>`;
+function autoSave() {
+  if (!A.runId) return;
+  try {
+    localStorage.setItem(AUTO_KEY + A.runId, JSON.stringify({ cid:A.cid, words:A.words, moods:A.moods, steer:A.steer, stack:A.stack, ready:A.ready, prompts:A.prompts, hist:A.hist.slice(-40),
+      hot:A.hot, not:A.not, inflight:A.inflight, run:A.run, t:Date.now() }));
+    const keys = Object.keys(localStorage).filter(k => k.startsWith(AUTO_KEY)).map(k => [k, JSON.parse(localStorage.getItem(k) || '{}').t || 0]).sort((x, y) => y[1] - x[1]);
+    keys.slice(12).forEach(([k]) => localStorage.removeItem(k));  // only the newest games are kept
+  } catch {}
+}
+function autoStop() {  // leaving the page or pressing Stop: no new renders; the one running is cancelled (a plain reload does NOT come through here: that game resumes)
+  const was = A.run; A.run = false; A.gen++;
+  if (A.job) { api('/api/mansion/stop', { job:A.job }).catch(() => {}); A.job = null; A.inflight = null; }
+  if (was) autoSave();
+  document.removeEventListener('keydown', autoKey);
+}
+const autoKey = e => { if (!A.run || e.target.closest?.('input, textarea')) return; if (e.key === 'ArrowRight') { e.preventDefault(); autoJudge(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); autoJudge(false); } else if (e.key === 'Enter') autoMax(); else if (e.key === 'f') autoJudge(false, 'noface'); else if (e.key === 'b') autoJudge(false, 'broken'); };
+const newRun = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+async function autoView(cid, run) {
+  const r = await api('/api/mansion/character/' + encodeURIComponent(cid)), c = r.character;
+  Object.assign(A, { cid, c, run:false, runId:null, words:[], moods:[], ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'' });
+  const m = modelOf(c.model || S.def);
+  A.model = m.id; A.size = m.sizes.find(x => { const [w, h] = x.split('x'); return +h > +w; }) || m.sizes[0];
+  let saved = null;
+  if (run) try { saved = JSON.parse(localStorage.getItem(AUTO_KEY + run) || 'null'); } catch {}
+  if (saved && saved.cid === cid) {
+    const have = new Set(r.gallery.map(g => g.file));  // a picture that left the gallery meanwhile is not a card any more
+    Object.assign(A, { runId:run, words:saved.words || [], moods:saved.moods || [], steer:saved.steer || '', stack:STACKS.reduce((best, n) => Math.abs(n - (saved.stack || 5)) < Math.abs(best - (saved.stack || 5)) ? n : best, 5), prompts:saved.prompts || [], hist:saved.hist || [],
+      ready:(saved.ready || []).filter(p => have.has(p.file)), hot:saved.hot || 0, not:saved.not || 0, inflight:saved.inflight || null });
+  }
+  $('app').innerHTML = bar('AUTO · ' + c.name.toUpperCase(), true, `<a href="#c/${encodeURIComponent(cid)}"><button>Back to ${esc(c.name)}</button></a>`) + `
+  <div class="auto"><div class="panel" id="apanel"><div class="pbody">
+    <div><label>Moods <span class="muted">(tap to mix; hover shows what the brain is told)</span></label><div class="pills" id="apre">${S.moods.map(m => `<button type="button" data-w="${m.id}" aria-pressed="${A.moods.includes(m.id)}" title="${esc('Tells the brain: ' + m.hint)}"><span class="em">${m.emoji}</span> ${esc(m.label)}</button>`).join('')}</div></div>
+    <div><label for="akw">Own keywords <span class="muted">(Enter or comma adds)</span></label><div class="chips" id="achips"></div><input id="akw" placeholder="e.g. rain, neon, lace" style="margin-top:6px"></div>
+    <div class="grow"><label for="ast">Note for the brain <span class="muted">(also while it runs; applies to the next prompts)</span></label><textarea id="ast" rows="1" placeholder="e.g. different outfits for the next prompts">${esc(A.steer)}</textarea></div>
+    <div><label>Stack <span class="muted">(pictures rendered ahead, waiting for your verdict)</span></label><div class="stacks" id="astack" role="radiogroup" aria-label="Stack size">${STACKS.map(n => `<button type="button" role="radio" data-n="${n}" aria-checked="${n === A.stack}" title="${n} pictures ready ahead">${stackIcon(n)}</button>`).join('')}</div></div>
+    <div class="hud" id="hud">
+      <div class="score"><div class="sc hot" title="Hot: kept in her gallery"><span>🔥</span><b id="shot">0</b></div><div class="sc not" title="Not hot: deleted"><span>✕</span><b id="snot">0</b></div></div>
+      <div class="lane"><div class="segs" id="asegs" role="img" aria-label="Pictures ready"></div><span class="ready" id="aready">0/0</span></div>
+      <div class="ticker"><i class="dot" id="adot"></i><span id="astat">Ready when you are.</span></div>
+      <div class="tags" id="atags"></div>
+      <div class="queue"><div class="pips" id="apips" aria-hidden="true"></div><span id="aqt"></span><button type="button" id="areroll" title="Throw the waiting prompts away and ask the brain for a fresh batch right now" aria-label="New prompts" disabled>🎲</button></div>
+    </div>
+    </div><p class="err" id="aerr"></p>
+    <button class="go" id="aplay" style="height:54px;font-size:18px">▶ PLAY</button>
+  </div><div class="stage" id="astage"><p class="empty">Pick moods and keywords, then Play. Pictures are rendered ahead while you decide: → hot (stays in ${esc(c.name)}'s gallery), ← not hot (deleted).</p></div></div>`;
+  const chips = () => { $('achips').innerHTML = A.words.map(w => `<span class="chip">${esc(w)}<button data-w="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join(''); };
+  chips();
+  $('apre').onclick = e => { const b = e.target.closest('button[data-w]'); if (!b) return; const w = b.dataset.w, i = A.moods.indexOf(w); i < 0 ? A.moods.push(w) : A.moods.splice(i, 1); b.setAttribute('aria-pressed', i < 0); autoSave(); };
+  $('achips').onclick = e => { const w = e.target.dataset?.w; if (w) { A.words = A.words.filter(x => x !== w); chips(); autoSave(); } };
+  const add = () => { $('akw').value.split(',').map(x => x.trim()).filter(Boolean).forEach(w => A.words.includes(w) || A.words.push(w)); $('akw').value = ''; chips(); autoSave(); };
+  $('akw').onkeydown = e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }; $('akw').onblur = add;
+  $('ast').oninput = e => { A.steer = e.target.value; autoSave(); };
+  $('areroll').onclick = autoReroll;
+  $('astack').onclick = e => { const b = e.target.closest('button[data-n]'); if (!b) return; A.stack = +b.dataset.n; $('astack').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b)); autoSave(); };
+  $('aplay').onclick = () => { add(); A.ready = []; A.prompts = []; A.hist = []; A.hot = A.not = 0; A.inflight = null; A.runId = newRun();
+    history.replaceState(null, '', `#auto/${encodeURIComponent(cid)}/${A.runId}`); postPath(); autoPlay(); };
+  if (saved && saved.run) autoPlay();  // a game that was running when the page went away: carry on
+}
+function autoPlay() {
+  A.run = true; A.error = ''; const gen = ++A.gen; $('apanel').classList.add('playing');
+  document.addEventListener('keydown', autoKey);
+  $('apanel').querySelector('#aplay').outerHTML = '<button class="danger" id="astop" style="height:44px">■ Stop</button>';
+  $('astop').onclick = () => { autoStop(); A.status = 'Stopped'; autoPaint(); $('astop').outerHTML = '<button class="go" id="aplay" style="height:54px;font-size:18px">▶ PLAY</button>';
+    $('aplay').onclick = () => { A.runId = newRun(); history.replaceState(null, '', `#auto/${encodeURIComponent(A.cid)}/${A.runId}`); postPath(); autoPlay(); }; };
+  $('astage').innerHTML = `<div class="deck" id="adeck"></div><div class="judge"><button class="not" id="anot" title="Not hot (←)" aria-label="Not hot">✕</button><button class="hot" id="ahot" title="Hot (→)" aria-label="Hot">🔥</button></div><div class="tools"><span class="chip" id="apinfo" tabindex="0" aria-label="Show the prompt sent for this picture">ⓘ<span class="tip" id="aptip"></span></span><button type="button" class="chip" id="amax" title="Full view (Enter)" aria-label="Full view">⤢</button></div><div class="flags"><button type="button" id="anoface" title="The character LoRA did not take: wrong face. Deletes the picture and logs it (F)">🫥 Face lost</button><button type="button" id="abroken" title="Something went wrong: anatomy, limbs, prompt. Deletes the picture and logs it (B)">💥 Broken</button></div>`;
+  $('anot').onclick = () => autoJudge(false); $('ahot').onclick = () => autoJudge(true); $('amax').onclick = autoMax; $('anoface').onclick = () => autoJudge(false, 'noface'); $('abroken').onclick = () => autoJudge(false, 'broken');
+  new ResizeObserver(() => { const im = $('acard')?.querySelector('img'); if (im) autoFit(im); }).observe($('adeck'));
+  autoSave(); autoPaint(); autoLoop(gen);
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function autoWait(job, gen) {  // polls one render until it ends; null when this game was stopped meanwhile
+  A.job = job;
+  for (;;) {
+    let j;
+    try { const r = await fetch('/api/job/' + job); j = r.status === 404 ? { state:'error', error:'The render is gone (server restarted?).' } : await r.json(); }
+    catch { await sleep(2000); if (gen !== A.gen) return null; continue; }  // a network blip: ask again
+    if (gen !== A.gen) return null;
+    if (j.state !== 'running') { A.job = null; A.live = null; return j; }
+    A.live = j; autoPaint(); await sleep(900);
+  }
+}
+function autoBrain(gen) {  // one brain call: autoBatch() new prompts from the current moods, keywords, note and the last verdicts; a re-roll in between makes an older answer stale
+  if (A.thinking) return A.thinking;
+  const tok = A.tok;
+  let me = A.thinking = (async () => {
+    A.status = 'The brain is writing prompts …'; autoPaint();
+    try {
+      const r = await api('/api/mansion/auto_prompts', { id:A.cid, n:autoBatch(), keywords:A.words, moods:A.moods, steer:A.steer, history:A.hist.slice(-24) });
+      if (gen === A.gen && tok === A.tok) { A.prompts.push(...r.prompts); autoSave(); }
+    } catch (e) { A.error = e.message; }
+    finally { if (A.thinking === me) A.thinking = null; autoPaint(); }
+  })();
+  autoPaint();  // the inner paint ran before `thinking` was set
+  return me;
+}
+function autoReroll() {  // the waiting prompts go, a fresh batch is written at once (the finished cards and the running render stay)
+  if (!A.run) return;
+  A.tok++; A.prompts = []; A.error = ''; A.thinking = null; autoSave();
+  autoBrain(A.gen);
+}
+async function autoLoop(gen) {  // keeps `stack` pictures ready, then waits for verdicts
+  let fails = 0;
+  const finish = (j, prompt, loras) => { if (j.state !== 'done') throw new Error(j.error || 'Render failed.'); A.ready.push({ file:j.result.picture.file, prompt, loras:(loras || []).map(l => l.name) }); fails = 0; A.error = ''; };
+  while (A.run && gen === A.gen) {
+    try {
+      if (A.inflight) {  // re-attach to the render that was running when the page went away
+        const f = A.inflight; A.status = 'Picking up the running render …'; autoPaint();
+        const j = await autoWait(f.job, gen); if (!j) return; A.inflight = null; finish(j, f.prompt, f.loras); autoSave(); autoPaint(); continue;
+      }
+      if (A.thinking) { await A.thinking; continue; }  // a batch is being written (the loop's own or a re-roll)
+      if (A.ready.length >= A.stack) { A.status = `Stack full (${A.ready.length}), waiting for you`; autoPaint(); await sleep(500); continue; }
+      if (!A.prompts.length) { await autoBrain(gen); if (gen !== A.gen) return; if (!A.prompts.length) throw new Error(A.error || 'The brain gave no prompts.'); }
+      const item = A.prompts.shift(), prompt = typeof item === 'string' ? item : item.prompt, loras = typeof item === 'string' ? [] : (item.loras || []);  // the brain also picks extra LoRAs (acts, bodies, outfits) per prompt
+      A.status = 'Rendering …'; autoPaint();
+      const j0 = await api('/api/mansion/render', { background:true, id:A.cid, prompt, negative:A.c.negative || '', model:A.model, size:A.size, seed:'', strength:A.c.strength, params:{}, loras:loras.map(l => ({ id:l.id, strength:l.strength })) });
+      A.inflight = { job:j0.job, prompt, loras }; autoSave();
+      const j = await autoWait(j0.job, gen); if (!j) return;
+      A.inflight = null; finish(j, prompt, loras); autoSave(); autoPaint();
+    } catch (e) {
+      A.error = e.message; A.job = null; A.live = null; A.inflight = null; autoPaint();
+      if (++fails >= 3) { A.run = false; A.status = 'Stopped after 3 errors'; autoSave(); autoPaint(); return; }
+      await sleep(2500);
+    }
+  }
+}
+function autoJudge(hot, flag) {
+  const p = A.ready.shift(); if (!p) return;
+  api('/api/mansion/audit', { id:A.cid, file:p.file, verdict:flag || (hot ? 'hot' : 'not'), prompt:p.prompt, loras:p.loras || [], moods:A.moods, keywords:A.words, steer:A.steer }).catch(() => {});
+  const card = $('adeck')?.querySelector('.card'); if (card) { card.style.transform = `translateX(${hot ? 120 : -120}%)`; card.style.opacity = 0; }
+  A.hist.push({ prompt:p.prompt, hot, loras:p.loras || [] }); hot ? A.hot++ : A.not++;
+  if (!hot) api('/api/mansion/remove_picture', { id:A.cid, file:p.file }).catch(e => { A.error = e.message; });
+  autoSave(); setTimeout(autoPaint, 220);
+}
+function autoMax() {  // full view of the current picture; Esc, click or Enter closes
+  const cur = A.ready[0]; if (!cur) return;
+  const o = document.createElement('div'); o.className = 'amax'; o.innerHTML = `<img src="${pic(A.cid, 'gallery/' + cur.file)}" alt="">`;
+  const bye = () => { o.remove(); document.removeEventListener('keydown', k, true); };
+  const k = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); bye(); } };
+  o.onclick = bye; document.addEventListener('keydown', k, true); document.body.appendChild(o);
+}
+function autoFit(im) {  // the picture as large as the box allows, aspect kept, the black frame hugging it
+  const box = $('adeck'); if (!box || !im.naturalWidth) return;
+  const k = Math.min((box.clientWidth - 28) / im.naturalWidth, (box.clientHeight - 28) / im.naturalHeight);
+  im.style.width = Math.floor(im.naturalWidth * k) + 'px'; im.style.height = Math.floor(im.naturalHeight * k) + 'px';
+}
+function autoPaint() {
+  const deck = $('adeck'); if (!deck) return;
+  const cur = A.ready[0];
+  if (cur && deck.dataset.file !== cur.file) {
+    deck.dataset.file = cur.file;
+    deck.classList.remove('waiting');
+    deck.innerHTML = `<div class="card" id="acard"><img src="${pic(A.cid, 'gallery/' + cur.file)}" alt="" onload="autoFit(this)"><span class="stamp hot">HOT</span><span class="stamp not">NOT</span></div>`;
+    autoDrag($('acard'));
+  } else if (!cur) {
+    deck.dataset.file = '';
+    deck.classList.add('waiting');
+    const j = A.live, pct = j?.total ? 100 * (j.step || 0) / j.total : 0;
+    deck.innerHTML = `<div class="card">${j?.previews ? `<img src="/api/job/${A.job}/preview?n=${j.previews}" alt="" onload="autoFit(this)">` : ''}<span class="wait">${esc(A.status || 'Starting …')}${j?.total ? ` · ${j.step || 0}/${j.total}` : ''}</span><span class="pbar"><i style="width:${pct}%"></i></span></div>`;
+  }
+  $('aptip').textContent = cur?.prompt || ''; $('apinfo').style.visibility = cur ? '' : 'hidden';
+  $('anot').disabled = $('ahot').disabled = $('anoface').disabled = $('abroken').disabled = !cur;
+  const inflight = A.job ? 1 : 0, q = A.prompts.length, bt = autoBatch();
+  const segN = Math.min(A.stack, 10), on = A.ready.length ? Math.max(1, Math.round(A.ready.length / A.stack * segN)) : 0;
+  $('asegs').innerHTML = Array.from({ length:segN }, (_, i) => `<i class="${i < on ? 'on' : i === on && inflight ? 'busy' : ''}"></i>`).join('');
+  $('aready').textContent = `${A.ready.length}/${A.stack}`;
+  $('shot').textContent = A.hot; $('snot').textContent = A.not;
+  $('adot').className = 'dot' + (A.thinking || A.job ? ' live' : A.run ? ' idle' : '');
+  $('astat').innerHTML = `${esc(A.status)}${A.error ? ` <span class="bad">${esc(A.error)}</span>` : ''}`;
+  $('atags').innerHTML = (cur?.loras || []).map(n => `<span>${esc(n)}</span>`).join('');
+  $('apips').innerHTML = Array.from({ length:Math.min(q, 10) }, () => '<i></i>').join('');
+  $('aqt').textContent = A.thinking ? `Writing ${bt} prompts …` : q ? `${q} queued · next ${bt} when empty` : `Queue empty · ${bt} when a card is free`;
+  $('areroll').disabled = !A.run;
+}
+function autoDrag(card) {  // drag right = hot, left = not hot; a short drag springs back
+  let x0 = null, dx = 0;
+  const stamps = () => { card.querySelector('.stamp.hot').style.opacity = Math.max(0, Math.min(1, dx / 140)); card.querySelector('.stamp.not').style.opacity = Math.max(0, Math.min(1, -dx / 140)); };
+  card.onpointerdown = e => { x0 = e.clientX; dx = 0; card.setPointerCapture(e.pointerId); card.style.transition = 'none'; };
+  card.onpointermove = e => { if (x0 == null) return; dx = e.clientX - x0; card.style.transform = `translateX(${dx}px)`; stamps(); };
+  card.onpointerup = () => { if (x0 == null) return; x0 = null; card.style.transition = ''; if (Math.abs(dx) > 120) autoJudge(dx > 0); else { card.style.transform = ''; dx = 0; stamps(); } };
 }
 
 // ---------- render: a background job, polled; survives a reload (localStorage) ----------

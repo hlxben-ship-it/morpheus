@@ -80,7 +80,7 @@ def link(key: str, family: str, path: Path, props: dict, picture: Path | None = 
             e = {"id": slug(props["name"], {x["id"] for x in items}), "family": family, "file": "", "picture": None,
                  "link_key": key, "family_source": "owner", "category": "character", "agent": False, "added": time.strftime("%Y-%m-%dT%H:%M:%S"), "url": "", "info": ""}
             items.append(e)
-        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "when", "url", "strength_min", "strength_max")})
+        e.update({k: v for k, v in props.items() if k in ("name", "keywords", "info", "when", "url", "strength_min", "strength_max", "look", "hair")})
         if props.get("prompt") and not e.get("prompt"):  # a suggestion once; what the user writes in Settings stays
             e["prompt"] = props["prompt"]
         e["family"], e["linked"] = family, str(path)
@@ -480,6 +480,12 @@ def pick_valid(picks, family: str) -> list:
     return out
 
 
+def look_text(e: dict) -> str:
+    """A Mansion character's short description and default hair (what she looks like beyond what the LoRA carries), for the agent's line."""
+    return ((f' | her look (write it into the prompt): {e["look"]}' if e.get("look") else "")
+            + (f' | her default hair (use it unless the wish names another hairstyle or colour): {e["hair"]}' if e.get("hair") else ""))
+
+
 def catalogue(family: str, skip: set) -> list:
     """The rest of the family's library as compact lines (id | kind | name | trigger words | when | range), so the agent can pick by
     what the user means, not only by words the wish happens to share with an entry. Same switches as candidates()."""
@@ -489,7 +495,7 @@ def catalogue(family: str, skip: set) -> list:
             continue
         lines.append(f'- id={e["id"]} | {CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
                      + (f' | trigger words: {first_sentence(e["keywords"], 90)}' if e.get("keywords") else "")
-                     + (f' | when: {first_sentence(e["when"], 110)}' if e.get("when") else "")
+                     + (f' | when: {first_sentence(e["when"], 110)}' if e.get("when") else "") + look_text(e)
                      + f' | strength {e.get("strength_min")}..{e.get("strength_max")}')
     return lines
 
@@ -510,7 +516,7 @@ def prompt_block(wish: str, families: dict, sticky: tuple = ()) -> str:
             lo, hi = e.get("strength_min"), e.get("strength_max")
             lines.append(f'- id={e["id"]} | {CATEGORIES.get(e.get("category"), "")} | {e["name"]}'
                          + (f' | trigger words: {e["keywords"]}' if e.get("keywords") else "")
-                         + (f' | when: {e["when"]}' if e.get("when") else "") + f" | strength {lo}..{hi}"
+                         + (f' | when: {e["when"]}' if e.get("when") else "") + look_text(e) + f" | strength {lo}..{hi}"
                          + (f' | KEEP (tested, always include): {e["recipe"]}' if e.get("recipe") else "")
                          + (f' | angle variants (pick ONE per picture, rotate): {" / ".join(e["variants"])}' if e.get("variants") else ""))
         rest = catalogue(family, {e["id"] for e in best})
@@ -524,8 +530,9 @@ def prompt_block(wish: str, families: dict, sticky: tuple = ()) -> str:
             "(Concept = a whole topic as a base, Act, Pose, Body, Outfit, Style ...), sliders extra. For each one you use, weave its "
             "trigger words into your own prompt sentences and list it in \"loras\" with a strength inside its range. "
             "A Character entry is a specific person: whenever the wish names her or means her (also \"she\", \"her again\"), you MUST "
-            "use it, write her trigger words into the prompt and do not describe her looks yourself (hair, face, age): the LoRA carries "
-            "them. A KEEP text is tested wording that stops anatomy from breaking: put it in unchanged, and vary everything around it "
+            "use it, write her trigger words into the prompt and do not invent her looks (hair, face, age): the LoRA carries "
+            "them. If her entry has a look text, put that description into the prompt as written; if it has default hair, give her "
+            "that hairstyle and colour unless the wish names another. A KEEP text is tested wording that stops anatomy from breaking: put it in unchanged, and vary everything around it "
             "(room, light, outfit, hair, camera distance, mood) so pictures of the same LoRA do not all look alike. "
             "Use none when nothing clearly fits.]\n" + "\n".join(parts))
 

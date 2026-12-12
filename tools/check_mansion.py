@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check("add: without name refused", raises(lambda: mansion.add({"upload_id": kr, "name": " ", "fictional": True}), "name"))
     check("add: source that is no link refused", raises(lambda: mansion.add({"upload_id": kr, "name": "X", "fictional": True, "source": "civitai"}), "link"))
     c = mansion.add({"upload_id": kr, "name": "Aria Vale", "fictional": True, "source": "https://civitai.com/models/123",
-                     "triggers": "ar1a, red coat, ar1a", "example": "on a balcony", "strength": 9, "model": "nope", "cover": PNG})["character"]
+                     "triggers": "ar1a, red coat, ar1a", "look": "22 years old, blue eyes, freckles", "hair": "long wavy blonde hair", "example": "on a balcony", "strength": 9, "model": "nope", "cover": PNG})["character"]
     check("add: stored with props", c["name"] == "Aria Vale" and c["source"] == "https://civitai.com/models/123" and c["example"] == "on a balcony")
     check("add: triggers split + deduped", c["triggers"] == ["ar1a", "red coat"])
     check("add: strength clamped, bad model → Muse default", c["strength"] == 1.5 and c["model"] == "muse_krea2")
@@ -66,10 +66,22 @@ with tempfile.TemporaryDirectory() as tmp:
     check("library: the character shows as Character, krea2, agent off, triggers as keywords",
           len(lib) == 1 and (lib[0]["category"], lib[0]["family"], lib[0]["agent"], lib[0]["keywords"]) == ("character", "krea2", False, "ar1a, red coat"))
     check("library: the character carries a 'when' that names her", "Aria Vale" in lib[0]["when"] and "specific person" in lib[0]["when"])
+    check("look/hair: stored on the character and mirrored into the library entry",
+          c["look"] == "22 years old, blue eyes, freckles" and c["hair"] == "long wavy blonde hair" and lib[0]["look"] == c["look"] and lib[0]["hair"] == c["hair"])
+    lt = lora_library.look_text(lib[0])
+    check("look/hair: the agent's line carries both, hair as a default", "22 years old" in lt and "long wavy blonde hair" in lt and "unless the wish names another" in lt)
+    check("look/hair: an entry without them adds nothing", lora_library.look_text({"name": "x"}) == "")
+    check("look/hair: an old character without them loads empty", mansion.clean_props({"name": "Old"})["look"] == "")
     check("library: the entry points at the Mansion file", lora_library.file_path(lib[0]) == mansion.folder(c["id"]) / "lora.safetensors")
     check("library: a Character cannot be added by hand", raises(lambda: lora_library.clean_props({"name": "X", "category": "character"}), "Mansion tab"))
     check("library: the Mansion entry may keep its category", lora_library.clean_props({"name": "X"}, lib[0])["category"] == "character")
     check("state: lists the character", [x["id"] for x in mansion.state()["characters"]] == [c["id"]])
+    _o = mansion.entries(); _z = [{**_o[0], "id": "zed", "name": "Zed"}, {**_o[0], "id": "abe", "name": "abe"}, {**_o[0], "id": "busy", "name": "Busy"}]
+    mansion.write_entries(_o + _z); (mansion.folder("busy") / "gallery").mkdir(parents=True)
+    for _i in range(2): (mansion.folder("busy") / "gallery" / f"{_i}.png").write_bytes(b"x"); (mansion.folder("busy") / "gallery" / f"{_i}.json").write_text(json.dumps({"file": f"{_i}.png"}), encoding="utf-8")
+    _names = [x["name"] for x in mansion.state()["characters"]]
+    check("state: most pictures first, ties by name (case-blind)", _names == ["Busy", "abe", "Aria Vale", "Zed"])
+    mansion.write_entries(_o)
     check("state: Muse first and default", mansion.state()["default_model"] == "muse_krea2" and [m["id"] for m in mansion.models()] == ["muse_krea2", "lustify_krea2"])
     check("models: no reference-picture params", all("ref_scale" not in m["params"] for m in mansion.models()))
 
@@ -100,6 +112,7 @@ with tempfile.TemporaryDirectory() as tmp:
                                 {"id": "glow", "name": "Glow", "family": "krea2", "file": "glow.safetensors"},
                                 {"id": "old", "name": "Old", "family": "sdxl", "file": "old.safetensors"},
                                 {"id": "gone", "name": "Gone", "family": "krea2", "file": "gone.safetensors"},
+                                {"id": "spare", "name": "Spare", "family": "krea2", "file": "film.safetensors"},
                                 {"id": "size", "name": "Size slider", "family": "krea2", "file": "film.safetensors", "strength_min": -15, "strength_max": 15}])
     base = {"id": c["id"], "prompt": "x"}
     sx = mansion.snapshot({**base, "loras": [{"id": "film", "strength": 9}, {"id": "glow", "strength": "0.6"}]})
@@ -112,13 +125,33 @@ with tempfile.TemporaryDirectory() as tmp:
           and px[1]["path"].endswith("film.safetensors") and px[2]["strength"] == 0.6)
     check("extra: empty slots skipped", mansion.snapshot({**base, "loras": [{"id": ""}, {"id": "glow"}]})["loras"] == [{"id": "glow", "name": "Glow", "strength": 1.0}])
     check("extra: none given = no extras", mansion.snapshot(base)["loras"] == [] and len(mansion.worker_job(mansion.snapshot(base))["params"]["loras"]) == 1)
-    check("extra: slots beyond EXTRA ignored", len(mansion.snapshot({**base, "loras": [{"id": "film"}, {"id": "glow"}, {"id": "size"}, {"id": "old"}]})["loras"]) == mansion.EXTRA == 3)
+    check("extra: slots beyond EXTRA ignored (four slots, the fifth is not even read)", len(mansion.snapshot({**base, "loras": [{"id": "film"}, {"id": "glow"}, {"id": "size"}, {"id": "spare"}, {"id": "old"}]})["loras"]) == mansion.EXTRA == 4)
     check("extra: other family refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "old"}]}), "not a Krea 2"))
     check("extra: missing file refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "gone"}]}), "missing"))
     check("extra: unknown id refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "nope"}]}), "gone from the library"))
     check("extra: same LoRA twice refused", raises(lambda: mansion.snapshot({**base, "loras": [{"id": "film"}, {"id": "film"}]}), "two slots"))
     (lora_library.DIR / "krea2" / "glow.safetensors").unlink()
     check("extra: file gone between Render and the job refused", raises(lambda: mansion.worker_job(sx), "Glow is gone"))
+
+    # Auto Mode and the extra LoRAs: the brain sees only usable library entries and its picks are validated
+    _L = lora_library.entries()
+    for _e in _L:
+        if _e["id"] in ("film", "size", "old", "gone"):
+            _e["agent"] = True; _e["category"] = "act" if _e["id"] == "film" else _e.get("category", "act"); _e["when"] = f"when {_e['id']}"
+    lora_library.write_entries(_L)
+    (lora_library.DIR / "krea2" / "glow.safetensors").write_bytes(b"x")  # glow came back for this check (agent off: must stay hidden)
+    _ids = {e["id"] for e in mansion.auto_library()}
+    check("auto library: agent-on, present, Krea 2, not a character", {"film", "size"} <= _ids and not (_ids & {"old", "gone", "glow"}) and not any(i.startswith("aria") for i in _ids))
+    _, _m, _ = mansion.auto_brief({"id": c["id"]})
+    check("auto: the brain gets the catalogue and the rule to pick LoRAs for acts", "Extra LoRA library" in _m and "id=film" in _m and "id=gone" not in _m)
+    _c = mansion.auto_clean({"prompts": [{"prompt": "p1", "loras": [{"id": "film", "strength": 9}, {"id": "old", "strength": 1}, {"id": "nope", "strength": 1},
+                                          {"id": "film", "strength": 1}, {"id": "size", "strength": -9}]}]}, 5)
+    check("auto: picks validated: strength clamped, wrong family / unknown / duplicate dropped, slider kept",
+          _c[0]["loras"] == [{"id": "film", "name": "Film", "strength": 2.0}, {"id": "size", "name": "Size slider", "strength": -9.0}])
+    _four = mansion.auto_clean({"prompts": [{"prompt": "x", "loras": [{"id": i, "strength": 1} for i in ("film", "size", "spare", "glow")]}]}, 1)[0]["loras"]
+    check("auto: the brain adds at most AUTO_MAX (3) although the page has 4 slots", len(_four) == mansion.AUTO_MAX == 3 and mansion.EXTRA == 4)
+    _lid = lora_library.entries()
+    check("auto: a character cannot be picked as an extra", mansion.auto_clean({"prompts": [{"prompt": "x", "loras": [{"id": mansion.lib_id(c["id"]), "strength": 1}]}]}, 1)[0]["loras"] == [])
 
     # gallery
     out = Path(tmp) / "out.png"
@@ -144,13 +177,15 @@ with tempfile.TemporaryDirectory() as tmp:
     check("adopt: the character has a library id", bool(lid) and mansion.state()["characters"][0]["lora_id"] == lid)
     (out / "a_raw.png").write_bytes(b"\x89PNG fake")
     (out / "a.json").write_text(json.dumps({"image": "a_raw.png", "prompt": "ar1a on a balcony", "model": "muse-krea2", "width": 832, "height": 1216,
-                                           "seed": 7, "loras": [{"id": lid, "name": "Aria Vale", "strength": 0.9}]}), encoding="utf-8")
+                                           "seed": 7, "loras": [{"id": "film", "name": "Film", "strength": 0.7}, {"id": lid, "name": "Aria Vale", "strength": 0.9}, {"id": "old", "name": "Old", "strength": 1}, {"id": "gone", "name": "Gone", "strength": 1}]}), encoding="utf-8")
     (out / "b_raw.png").write_bytes(b"\x89PNG fake")
     (out / "b.json").write_text(json.dumps({"image": "b_raw.png", "prompt": "x", "model": "muse-krea2", "width": 8, "height": 8, "seed": 1, "loras": []}), encoding="utf-8")
     r = mansion.adopt({"character": c["id"], "image": "a_raw.png"})
     g = mansion.gallery(c["id"])
     check("adopt: copied into the gallery with a Mansion-shaped sidecar", r["added"] and len(g) == 1 and g[0]["source"] == "dreamforge"
           and g[0]["model"]["id"] == "muse_krea2" and g[0]["size"] == "832x1216" and g[0]["strength"] == 0.9 and (out / "a_raw.png").is_file())
+    check("adopt: the picture's other LoRAs come along as extra slots; her own, other-family and missing ones do not",
+          g[0]["loras"] == [{"id": "film", "name": "Film", "strength": 0.7}])
     check("adopt: twice makes no duplicate", mansion.adopt({"character": c["id"], "image": "a_raw.png"})["added"] is False and len(mansion.gallery(c["id"])) == 1)
     check("state: lists what is adopted", mansion.state()["characters"][0]["adopted"] == ["a_raw.png"])
     check("adopt: picture without her LoRA refused", raises(lambda: mansion.adopt({"character": c["id"], "image": "b_raw.png"}), "not made with"))
@@ -159,6 +194,28 @@ with tempfile.TemporaryDirectory() as tmp:
     mansion.remove_picture({"id": c["id"], "file": g[0]["file"]})
     check("adopt: removing the Mansion copy keeps the Dreamforge picture and re-offers Add",
           (out / "a_raw.png").is_file() and mansion.state()["characters"][0]["adopted"] == [])
+
+    # Auto Mode: the brief the brain gets, and what is accepted back
+    sysm, msg, n = mansion.auto_brief({"id": c["id"], "n": 99, "keywords": ["trippy", " ", "clothed"], "steer": "different outfits",
+                                       "history": [{"prompt": "a on a balcony", "hot": True}, {"prompt": "b in the rain", "hot": False}, {"prompt": " "}]})
+    check("auto: n capped at 10, keywords + steering + both verdict lists + her look reach the brain",
+          n == 10 and "trippy, clothed" in msg and "different outfits" in msg and "HOT" in msg and "a on a balcony" in msg and "NOT hot" in msg and "b in the rain" in msg
+          and "22 years old" in msg and "long wavy blonde hair" in msg and "Write exactly 10" in msg and "ar1a" not in msg.split("Example prompt")[0])
+    _, msg2, n2 = mansion.auto_brief({"id": c["id"], "n": "x"})
+    check("auto: defaults to 5, no keywords/history sections", n2 == 5 and "none, surprise me" in msg2 and "HOT" not in msg2 and "Steering" not in msg2)
+    _, msg3, _ = mansion.auto_brief({"id": c["id"], "moods": ["explicit", "spicy", "nope"], "keywords": ["rain"]})
+    check("auto: moods are expanded to their meaning, unknown ids dropped, own keywords stay separate",
+          "fully nude" in msg3 and "turbo modifier" in msg3 and "innocent" not in msg3.split("Example prompt")[1] and "Own keywords for this session: rain." in msg3)
+    check("state: carries the mood list for the pills", [m["id"] for m in mansion.state()["moods"]] == ["trippy", "explicit", "innocent", "clothed", "hardcore", "couple", "group", "cum", "spicy"])
+    check("auto: the brain is told to vary expressions and everything else, also against earlier prompts",
+          "facial expression" in sysm and "OWN facial expression" in sysm and "earlier prompt" in sysm)
+    _, msg4, _ = mansion.auto_brief({"id": c["id"], "moods": ["hardcore", "group"]})
+    check("auto: hardcore = solo or partner porn, group = three or more", "solo" in msg4 and "three or more" in msg4 and "orgies" in msg4)
+    _, msg5, _ = mansion.auto_brief({"id": c["id"], "moods": ["couple"]})
+    check("auto: couple = she + one partner, a man by default, or another woman", "a man by default" in msg5 and "another woman" in msg5)
+    check("auto: unknown character refused", raises(lambda: mansion.auto_brief({"id": "nope"}), "gone"))
+    check("auto: answer trimmed to n, blanks dropped, plain strings still accepted", [x["prompt"] for x in mansion.auto_clean({"prompts": ["a", " ", {"prompt": "b", "loras": []}, "c"]}, 2)] == ["a", "b"])
+    check("auto: an empty answer is an error", raises(lambda: mansion.auto_clean({"prompts": []}, 3), "no prompts") and raises(lambda: mansion.auto_clean("x", 3), "no prompts"))
 
     # edit + delete
     u = mansion.update({"id": c["id"], "name": "Aria", "triggers": ["ar1a"], "model": "lustify_krea2"})["character"]
