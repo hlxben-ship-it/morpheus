@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         return lambda msg, system, schema: {"prompts": [{"prompt": f"scene {i}", "character": "ana" if i else "ghost", "probe": probe if i == 0 else "",
                                                          "loras": [{"id": "act1", "strength": 0.8}, {"id": "nope", "strength": 1}]} for i in range(n)]}
 
-    def render_ok(self, prompt, loras, seed):
+    def render_ok(self, prompt, loras, seed, w=1024, h=1024):
         f = self.tmp / f"{seed}.png"
         Image.new("RGB", (8, 8)).save(f)
         return f
@@ -96,7 +96,7 @@ class RoundTest(Base):
 
     def test_ratings_given_while_rendering_survive(self):
         r = training.new_round({"n": 3})
-        def render(prompt, loras, seed):
+        def render(prompt, loras, seed, w=1024, h=1024):
             if prompt == "scene 1":  # the user rates picture 0 while picture 1 renders
                 training.rate({"id": r["id"], "i": 0, "score": 8, "chips": ["hands"], "comment": "nice"})
             return self.render_ok(prompt, loras, seed)
@@ -118,7 +118,7 @@ class RoundTest(Base):
         self.assertEqual(sum(1 for it in out["items"] if not it["character"]), 4)  # more than a fifth is left alone
 
     def test_one_failed_render_does_not_end_the_round(self):
-        def render(prompt, loras, seed):
+        def render(prompt, loras, seed, w=1024, h=1024):
             if prompt == "scene 1":
                 raise RuntimeError("worker died")
             return self.render_ok(prompt, loras, seed)
@@ -240,6 +240,49 @@ class CoachTest(Base):
         self.seen = {}
         return training.coach(r["id"], lambda msg, system, schema, pics: self.seen.update(pics=pics, msg=msg) or answer)
 
+    def test_pictures_go_when_the_next_round_starts(self):
+        r = self.coached([])
+        pics = training.DIR / "pics" / r["id"]
+        self.assertTrue(any(pics.iterdir()))
+        training.new_round({"moods": [], "n": 3})
+        self.assertFalse(pics.exists())
+        old = training.load(r["id"])
+        self.assertTrue(old["cleared"])
+        self.assertEqual(old["items"][0]["score"], 6)  # ratings stay
+        self.assertEqual(training.mood_scores()[0]["mood"], "explicit")
+        self.assertEqual(training.mood_scores()[0]["versions"][0]["avg"], 6.0)
+
+    def test_dice_rolls_five_without_contradictions_and_prefers_new_moods(self):
+        for _ in range(200):
+            m = set(training.dice()["moods"])
+            self.assertEqual(len(m), 5)
+            self.assertFalse(any(c <= m for c in training.CONFLICTS))
+        rows = [{"score": 5, "moods": ["trippy"], "version": 1}] * 200
+        with mock.patch.object(training, "log_rows", lambda: rows):
+            hits = sum("trippy" in training.dice()["moods"] for _ in range(300))
+        self.assertLess(hits, 60)  # 200 rated pictures: rarely rolled
+
+    def test_formats_spread_reach_brain_and_render(self):
+        sizes = []
+        r = training.new_round({"moods": [], "n": 6})
+        self.assertEqual(sorted(r["formats"]), ["portrait", "portrait", "square", "square", "wide", "wide"])
+        seen = {}
+        brain = lambda msg, system, schema: seen.update(msg=msg) or self.brain(6)(msg, system, schema)
+        r = training.run(r["id"], brain, lambda p, l, s, w, h: sizes.append((w, h)) or self.render_ok(p, l, s))
+        self.assertIn("prompt 1: " + training.FORMAT_LABEL[r["formats"][0]], seen["msg"])
+        self.assertEqual(sizes, [training.FORMATS[f] for f in r["formats"]])
+        self.assertEqual([it["format"] for it in r["items"]], r["formats"])
+        self.assertEqual((r["items"][0]["width"], r["items"][0]["height"]), training.FORMATS[r["formats"][0]])
+
+    def test_tidy_is_asked_for_over_the_limit(self):
+        r = self.round()
+        self.rate_all(r)
+        training.finish(r["id"])
+        self.assertNotIn("OVER THE LIMIT", training.coach_brief(r["id"]))
+        with mock.patch.object(training, "GUIDE_SOFT", 10):
+            self.assertIn("OVER THE LIMIT", training.coach_brief(r["id"]))
+            self.assertTrue(training.overview()["guide_size"]["over"])
+
     def test_coach_marks_unfit_edits_and_stores_probes(self):
         r = self.coached([{"find": "Rule two: hands render clean on a surface.", "replace": "Rule two: hands render clean on a surface. Rule three: legs.", "why": "legs"},
                           {"find": "not in the guide", "replace": "x", "why": "bad"}])
@@ -288,14 +331,16 @@ class CoachTest(Base):
     def test_hyperlike_logs_the_recipe_once(self):
         import hyperlike
         r = self.round(3)
-        with mock.patch.object(hyperlike, "FILE", self.tmp / "hl.jsonl"):
+        with mock.patch.object(hyperlike, "FILE", self.tmp / "hl.jsonl"), mock.patch.object(hyperlike, "PICS", self.tmp / "hl"):
             self.assertTrue(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
             self.assertFalse(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
             row = hyperlike.rows()[0]
             self.assertEqual((row["prompt"], row["moods"], "act1" in [l["id"] for l in row["loras"]]), ("scene 1", ["explicit"], True))
             self.assertIn("seed", row)
+            self.assertTrue((self.tmp / row["image"].replace("hyperlike/", "hl/")).is_file())
+            self.assertTrue(row["image"].startswith("hyperlike/" + row["id"]))
             g = [{"file": "a.png", "prompt": "p", "loras": [{"id": "x"}], "seed": 7, "width": 896}]
-            with mock.patch.object(hyperlike.mansion, "gallery", lambda cid: g):
+            with mock.patch.object(hyperlike.mansion, "gallery", lambda cid: g), mock.patch.object(hyperlike.mansion, "folder", lambda cid: self.tmp / "nowhere"):
                 hyperlike.add({"source": "mansion", "id": "ana", "file": "a.png", "moods": ["wet"]})
                 with self.assertRaises(ValueError):
                     hyperlike.add({"source": "mansion", "id": "ana", "file": "gone.png"})

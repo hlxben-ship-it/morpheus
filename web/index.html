@@ -408,6 +408,7 @@
   /* CRT scanlines over the backdrop, never over pictures' clicks */
   body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 50; mix-blend-mode: overlay; opacity: .35;
     background: repeating-linear-gradient(0deg, rgba(0, 0, 0, .35) 0 1px, transparent 1px 3px); }
+  body.training-mode::after { display: none; }  /* Training: clean pictures to judge, no scanlines (the user, 2026-12-12) */
   body { background: linear-gradient(transparent 0 0), radial-gradient(900px 500px at 85% -10%, rgba(177, 77, 255, .28), transparent 60%),
     radial-gradient(800px 500px at -10% 110%, rgba(255, 42, 109, .18), transparent 60%), var(--bg); background-attachment: fixed; }
   .out img, .out video, .live, .strip img, .grid img { position: relative; z-index: 51; }

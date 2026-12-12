@@ -1839,9 +1839,9 @@ class Handler(BaseHTTPRequestHandler):
         job = TRAIN_JOBS[r["id"]] = {}
         ask = lambda message, system, schema: ask_claude(message, None, ghost=True, system=system, schema=schema)[0]
 
-        def render(prompt, loras, seed):
+        def render(prompt, loras, seed, width=1024, height=1024):
             picks = dreamforge.picked("generate", [{"id": l["id"], "strength": l["strength"]} for l in loras])
-            work = dreamforge.generate_job(prompt, 1024, 1024, seed, picks)
+            work = dreamforge.generate_job(prompt, width, height, seed, picks)
             return self.engine_job(job, work, work["params"]["steps"])["files"][0]
 
         threading.Thread(target=training.run, args=(r["id"], ask, render, lambda: job.get("_stop")), daemon=True).start()

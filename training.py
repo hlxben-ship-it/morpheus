@@ -136,9 +136,85 @@ def version_scores() -> list:
     return [{"version": v, "n": len(s), "avg": round(sum(s) / len(s), 2)} for v, s in sorted(by.items())]
 
 
+def mood_scores() -> list:
+    """Average score per mood and guide version: did an edit help THIS mood? (A round counts for every mood it had; none = "none".)"""
+    by = {}
+    for row in log_rows():
+        if isinstance(row.get("score"), int):
+            for m in row.get("moods") or ["none"]:
+                by.setdefault(m, {}).setdefault(row.get("version", 1), []).append(row["score"])
+    label = {m[0]: f"{m[3]} {m[1]}" for m in MOODS} | {"none": "no mood"}
+    return [{"mood": m, "label": label.get(m, m), "n": sum(len(x) for x in v.values()),
+             "avg": round(sum(sum(x) for x in v.values()) / sum(len(x) for x in v.values()), 1),
+             "versions": [{"version": k, "n": len(x), "avg": round(sum(x) / len(x), 1)} for k, x in sorted(v.items())]}
+            for m, v in sorted(by.items(), key=lambda kv: -sum(len(x) for x in kv[1].values()))]
+
+
+FORMATS = {"square": (1024, 1024), "portrait": (1024, 1536), "wide": (1344, 768)}  # random per picture (the user, 2026-12-12); portrait = Mansion's
+FORMAT_LABEL = {"square": "square 1:1", "portrait": "portrait 2:3, upright", "wide": "wide 16:9, landscape"}
+
+
+def formats(n: int) -> list:
+    """n formats, evenly spread over the three and shuffled."""
+    keys = list(FORMATS)
+    out = [keys[i % 3] for i in range(n)]
+    random.shuffle(out)
+    return out
+
+
+CONFLICTS = [{"couple", "group"}]  # explicit + clothed go together (clothed = never fully naked, may be exposed)  # moods that contradict each other: the dice never picks both
+DICE = 5
+
+
+def dice(req: dict = None) -> dict:
+    """🎲 five moods, no contradicting pair, moods with few rated pictures first (weight 1 / (1 + n/5), n = rated pictures so far)."""
+    seen = {m["mood"]: m["n"] for m in mood_scores()}
+    pool = {m[0]: 1 / (1 + seen.get(m[0], 0) / 5) for m in MOODS}
+    out = []
+    while pool and len(out) < DICE:
+        pick = random.choices(list(pool), weights=list(pool.values()))[0]
+        out.append(pick)
+        for c in CONFLICTS:
+            if pick in c:
+                for x in c:
+                    pool.pop(x, None)
+        pool.pop(pick, None)
+    return {"moods": [m[0] for m in MOODS if m[0] in out]}
+
+
+GUIDE_SOFT = 10000  # characters of general rules; above this Morpheus must also propose a tidy-up (merge, shorten, drop duplicates)
+
+
+def guide_size() -> dict:
+    g = len(prompt_guide.guide())
+    return {"general": g, "full": len(prompt_guide.full()), "soft": GUIDE_SOFT, "over": g > GUIDE_SOFT}
+
+
+def clear_pictures(keep: str = "") -> int:
+    """Delete the pictures of every coached round (copies in the Dreamforge gallery and in Mansion are separate files and stay).
+    Ratings, prompts and Morpheus' answers stay. Runs when a new round starts. Returns how many rounds were cleared."""
+    n = 0
+    for p in (DIR / "rounds").glob("*.json"):
+        if p.stem == keep:
+            continue
+        with LOCK:
+            try:
+                r = load(p.stem)
+            except ValueError:
+                continue
+            if r["status"] != "coached" or r.get("cleared"):
+                continue
+            shutil.rmtree(DIR / "pics" / r["id"], ignore_errors=True)
+            r["cleared"] = True
+            _save(r)
+            n += 1
+    return n
+
+
 def overview() -> dict:
     s = state()
-    return {"rounds": rounds()[:30], "version": prompt_guide.version(), "scores": version_scores(), "chips": CHIPS,
+    return {"rounds": rounds()[:30], "version": prompt_guide.version(), "scores": version_scores(), "mood_scores": mood_scores(),
+            "guide_size": guide_size(), "chips": CHIPS,
             "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS],
             "probes": s["probes"], "overused": s["overused"], "size": ROUND_SIZE}
 
@@ -151,7 +227,7 @@ def characters() -> list:
             and lora_library.file_path(e).is_file()]
 
 
-def brief(moods: list, n: int) -> tuple:
+def brief(moods: list, n: int, fmts: list = None) -> tuple:
     """(system, message) for the brain: n prompts, each a character or none, 0-2 extra LoRAs, honouring the moods, away from
     overused motifs, with the coach's pending probes mixed in."""
     s = state()
@@ -183,13 +259,17 @@ def brief(moods: list, n: int) -> tuple:
     if probes:
         msg.append("PROBES from the coach: write one prompt per probe that follows its instruction, set its probe field to the hypothesis:\n"
                    + "\n".join(f"- hypothesis: {p['hypothesis']} | instruction: {p['instruction']}" for p in probes))
+    if fmts:
+        msg.append("Picture formats, in order (compose every prompt for its frame: portrait suits a full figure and height, wide 16:9 "
+                   "suits room, landscape and people side by side, square a centred subject):\n"
+                   + "\n".join(f"- prompt {i + 1}: {FORMAT_LABEL[f]}" for i, f in enumerate(fmts)))
     k = no_character(n)
     msg.append(f"Write exactly {n} prompts. Exactly {k} of them have NO character (character = \"\"): an invented person or scene of "
                "your own, no trigger words of any character." if k else f"Write exactly {n} prompts.")
     return system, "\n\n".join(msg)
 
 
-def clean(out, n: int) -> list:
+def clean(out, n: int, fmts: list = None) -> list:
     """The brain's answer → items; an unknown character or LoRA is dropped, not fatal (lora_library.pick_valid)."""
     fam = dreamforge.families()["generate"]
     cast = {e["id"] for e in characters()}
@@ -213,6 +293,9 @@ def clean(out, n: int) -> list:
     for it in [it for it in reversed(items) if it["character"]][:max(0, short)]:  # the brain gave too few: the last ones lose their character LoRA
         it["loras"] = [l for l in it["loras"] if l["id"] != it["character"]]
         it["character"] = ""
+    for i, it in enumerate(items):
+        f = (fmts or [])[i] if i < len(fmts or []) else "square"
+        it["format"], (it["width"], it["height"]) = f, FORMATS[f]
     return items
 
 
@@ -229,10 +312,11 @@ def new_round(req: dict) -> dict:
         moods = [m[0] for m in MOODS if m[0] in (req.get("moods") or [])]
         rid = time.strftime("%Y%m%d-%H%M%S") + f"-{random.randrange(16**3):03x}"
         r = {"id": rid, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "status": "writing", "moods": moods, "n": n,
-             "version": prompt_guide.version(), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None}
+             "version": prompt_guide.version(), "formats": formats(n), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None}
         RUNNING.add(rid)  # claimed now: the thread that runs it starts right after
         _save(r)
-        return r
+    clear_pictures(keep=rid)  # the user's choice (2026-12-12): training pictures live until the round is coached and the next starts
+    return r
 
 
 def _patch(rid: str, fn) -> dict:
@@ -251,8 +335,9 @@ def run(rid: str, ask, render, stopped=lambda: False) -> dict:
     RUNNING.add(rid)
     r = load(rid)
     try:
-        system, msg = brief(r["moods"], r["n"])
-        items = clean(ask(msg, system, BRAIN_SCHEMA), r["n"])
+        fmts = r.get("formats") or ["square"] * r["n"]
+        system, msg = brief(r["moods"], r["n"], fmts)
+        items = clean(ask(msg, system, BRAIN_SCHEMA), r["n"], fmts)
         r = _patch(rid, lambda x: x.update(items=items, status="rendering"))
         s = state()  # probes the brain used are spent
         used = {it["probe"] for it in r["items"] if it["probe"]}
@@ -264,7 +349,7 @@ def run(rid: str, ask, render, stopped=lambda: False) -> dict:
                 break
             seed = dreamforge.new_seed()
             try:
-                png = Path(render(it["prompt"], it["loras"], seed))
+                png = Path(render(it["prompt"], it["loras"], seed, it["width"], it["height"]))
                 dest = DIR / "pics" / rid / f"{i}.png"
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(str(png), dest)
@@ -325,7 +410,7 @@ def finish(rid: str) -> dict:
                     f.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "round": rid, "i": i, "version": r["version"],
                                         "moods": r["moods"], "score": it["score"], "chips": it["chips"], "comment": it["comment"],
                                         "prompt": it["prompt"], "character": it["character"], "loras": it["loras"],
-                                        "probe": it["probe"], "seed": it["seed"], "model": dreamforge.KEYS["generate"],
+                                        "probe": it["probe"], "seed": it["seed"], "format": it.get("format", "square"), "model": dreamforge.KEYS["generate"],
                                         "round_chips": r["round_chips"], "round_comment": r["round_comment"]}, ensure_ascii=False) + "\n")
         r["status"] = "coaching"
         _save(r)
@@ -381,13 +466,20 @@ def coach_brief(rid: str) -> str:
     s = state()
     rows = log_rows()
     msg = [f"Current prompt guide (version {prompt_guide.version()}):\n<<<\n{prompt_guide.full()}\n>>>"]
+    gs = guide_size()
+    msg.append(f"Guide size: {gs['general']} characters of general rules (soft limit {gs['soft']}). "
+               + ("OVER THE LIMIT: a long guide dilutes every rule in it. Besides any new edit, propose at least one TIDY edit that makes the "
+                  "general rules shorter without losing a lesson: merge rules that say the same, cut examples to one, drop what a later "
+                  "rule overrides. Start its why with \"TIDY:\"." if gs["over"] else
+                  "Keep it lean: prefer sharpening or merging an existing rule over adding a new one; a TIDY edit (why starts with \"TIDY:\") "
+                  "that merges or shortens is always welcome."))
     pics = []
     for i, it in enumerate(r["items"]):
         if it.get("skipped") or not it.get("file"):
             continue
         pics.append(f"#{i} score {it['score']}/10" + (f" | chips: {', '.join(it['chips'])}" if it["chips"] else "")
                     + (f" | comment: {it['comment']}" if it["comment"] else "") + (f" | PROBE for: {it['probe']}" if it["probe"] else "")
-                    + f" | character: {it['character'] or 'none'} | loras: {', '.join(l['id'] for l in it['loras']) or 'none'}"
+                    + f" | format: {it.get('format', 'square')} | character: {it['character'] or 'none'} | loras: {', '.join(l['id'] for l in it['loras']) or 'none'}"
                     + f"\n   prompt: {it['prompt']}")
     msg.append(f"This round (moods: {', '.join(r['moods']) or 'none'}):\n" + "\n".join(pics))
     seen = look_at(r)
@@ -525,7 +617,7 @@ def to_mansion(req: dict) -> dict:
         cid = mansion_char(it)
         if not it.get("file") or not cid:
             raise ValueError("This picture has no Mansion character.")
-        h = {"prompt": it["prompt"], "loras": it["loras"], "seed": it["seed"], "width": 1024, "height": 1024,
+        h = {"prompt": it["prompt"], "loras": it["loras"], "seed": it["seed"], "width": it.get("width", 1024), "height": it.get("height", 1024),
              "model": dreamforge.KEYS["generate"], "seconds": None}
         out = mansion.adopt_file(mansion.get(cid), pic_path(it["file"]), h, f"training/{it['file']}", "training")
         it["mansion"] = True
@@ -562,4 +654,4 @@ def pic_path(rel: str) -> Path:
     return p
 
 
-ACTIONS = {"mansion": to_mansion, "gallery": to_gallery, "rate": rate, "decide": decide, "rollback": rollback, "overused": edit_overused}
+ACTIONS = {"dice": dice, "mansion": to_mansion, "gallery": to_gallery, "rate": rate, "decide": decide, "rollback": rollback, "overused": edit_overused}

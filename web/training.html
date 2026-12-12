@@ -135,7 +135,7 @@ function setup() {
   const moods = store.get('moods', []), size = store.get('size', O.size);
   const vs = O.scores, max = 10;
   $('app').innerHTML = `
-    <h2>Moods</h2>
+    <h2 style="display:flex;align-items:center;gap:12px">Moods <button id="dice" title="Roll five moods: never couple and crew together, moods with few rated pictures come up more often" style="font-size:18px;padding:2px 10px;line-height:1.3">🎲</button></h2>
     <div class="moods">${O.moods.map(m => `<button class="mood" data-m="${m.id}" aria-pressed="${moods.includes(m.id)}" title="${esc(m.hint)}">${m.emoji} <b>${esc(m.label)}</b></button>`).join('')}</div>
     <div class="row" style="margin-top:14px"><span class="muted">Pictures per round</span><span class="seg row">${[5, 10, 15].map(n => `<button data-n="${n}" aria-pressed="${n === size}">${n}</button>`).join('')}</span>
       <button class="go" id="start">Start round</button></div>
@@ -150,6 +150,12 @@ function setup() {
         </div>
       </div>
       <div style="min-width:280px">
+        <h2>Guide size</h2>
+        <div class="box">${(() => { const g = O.guide_size, pc = Math.min(100, Math.round(g.general / g.soft * 100)); return `<div class="pbar" style="flex:none;width:100%;height:8px"><i style="width:${pc}%;${g.over ? 'background:#ff5a7a' : ''}"></i></div>
+          <p class="muted" style="margin:8px 0 0">${g.general.toLocaleString()} of ${g.soft.toLocaleString()} characters of general rules (+ ${(g.full - g.general).toLocaleString()} in mood notes).
+          ${g.over ? '<b style="color:#ff9aa8">Over the limit: Morpheus will propose a TIDY edit with his next answer.</b>' : 'Morpheus merges and shortens with TIDY edits as he goes.'}</p>`; })()}</div>
+        <h2>Score per mood</h2>
+        <div class="box">${O.mood_scores.length ? `<table><tr><th>Mood</th><th>Avg</th><th>Pictures</th><th>By guide version</th></tr>${O.mood_scores.map(m => `<tr><td>${esc(m.label)}</td><td><b>${m.avg}</b></td><td>${m.n}</td><td class="muted">${m.versions.slice(-6).map(v => `v${v.version} <b style="color:var(--text)">${v.avg}</b> (${v.n})`).join(' · ')}</td></tr>`).join('')}</table>` : '<span class="muted">No rated rounds yet.</span>'}</div>
         <h2>Score per guide version</h2>
         <div class="box">${vs.length ? `<div class="bars">${vs.map(v => `<i style="height:${Math.max(4, v.avg / max * 60)}px" title="v${v.version}: ${v.avg} avg over ${v.n}"><span>v${v.version}</span></i>`).join('')}</div>
           <table style="margin-top:26px"><tr><th>Version</th><th>Avg</th><th>Pictures</th><th></th></tr>${vs.map(v => `<tr><td>v${v.version}</td><td>${v.avg}</td><td>${v.n}</td><td>${v.version < O.version ? `<button data-restore="${v.version}">Restore</button>` : '<span class="muted">current</span>'}</td></tr>`).join('')}</table>` : '<span class="muted">No rated rounds yet.</span>'}</div>
@@ -159,6 +165,11 @@ function setup() {
     <div class="box rounds">${O.rounds.length ? `<table><tr><th>Round</th><th>Moods</th><th>Status</th><th>Guide</th><th>Avg</th></tr>${O.rounds.map(r => `<tr><td><a href="#r/${r.id}">${esc(r.created)}</a></td><td>${esc(r.moods.join(', ') || '–')}</td><td>${esc(r.status)}</td><td>v${r.version}</td><td>${r.avg ?? '–'}</td></tr>`).join('')}</table>` : '<span class="muted">No rounds yet.</span>'}</div>`;
   document.querySelectorAll('.mood').forEach(b => b.onclick = () => { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on);
     store.set('moods', [...document.querySelectorAll('.mood[aria-pressed="true"]')].map(x => x.dataset.m)); });
+  $('dice').onclick = async () => { const d = $('dice'); d.disabled = true; d.animate([{ transform:'rotate(0)' }, { transform:'rotate(720deg) scale(1.3)' }, { transform:'rotate(1080deg)' }], { duration:900, easing:'cubic-bezier(.2,.7,.3,1)' });
+    const tiles = [...document.querySelectorAll('.mood')], flick = setInterval(() => tiles.forEach(t => t.setAttribute('aria-pressed', Math.random() < .35)), 90);
+    try { const [j] = await Promise.all([api('/api/training/dice', {}), new Promise(r => setTimeout(r, 900))]);
+      clearInterval(flick); tiles.forEach(t => t.setAttribute('aria-pressed', j.moods.includes(t.dataset.m))); store.set('moods', j.moods); }
+    catch (e) { clearInterval(flick); setup(); alertErr(e); } d.disabled = false; };
   document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { store.set('size', +b.dataset.n); document.querySelectorAll('[data-n]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const o = O.overused.filter((_, i) => i !== +b.dataset.del); await api('/api/training/overused', { overused:o }); O.overused = o; setup(); });
   $('clearp') && ($('clearp').onclick = async () => { await api('/api/training/overused', { clear_probes:true }); O.probes = []; setup(); });
@@ -225,7 +236,7 @@ function paint() {
     <div class="status"><span class="pill">${esc(R.created)}</span><span class="pill">Guide v${R.version}</span><span class="pill">${esc(R.moods.join(' · ') || 'no mood')}</span>
       <span>${esc(head)}</span>${['writing', 'rendering'].includes(R.status) ? `<span class="pbar"><i style="width:${pct}%"></i></span><button id="stop">Stop</button>` : ''}</div>
     ${R.error ? `<p class="err">${esc(R.error)}${R.status === 'coaching' ? ' <button id="recoach">Ask Morpheus again</button>' : ''}</p>` : ''}
-    ${['coaching', 'coached'].includes(R.status) && !R.error ? stageView() : ''}
+    ${['coaching', 'coached'].includes(R.status) && !R.error && !R.cleared ? stageView() : ''}
     ${R.coach ? `<div class="${reveal ? 'rise' : ''}">${coachView(R.coach)}</div>` : ''}
     ${R.status === 'coaching' && !R.error ? '' : `${R.status === 'coached' ? '<h2>Your ratings</h2>' : ''}<div class="grid">${R.items.map((it, i) => card(it, i)).join('')}</div>`}
     ${['rate', 'rendering'].includes(R.status) ? `<div class="send"><div class="chips"><button data-rc="samey" aria-pressed="${R.round_chips.includes('samey')}" title="The whole round felt samey: the brain must get more inventive">Whole round too samey</button></div>
@@ -238,17 +249,17 @@ function paint() {
   wire();
 }
 function card(it, i) {
-  const who = [it.character ? '👤 ' + it.character : '👤 none', ...it.loras.filter(l => l.id !== it.character).map(l => `${l.name} ${l.strength}`)].join(' · ');
+  const who = [({ square:'◻ 1:1', portrait:'▯ 2:3', wide:'▭ 16:9' })[it.format] || '◻ 1:1', it.character ? '👤 ' + it.character : '👤 none', ...it.loras.filter(l => l.id !== it.character).map(l => `${l.name} ${l.strength}`)].join(' · ');
   const open = ['rate', 'rendering'].includes(R.status);
   return `<div class="card ${Number.isInteger(it.score) ? 'done' : ''} ${it.skipped ? 'skip' : ''}">
-    <div class="pic" data-full="${i}">${it.file ? `<img src="/training-file/${it.file}" alt="Picture ${i + 1}" loading="lazy">` : `<span class="muted">${it.error ? esc(it.error) : 'waiting …'}</span>`}
+    <div class="pic" data-full="${i}">${it.file && R.cleared ? '<span class="muted">picture cleared</span>' : it.file ? `<img src="/training-file/${it.file}" alt="Picture ${i + 1}" loading="lazy">` : `<span class="muted">${it.error ? esc(it.error) : 'waiting …'}</span>`}
       ${it.probe ? `<span class="probe" title="${esc(it.probe)}">PROBE</span>` : ''}<span class="num">#${i + 1}</span></div>
     <div class="body">
       <div class="who" title="${esc(it.prompt)}">${esc(who)}</div>
       ${it.file ? `<div class="scores">${[...Array(11).keys()].map(s => `<button data-s="${i}:${s}" aria-pressed="${it.score === s}" ${open ? '' : 'disabled'}>${s}</button>`).join('')}</div>
       <div class="chips">${O.chips.map(([id, label]) => `<button class="${GOOD.has(id) ? 'good' : ''}" data-chip="${i}:${id}" aria-pressed="${it.chips.includes(id)}" ${open ? '' : 'disabled'}>${esc(label)}</button>`).join('')}</div>
       <textarea data-c="${i}" placeholder="Comment (optional)" ${open ? '' : 'disabled'}>${esc(it.comment)}</textarea>
-      <div class="foot"><span class="muted">${it.skipped ? 'skipped' : Number.isInteger(it.score) ? it.score + '/10' : 'not rated'}</span><span class="acts"><button class="rocket" data-hyper="${i}" aria-pressed="${!!it.hyper}" title="Hyperlike: a perfect prompt. Writes prompt, LoRAs and settings into the perfect-prompts file">${rocketIcon(14)}</button>${it.mansion_char ? `<button class="mansion" data-man="${i}" aria-pressed="${!!it.mansion}" ${it.mansion ? 'disabled' : ''} title="Copy this picture into ${esc(it.mansion_char)}'s Mansion gallery">${it.mansion ? 'In Mansion ✓' : '♥ Add to Mansion'}</button>` : `<button class="mansion" data-gal="${i}" aria-pressed="${!!it.gallery}" ${it.gallery ? 'disabled' : ''} title="Copy this picture into the Dreamforge gallery">${it.gallery ? 'In gallery ✓' : '♥ Add to gallery'}</button>`}${open ? `<button data-skip="${i}" title="Leave this picture out: no rating, not logged, Morpheus does not see it">${it.skipped ? 'Unskip' : 'Skip'}</button>` : ''}</span></div>` : ''}
+      <div class="foot"><span class="muted">${it.skipped ? 'skipped' : Number.isInteger(it.score) ? it.score + '/10' : 'not rated'}</span><span class="acts">${R.cleared ? '' : `<button class="rocket" data-hyper="${i}" aria-pressed="${!!it.hyper}" title="Hyperlike: a perfect prompt. Writes prompt, LoRAs and settings into the perfect-prompts file">${rocketIcon(14)}</button>${it.mansion_char ? `<button class="mansion" data-man="${i}" aria-pressed="${!!it.mansion}" ${it.mansion ? 'disabled' : ''} title="Copy this picture into ${esc(it.mansion_char)}'s Mansion gallery">${it.mansion ? 'In Mansion ✓' : '♥ Add to Mansion'}</button>` : `<button class="mansion" data-gal="${i}" aria-pressed="${!!it.gallery}" ${it.gallery ? 'disabled' : ''} title="Copy this picture into the Dreamforge gallery">${it.gallery ? 'In gallery ✓' : '♥ Add to gallery'}</button>`}`}${open ? `<button data-skip="${i}" title="Leave this picture out: no rating, not logged, Morpheus does not see it">${it.skipped ? 'Unskip' : 'Skip'}</button>` : ''}</span></div>` : ''}
     </div></div>`;
 }
 function coachView(c) {
@@ -288,7 +299,7 @@ function wire() {
     try { await api('/api/training/gallery', { id:R.id, i:+b.dataset.gal }); R.items[+b.dataset.gal].gallery = true; b.textContent = 'In gallery ✓'; b.setAttribute('aria-pressed', 'true'); }
     catch (e) { b.disabled = false; alertErr(e); } });
   document.querySelectorAll('[data-skip]').forEach(b => b.onclick = () => { const it = R.items[+b.dataset.skip]; it.skipped = !it.skipped; if (it.skipped) it.score = null; save(+b.dataset.skip); paint(); });
-  document.querySelectorAll('[data-full]').forEach(d => d.onclick = () => { const it = R.items[+d.dataset.full]; if (!it.file) return;
+  document.querySelectorAll('[data-full]').forEach(d => d.onclick = () => { const it = R.items[+d.dataset.full]; if (!it.file || R.cleared) return;
     const f = document.createElement('div'); f.className = 'full'; f.innerHTML = `<img src="/training-file/${it.file}" alt=""><p>${esc(it.prompt)}</p>`; f.onclick = () => f.remove(); document.body.append(f); });
   const rs = () => api('/api/training/rate', { id:R.id, chips:R.round_chips, comment:R.round_comment }).catch(alertErr);
   document.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { const id = b.dataset.rc; R.round_chips = R.round_chips.includes(id) ? R.round_chips.filter(c => c !== id) : [...R.round_chips, id]; b.setAttribute('aria-pressed', R.round_chips.includes(id)); rs(); });

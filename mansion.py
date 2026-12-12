@@ -423,9 +423,12 @@ def adopted(cid: str) -> list:
 
 MOODS = [  # Auto Mode pills: id, label, what the brain is told it means (the user's wording, 2026-12-11), emoji; change them here
     ("trippy", "trippy", "imaginative, fantastical, dreamlike scenes: surreal worlds, impossible settings and light; fantasy-styled erotic scenes rather than everyday rooms.", "🍄"),
-    ("explicit", "explicit", "fully nude photographs: she is naked, her body clearly shown, nothing covering her.", "🔞"),
+    ("explicit", "explicit", "explicit: sexual content is clearly visible and the explicit body parts are shown almost always (breasts, nipples, "
+     "pussy, the act itself). Naked or partly clothed, both fine; what counts is that nothing sexual is hidden.", "🔞"),  # the user's meaning, 2026-12-12
     ("innocent", "innocent", "an innocent look: soft, sincere eyes, mostly looking into the camera, but the exact expression changes from prompt to prompt (shy, curious, wide-eyed, bashful, hopeful, quietly amused, wistful, startled-sweet).", "😇"),
-    ("clothed", "clothed", "she wears clothes, a different outfit in every prompt, including inventive outfits you make up yourself.", "👗"),
+    ("clothed", "clothed", "she wears clothes, a different outfit in every prompt, including inventive outfits you make up yourself. Clothed "
+     "is not covered: panties pushed aside, torn clothes, a top pulled down so the breasts and nipples are out are all fine; she is "
+     "just never completely naked.", "👗"),  # the user's meaning, 2026-12-12: works together with explicit
     ("hardcore", "hardcore", "porn: explicit, graphic sex scenes; they may be solo (self-pleasure) or with a partner, direct and unfiltered.", "😈"),
     ("couple", "couple", "a couple: she and one partner, a man by default, sometimes another woman; just the two of them.", "💑"),
     ("group", "crew", "a crew of three or more, from threesomes up to orgies and sex parties, she in the middle of it.", "👯"),
