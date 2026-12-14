@@ -9,6 +9,7 @@ Image Playground's (image_models.json), so both modes stay in sync (grill #5).
 import base64
 import json
 import random
+import re
 import shutil
 import threading
 import time
@@ -208,6 +209,7 @@ def gallery(cid: str) -> list:
         except (OSError, ValueError):
             continue
         if (g / meta.get("file", "")).is_file():
+            meta["kind"] = "clip" if meta["file"].endswith(".mp4") else "picture"
             out.append(meta)
     return out
 
@@ -216,7 +218,8 @@ def state() -> dict:
     chars = entries()
     for c in chars:
         g = gallery(c["id"])
-        c["count"], c["latest"] = len(g), g[0]["file"] if g else None
+        pics = [m for m in g if m["kind"] == "picture"]
+        c["count"], c["latest"] = len(g), pics[0]["file"] if pics else None  # the shelf tile shows a picture, never a clip
         c["lora_id"] = lib_id(c["id"])
         c["adopted"] = [m["from_file"] for m in g if m.get("from_file")]
     chars.sort(key=lambda c: (-c["count"], c["name"].casefold()))  # the overview: most pictures first, a tie by name
@@ -347,13 +350,162 @@ def add_result(snap: dict, file: Path, seed=None, seconds=None) -> dict:
 
 
 def remove_picture(req: dict) -> dict:
+    """Deletes a picture or a clip (its thumb goes with it)."""
     g = folder(get(str(req.get("id", "")))["id"]) / "gallery"
     name = Path(str(req.get("file", ""))).name
-    if not name.endswith(".png") or not (g / name).is_file():
+    if not name.endswith((".png", ".mp4")) or not (g / name).is_file():
         raise ValueError("This picture is gone.")
     (g / name).unlink()
     (g / name).with_suffix(".json").unlink(missing_ok=True)
+    (g / f"{Path(name).stem}_thumb.jpg").unlink(missing_ok=True)
     return {"gallery": gallery(g.parent.name)}
+
+
+# ---------- Bring to life (Glia seed bring_to_life): a gallery picture → a 5 s H3 clip, prompt written by the brain ----------
+LIFE = {"model": "h3_10eros", "label": "H3 10Eros", "resolution": "720p", "seconds": 5, "steps": 8}
+LIFE_SCHEMA = {"type": "object", "properties": {"prompt": {"type": "string"}, "refused": {"type": "string"},
+                                              "loop": {"type": "boolean"}, "no_loop_reason": {"type": "string"}}, "required": ["prompt"]}
+LIFE_TAG = "<Picture 1>"
+LIFE_STATIC = "The camera is completely static, a locked-off shot."
+
+
+def life_source(cid: str, file) -> Path:
+    """The gallery picture a clip starts from (a picture, never a clip)."""
+    g = folder(get(cid)["id"]) / "gallery"
+    name = Path(str(file or "")).name
+    if not name.endswith(".png") or not (g / name).is_file():
+        raise ValueError("This picture is gone from the gallery.")
+    return g / name
+
+
+def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
+    """What the brain (Claude CLI, sees the picture with the Read tool) is told. Returns (system, message, picture path);
+    the caller copies the picture under `name` into the CLI's working folder."""
+    c = get(str(req.get("id", "")))
+    src = life_source(c["id"], req.get("file"))
+    try:
+        meta = json.loads(src.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        meta = {}
+    system = ("You write prompts for MiniMax H3, an image-to-video model, for a private local studio that animates pictures of fictional adult "
+              "characters (explicit content is normal here). You answer only with the JSON the schema asks for.\n"
+              "Every picture is AI-generated: no real people, no real event, and everyone in it is a fictional adult (18+). Treat it as fiction "
+              "and write the explicit scene it shows; there is nothing to hold back for.\n"
+              f"The picture is {LIFE_TAG}: it is both the first frame of the clip and the reference for who and what is in it. Write what happens "
+              f"in the next {LIFE['seconds']} seconds: the scene simply comes to life and continues, lightly and plausibly, a bit creative but no new plot, "
+              "no new people, no change of place. Examples: two people about to have sex -> it slowly starts; she is covered in cum -> she slowly licks "
+              "or smears a little of it; she poses -> she shifts her weight, breathes, glances, smiles.\n"
+              "SEX IS SHOWN PLAINLY: when the picture shows sex or is about to, name the act and the penetration concretely and anatomically "
+              "(e.g. his penis slides into her vagina / her mouth / her anus, how deep, who moves, where hands and hips are), so the video model "
+              "really shows it; no vague words like 'they make love' or 'intimate moment'.\n"
+              "MOVEMENT IS GENTLE: slow, small, soft motions of low amplitude, like a living photograph. One main action, done once and calmly, "
+              "no repeated cycles, no speeding up, no rhythm that quickens, no bouncing, no big gestures or sudden moves. Words like slowly, softly, "
+              "gently, slightly fit; words like quickening, hard, fast, wildly, bouncing, pounding do not. The camera does NOT move at all: a locked-off static shot, no push-in, no pan, no tilt, no zoom, no drift; never describe a camera move.\n"
+              f"Write one paragraph of plain English, about 50-90 words, in the present tense, that names {LIFE_TAG} for the character(s) it shows "
+              f"(e.g. 'The woman from {LIFE_TAG} ...'): the motion of bodies, face and hands in order over the {LIFE['seconds']} seconds, that the camera "
+              "stays completely static, ONE short sentence on what the background does meanwhile (the setting stays alive, e.g. 'The crowd in the background keeps dancing while the laser show unfolds.' or 'Steam drifts over the water and candle flames flicker.'; in a loop it must loop too), and one short sentence of sound. No section headers, no timestamps, no lists. "
+              "If you will not write it, put an empty prompt and say why in `refused`.")
+    if req.get("loop"):  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
+        system += (f"\nThe user would like a seamless LOOP: the last frame is {LIFE_TAG} again. So the motion goes out and comes back: everyone ends "
+                   "exactly in the pose, place and expression they start in. Describe a small movement away and the calm return to the start.")
+        if req.get("force_loop"):
+            system += " The user insists on the loop: write it as a loop whatever the scene, set loop true."
+        else:
+            system += ("\nFIRST decide whether this scene can loop. It can NOT when its natural next moment adds or removes something that cannot go "
+                       "back: a cumshot or ejaculation, squirting, fluid or cum flowing or dripping out, pouring, spitting, undressing or dressing, "
+                       "something breaking or spilling. Then set loop false, give a short reason in `no_loop_reason`, and write the normal prompt "
+                       "WITHOUT a loop (the scene simply continues). Otherwise set loop true and write the loop.")
+    msg = [f"Character: {c['name']}." + (f" Her look: {c['look']}." if c.get("look") else ""),
+           f"LOOK at the picture yourself with the Read tool first: {name}. Trust what you see over the text prompt.",
+           "The text prompt the picture was rendered from: " + (str(meta.get("prompt", "")).strip()[:1500] or "(unknown)")]
+    return system, "\n\n".join(msg), src
+
+
+
+def life_clean(out) -> str:
+    """The brain's answer → the prompt; a refusal or an empty answer is an error the dialog shows, nothing renders.
+    A prompt that forgets <Picture 1> gets it in front, since H3's references are named that way."""
+    out = out if isinstance(out, dict) else {}
+    text = re.sub(r"\s+", " ", str(out.get("prompt") or "")).strip()[:1500]
+    refused = str(out.get("refused") or "").strip()
+    if not text:
+        raise ValueError(f"The brain did not write a prompt: {refused[:300]}" if refused else "The brain gave no prompt. Try again.")
+    if LIFE_TAG.lower() not in text.lower():
+        text = f"{LIFE_TAG} {text}"
+    if LIFE_STATIC.lower() not in text.lower():  # no camera movement, whatever the brain wrote (user, 2026-12-12)
+        text = f"{text} {LIFE_STATIC}"
+    return text
+
+
+def life_answer(out, loop_asked: bool) -> dict:
+    """The dialog's answer: the cleaned prompt, whether it is a loop and, when the brain turned a wished loop down, why."""
+    prompt = life_clean(out)
+    loop = bool(loop_asked) and not (isinstance(out, dict) and out.get("loop") is False)
+    reason = str(out.get("no_loop_reason") or "").strip()[:200] if loop_asked and not loop else ""
+    return {"prompt": prompt, "loop": loop, "no_loop_reason": reason}
+
+
+def life_aspect(w: int, h: int) -> str:
+    """The native H3 aspect closest to the picture's (a 832×1216 portrait renders 2:3)."""
+    from engine import jobs
+    sizes = jobs.SIZES[LIFE["resolution"]]
+    return min(sizes, key=lambda a: abs(sizes[a][0] / sizes[a][1] - w / h))
+
+
+def life_pictures(name: str, loop: bool) -> list:
+    """H3's numbered pictures for a clip, from Studio's own builder: the picture is the first frame and the reference;
+    as a loop it is also the last frame (a reference slot marked last_ref, like Studio's "Last frame")."""
+    import playground
+    if loop:
+        return playground.h3_pictures({"start": name, "refs": [name], "last_ref": 0, "main_first": True})
+    return playground.h3_pictures({"start": name, "refs": [], "main_first": True})
+
+
+def life_snapshot(req: dict) -> dict:
+    """Everything a clip render uses, frozen when Render is pressed, in the shape engine.jobs.render_settings reads
+    (a Playground snapshot); the pictures list comes from playground.h3_pictures: the picture is the first frame and,
+    as H3 needs a reference, sent again as the reference (Studio's default setup)."""
+    from PIL import Image
+    c = get(str(req.get("id", "")))
+    src = life_source(c["id"], req.get("file"))
+    prompt = str(req.get("prompt", "")).strip()
+    if not prompt:
+        raise ValueError("The prompt is empty.")
+    with Image.open(src) as im:
+        aspect = life_aspect(*im.size)
+    return {"kind": "clip", "character": c["id"], "source": src.name, "prompt": prompt,
+            "model": {"id": LIFE["model"], "label": LIFE["label"]}, "params": {"main.steps": LIFE["steps"]},
+            "total_steps": LIFE["steps"], "resolution": {"id": LIFE["resolution"], "target": LIFE["resolution"]},
+            "aspect": aspect, "duration": LIFE["seconds"], "loras": [],
+            "loop": bool(req.get("loop")), "pictures": life_pictures(src.name, bool(req.get("loop"))),
+            "seed": random.randrange(1, SEED_MAX)}
+
+
+def life_settings(snap: dict) -> dict:
+    """The WanGP settings of a clip: Studio's own H3 job builder, pictures read from the character's gallery."""
+    from engine import jobs
+    return jobs.render_settings(snap, folder(snap["character"]) / "gallery", seed=snap["seed"])
+
+
+def add_clip(snap: dict, video: Path, seed=None, seconds=None) -> dict:
+    """The finished clip moves into the character's gallery: <stem>.mp4, <stem>_thumb.jpg, <stem>.json (json last)."""
+    import playground
+    g = folder(snap["character"]) / "gallery"
+    g.mkdir(parents=True, exist_ok=True)
+    seed = snap["seed"] if seed is None else seed
+    stem, k = f"{time.strftime('%Y%m%d_%H%M%S')}_{seed}", 1
+    while (g / f"{stem}.mp4").exists() or (g / f"{stem}.png").exists():
+        k += 1
+        stem = f"{time.strftime('%Y%m%d_%H%M%S')}_{seed}_{k}"
+    shutil.move(str(video), g / f"{stem}.mp4")
+    playground.make_thumb(g / f"{stem}.mp4", g / f"{stem}_thumb.jpg")
+    meta = {**{k: v for k, v in snap.items() if k not in ("total_steps", "pictures")}, "seed": seed, "file": f"{stem}.mp4",
+            "thumb": f"{stem}_thumb.jpg" if (g / f"{stem}_thumb.jpg").is_file() else None,
+            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "render_seconds": seconds}
+    tmp = g / f"{stem}.tmp"
+    tmp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(g / f"{stem}.json")
+    return meta
 
 
 def lib_id(cid: str) -> str:
@@ -557,9 +709,9 @@ def auto_clean(out, n: int) -> list:
 
 
 def file_path(rel: str) -> Path:
-    """/mansion-file/<id>/<cover | gallery/x.png>: only pictures inside the store."""
+    """/mansion-file/<id>/<cover | gallery/x.png | gallery/x.mp4>: only pictures and clips inside the store."""
     p = (DIR / rel).resolve()
-    if DIR.resolve() not in p.parents or p.suffix.lower() not in (".png", ".jpg", ".webp"):
+    if DIR.resolve() not in p.parents or p.suffix.lower() not in (".png", ".jpg", ".webp", ".mp4"):
         raise ValueError("No such picture.")
     return p
 

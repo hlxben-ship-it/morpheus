@@ -45,7 +45,32 @@ import soulforge
 
 PORT = int(os.environ.get("MORPHEUS_PORT", 5196))
 WEB = morpheus.ROOT / "web"
-gpu = threading.Lock()  # ComfyUI renders one image at a time anyway; this keeps requests in order
+class FifoLock:
+    """A lock that lets waiters in the order they came (a plain Lock does not): Mansion's queued clips render in the
+    order they were pressed, and a Krea 2 render pressed meanwhile waits its turn behind them (Glia seed bring_to_life)."""
+    def __init__(self):
+        self._cond, self._next, self._serving = threading.Condition(), 0, 0
+
+    def acquire(self):
+        with self._cond:
+            ticket, self._next = self._next, self._next + 1
+            self._cond.wait_for(lambda: self._serving == ticket)
+
+    def release(self):
+        with self._cond:
+            self._serving += 1
+            self._cond.notify_all()
+
+    def locked(self) -> bool:
+        return self._next != self._serving
+
+    __enter__ = acquire
+
+    def __exit__(self, *exc):
+        self.release()
+
+
+gpu = FifoLock()  # ComfyUI renders one image at a time anyway; this keeps requests in order
 comfy_lock = threading.Lock()
 
 
@@ -1101,6 +1126,7 @@ class Handler(BaseHTTPRequestHandler):
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
                     "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop, "/api/mansion/auto_prompts": self.mansion_auto_prompts,
+                    "/api/mansion/life_prompt": self.mansion_life_prompt, "/api/mansion/life_render": self.mansion_life_render,
                     "/api/training/start": self.training_start, "/api/training/stop": self.training_stop, "/api/training/coach": self.training_coach,
                     "/api/loras/try": self.lora_try, "/api/loras/try/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
@@ -1111,7 +1137,8 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
             handler = handlers[self.path]
             if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat",
-                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render", "/api/loras/try"):
+                                                     "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render",
+                                                     "/api/mansion/life_render", "/api/loras/try"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
                 JOBS[job_id] = {"state": "running", "play": str(req.get("id") or "")}  # play: a Studio merge waits for it
@@ -1870,6 +1897,26 @@ class Handler(BaseHTTPRequestHandler):
 
         threading.Thread(target=training.coach, args=(rid, ask), daemon=True).start()
         return training.load(rid)
+
+    def mansion_life_prompt(self, req):
+        """Bring to life: the brain looks at the gallery picture (a copy in CHAT_DIR, Read tool) and writes the H3 prompt."""
+        name = f"life_{time.time_ns():x}.png"  # own name per call: two prompts may be asked at once
+        system, message, src = mansion.life_brief(req, name)
+        CHAT_DIR.mkdir(exist_ok=True)
+        shutil.copyfile(src, CHAT_DIR / name)
+        try:
+            out, _ = ask_claude(message, None, ghost=True, see=True, system=system, schema=mansion.LIFE_SCHEMA, timeout=240)
+        finally:
+            (CHAT_DIR / name).unlink(missing_ok=True)
+        return mansion.life_answer(out, bool(req.get("loop")))
+
+    def mansion_life_render(self, req):
+        """Bring to life: one 5 s H3 clip from a gallery picture; it waits for the GPU in line with every other render."""
+        snap = mansion.life_snapshot(req)
+        settings = mansion.life_settings(snap)
+        out = self.engine_job(req.get("_job", {}), {"kind": "render", "settings": settings}, snap["total_steps"],
+                              engine=str(req.get("engine") or "wsl10"))
+        return {"clip": mansion.add_clip(snap, Path(out["file"]), settings["seed"], out.get("seconds"))}
 
     def mansion_auto_prompts(self, req):
         """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no extra cost)."""

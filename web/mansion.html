@@ -13,7 +13,6 @@
   * { box-sizing:border-box; }
   body { margin:0; min-height:100vh; color:var(--text); font:400 14.5px/1.55 Inter,system-ui,sans-serif;
     background:radial-gradient(900px 500px at 85% -10%, rgba(177,77,255,.28), transparent 60%), radial-gradient(700px 420px at 0% 100%, rgba(255,42,109,.12), transparent 60%), var(--bg); background-attachment:fixed; }
-  body::after { content:''; position:fixed; inset:0; pointer-events:none; z-index:50; opacity:.3; mix-blend-mode:overlay; background:repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 3px); }
   h2, h1 { font-family:var(--px); font-weight:400; letter-spacing:.05em; }
   button, input, textarea, select { font:inherit; color:inherit; }
   button { background:var(--raised); border:1px solid var(--line); border-radius:8px; padding:7px 13px; cursor:pointer; }
@@ -218,7 +217,20 @@
   .ss-l .fg { object-fit:contain; will-change:transform; }
   .ss-t { position:absolute; box-sizing:border-box; border:2px solid #000; overflow:hidden; background:#000; will-change:transform; }
   .ss-one { left:50%; top:50%; margin:0; translate:-50% -50%; }
-  .ss-t img { width:100%; height:100%; object-fit:cover; display:block; will-change:transform; }
+  .ss-t img, .ss-t video { width:100%; height:100%; object-fit:cover; display:block; will-change:transform; }
+  .ss-l video.bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:blur(38px) brightness(.55) saturate(1.2); transform:scale(1.15); }
+  /* Bring to life (Glia seed bring_to_life): clips in the gallery, the queued / rendering clip tiles, the prompt dialog */
+  .big video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; background:#000; }
+  .strip .clip { position:relative; } .strip .clip video { width:100%; height:100%; object-fit:cover; display:block; }
+  .strip .play { position:absolute; left:5px; bottom:5px; width:22px; height:22px; display:grid; place-items:center; border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:10px; pointer-events:none; }
+  .strip .life { position:relative; aspect-ratio:2/3; border:1px dashed var(--accent); border-radius:8px; overflow:hidden; display:grid; place-items:center; background:var(--panel); }
+  .strip .life img { position:absolute; inset:0; opacity:.35; filter:saturate(.6); }
+  .strip .life span.t { position:relative; font:400 10px/1.3 var(--px); color:var(--text); text-align:center; padding:0 4px; text-shadow:0 1px 3px #000; }
+  .strip .life .pbar { position:absolute; left:0; right:0; bottom:0; height:3px; background:rgba(0,0,0,.5); } .strip .life .pbar i { display:block; height:100%; background:linear-gradient(90deg, var(--accent), var(--pink)); }
+  dialog.life { width:min(620px, 94vw); padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--panel); color:var(--text); }
+  dialog.life::backdrop { background:rgba(5,3,12,.8); } dialog.life h2 { margin:0 0 4px; font-size:15px; color:var(--accent); }
+  dialog.life .src { display:flex; gap:12px; align-items:flex-start; margin:10px 0; } dialog.life .src img { width:84px; border-radius:8px; border:1px solid var(--line); }
+  dialog.life textarea { min-height:150px; } .lpt { margin:4px 0 0; font-size:12px; color:var(--muted); white-space:pre-wrap; }
   .ss-x, .ss-hint { position:absolute; z-index:2; opacity:0; transition:opacity .4s; }
   .ss.ui .ss-x, .ss.ui .ss-hint { opacity:1; }
   .ss-x { top:14px; right:14px; }
@@ -329,7 +341,7 @@ function home() {
   $('fap').onclick = async () => {  // every resident's gallery, one pool
     $('fap').disabled = true; $('fap').textContent = 'Loading …';
     try {
-      const gs = await Promise.all(S.chars.filter(c => c.count).map(c => api('/api/mansion/character/' + encodeURIComponent(c.id)).then(r => r.gallery.map(g => pic(c.id, 'gallery/' + g.file)))));
+      const gs = await Promise.all(S.chars.filter(c => c.count).map(c => api('/api/mansion/character/' + encodeURIComponent(c.id)).then(r => fapUrls(c.id, r.gallery))));
       slideshow('', gs.flat());
     } catch (e) { alert(e.message); }
     $('fap').disabled = false; $('fap').textContent = '▶ Fap Mode';
@@ -353,7 +365,7 @@ function charForm(c, isNew, gal = []) {
     <div class="row" style="align-items:flex-end"><div style="flex:1"><label>Strength <span id="sv">${c.strength ?? 1}</span></label><input id="str" type="range" min=".1" max="1.5" step=".05" value="${c.strength ?? 1}" style="padding:0"></div>
       <div style="flex:1"><label for="mdl">Default model</label><select id="mdl">${S.models.map(x => `<option value="${x.id}" ${x.id === m ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div></div>
     <div class="cover"><span id="cvp">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : ''}</span><div><label for="cv">Cover picture (optional)</label><input type="file" id="cv" accept="image/png,image/jpeg,image/webp" style="width:auto"></div></div>
-    ${gal.length ? `<div><label>… or pick one from the gallery</label><div class="cvgal" id="cvgal">${gal.map(g => `<button type="button" data-f="${esc(g.file)}" title="${esc(g.prompt)}" aria-pressed="false"><img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt=""></button>`).join('')}</div></div>` : ''}
+    ${gal.length ? `<div><label>… or pick one from the gallery</label><div class="cvgal" id="cvgal">${gal.filter(g => g.kind !== 'clip').map(g => `<button type="button" data-f="${esc(g.file)}" title="${esc(g.prompt)}" aria-pressed="false"><img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt=""></button>`).join('')}</div></div>` : ''}
     ${isNew ? `<label class="check"><input type="checkbox" id="fic"> This LoRA shows a fictional character, not a real person.</label>` : ''}
     <p class="err" id="err"></p>
     <div class="row"><button class="go" id="save" ${isNew ? 'disabled' : ''}>${isNew ? 'Import' : 'Save'}</button>
@@ -418,10 +430,18 @@ async function editView(cid) {
     try { await api('/api/mansion/delete', { id:c.id }); location.hash = ''; } catch (e) { $('err').textContent = e.message; } };
 }
 
+// a picture that came to life is shown as its clip only: the still drops out of the show (the user, 2026-12-12)
+const fapUrls = (cid, gal) => { const alive = new Set(gal.filter(g => g.kind === 'clip').map(g => g.source));
+  return gal.filter(g => g.kind === 'clip' || !alive.has(g.file)).map(g => pic(cid, 'gallery/' + g.file)); };
 // ---------- Fap Mode: a fullscreen slideshow of one character's gallery (dynamic like a Photos "memory") ----------
 function slideshow(cid, urls) {
   if (!urls.length) return;
-  const FADE = 1800, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+  const FADE = 1800, FLY = 1100, rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.random() * a.length | 0];
+  // clips (Glia seed bring_to_life): a <video> where a picture would be; it starts once the scene is in, and the scene waits for it to end
+  const isClip = u => /\.mp4($|[?#])/i.test(u);
+  const media = (u, cls = '', muted = false) => isClip(u) ? `<video${cls ? ` class="${cls}"` : ''} src="${u}" playsinline preload="auto"${muted ? ' muted' : ''}></video>` : `<img${cls ? ` class="${cls}"` : ''} src="${u}" alt="">`;
+  let cur = null;  // the scene on screen: its clips and whether they have all ended
+  const start = v => v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });  // no sound allowed yet: play muted
   const order = () => { const a = [...urls]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   // collage layouts for a landscape screen: [x, y, w, h] in % of the screen (a portrait screen gets them transposed)
   const LAYOUTS = { 2:[[[0,0,50,100],[50,0,50,100]]],  // edge to edge: the thin black frames are the only gaps
@@ -429,7 +449,15 @@ function slideshow(cid, urls) {
     4:[[[0,0,50,50],[50,0,50,50],[0,50,50,50],[50,50,50,50]], [[0,0,25,100],[25,0,25,100],[50,0,25,100],[75,0,25,100]]],
     5:[[[0,0,40,100],[40,0,30,50],[70,0,30,50],[40,50,30,50],[70,50,30,50]], [[0,0,33.4,50],[33.4,0,33.3,50],[66.7,0,33.3,100],[0,50,33.4,50],[33.4,50,33.3,50]]] };
   let q = order(), qi = 0, hist = [], hi = -1, paused = false, timer = 0, ui = 0, top = 0, token = 0;
-  const take = n => { const out = []; for (let k = 0; k < n; k++) { if (qi >= q.length) { q = order(); qi = 0; if (q[0] === out[out.length - 1]) q.push(q.shift()); } out.push(q[qi++]); } return out; };
+  const take = n => {  // n different pictures for one scene: never the same one twice in a collage, also across a reshuffle
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      if (qi >= q.length) { q = order(); qi = 0; }
+      let j = qi; while (j < q.length && out.includes(q[j])) j++;
+      if (j >= q.length) { q = order(); qi = 0; j = q.findIndex(u => !out.includes(u)); if (j < 0) break; }
+      [q[qi], q[j]] = [q[j], q[qi]]; out.push(q[qi++]);
+    }
+    return out; };
   const root = document.createElement('div'); root.className = 'ss';
   root.innerHTML = '<div class="ss-l"></div><div class="ss-l"></div><button class="ss-x" aria-label="Close slideshow">✕</button><div class="ss-hint"></div>';
   document.body.appendChild(root); document.documentElement.style.overflow = 'hidden';  // no page scrollbar behind it
@@ -448,43 +476,58 @@ function slideshow(cid, urls) {
   };
   const single = (L, sc) => {  // the picture whole, in a thin black frame that hugs it, over a blurred copy of itself
     const u = sc.urls[0], [w, h] = dims[u] || [1, 1], k = Math.min(innerWidth / w, innerHeight / h);
-    L.innerHTML = `<img class="bg" src="${u}" alt=""><div class="ss-t ss-one" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px"><img src="${u}" alt=""></div>`;
+    L.innerHTML = `${media(u, 'bg', true)}<div class="ss-t ss-one" style="width:${Math.round(w * k)}px;height:${Math.round(h * k)}px">${media(u, '', true)}</div>`;
     const z0 = Math.random() < .5 ? 1 : 1.08, z1 = z0 === 1 ? 1.08 : 1, r = () => (Math.random() - .5) * 2;
-    L.querySelector('.ss-one img').animate([{ transform:`scale(${z0}) translate(${r()}%, ${r()}%)` }, { transform:`scale(${z1}) translate(${r()}%, ${r()}%)` }], { duration:9500, easing:'ease-in-out', fill:'forwards' });
+    L.querySelector('.ss-one').firstElementChild.animate([{ transform:`scale(${z0}) translate(${r()}%, ${r()}%)` }, { transform:`scale(${z1}) translate(${r()}%, ${r()}%)` }], { duration:9500, easing:'ease-in-out', fill:'forwards' });
     return 6000;
   };
   const collage = (L, sc) => {
-    L.innerHTML = `<img class="bg" src="${sc.urls[0]}" alt="">`;
-    const axis = Math.random() < .5 ? 'X' : 'Y', mixed = Math.random() < .6, dir0 = Math.random() < .5 ? -1 : 1, DUR = 1100;
+    L.innerHTML = media(sc.urls[0], 'bg', true);
+    const axis = Math.random() < .5 ? 'X' : 'Y', mixed = Math.random() < .6, dir0 = Math.random() < .5 ? -1 : 1, DUR = FLY;
     sc.urls.forEach((u, k) => {  // all slide in at the same moment, straight along one axis; with "mixed" some come from the opposite side and glide over each other
       const r = sc.rects[k], t = document.createElement('div'); t.className = 'ss-t';
       t.style.cssText = `left:${r.x}%;top:${r.y}%;width:${r.w}%;height:${r.h}%;z-index:${k + 1}`;
-      t.innerHTML = `<img src="${u}" alt="">`; L.appendChild(t);
+      t.innerHTML = media(u, '', true); L.appendChild(t);  // Fap Mode is silent (the user, 2026-12-12)
       const dir = mixed && k % 2 ? -dir0 : dir0, off = dir * (axis === 'X' ? 105 : 105);
       t.animate([{ transform:`translate${axis}(${off}${axis === 'X' ? 'vw' : 'vh'})` }, { transform:'none' }], { duration:DUR, easing:'cubic-bezier(.22,.8,.2,1)', fill:'both' });
       t.firstChild.animate([{ transform:'scale(1.02)' }, { transform:`scale(${rnd(1.06, 1.12)})` }], { duration:9000, easing:'ease-out', fill:'forwards' });
     });
     return DUR + 3500;  // slide in together, then a beat to look at the full page
   };
-  const dims = {}, preload = us => Promise.all(us.map(u => new Promise(res => { const im = new Image(); im.onload = () => { dims[u] = [im.naturalWidth, im.naturalHeight]; res(); }; im.onerror = res; im.src = u; setTimeout(res, 6000); })));
+  const dims = {}, preload = us => Promise.all(us.map(u => new Promise(res => {
+    if (isClip(u)) { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => { dims[u] = [v.videoWidth, v.videoHeight]; res(); }; v.onerror = res; v.src = u; }
+    else { const im = new Image(); im.onload = () => { dims[u] = [im.naturalWidth, im.naturalHeight]; res(); }; im.onerror = res; im.src = u; }
+    setTimeout(res, 6000); })));
   const play = async sc => {
     const my = ++token; clearTimeout(timer);
     await preload(sc.urls); if (my !== token) return;
+    layers[top].querySelectorAll('video').forEach(v => v.pause());  // the scene going out stops its clips
     top ^= 1; const L = layers[top], hold = sc.kind === 'single' ? single(L, sc) : collage(L, sc);
     L.classList.add('on'); layers[top ^ 1].classList.remove('on');
-    if (!paused) timer = setTimeout(() => go(1), hold);
+    const vids = [...L.querySelectorAll('video')], main = vids.filter(v => !v.classList.contains('bg'));
+    cur = { vids, done:!main.length };
+    if (main.length) {  // clips: start once the tiles are in, the next scene comes after the last one ended
+      const me = cur;
+      setTimeout(() => { if (my === token && !paused) vids.forEach(start); }, sc.kind === 'single' ? 0 : FLY);
+      Promise.all(main.map(v => new Promise(r => { v.onended = r; v.onerror = r; }))).then(() => {
+        if (my !== token) return; me.done = true; vids.forEach(v => v.pause());
+        if (!paused) timer = setTimeout(() => go(1), 1200); });
+    } else if (!paused) timer = setTimeout(() => go(1), hold);
   };
   const go = step => {
     if (step < 0) { if (hi > 0) play(hist[--hi]); return; }
     if (hi < hist.length - 1) { play(hist[++hi]); return; }
     hist.push(plan()); if (hist.length > 30) { hist.shift(); } hi = hist.length - 1; play(hist[hi]);
   };
-  const bye = () => { token++; clearTimeout(timer); clearTimeout(ui); document.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', fs);
+  const bye = () => { token++; clearTimeout(timer); root.querySelectorAll('video').forEach(v => v.pause()); clearTimeout(ui); document.removeEventListener('keydown', key, true); document.removeEventListener('fullscreenchange', fs);
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); root.remove(); document.documentElement.style.overflow = ''; };
   const fs = () => { if (!document.fullscreenElement) bye(); };
   const key = e => { if (e.key === 'Escape') { e.preventDefault(); bye(); } else if (e.key === ' ') { e.preventDefault(); toggle(); }
     else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
-  const toggle = () => { paused = !paused; clearTimeout(timer); if (!paused) timer = setTimeout(() => go(1), 800); hint.textContent = paused ? 'Paused · space continues' : HINT; };
+  const toggle = () => { paused = !paused; clearTimeout(timer);
+    if (cur && !cur.done) cur.vids.forEach(v => paused ? v.pause() : start(v));  // a clip pauses with the show; it moves on when it ends
+    else if (!paused) timer = setTimeout(() => go(1), 800);
+    hint.textContent = paused ? 'Paused · space continues' : HINT; };
   root.onmousemove = () => { root.classList.add('ui'); clearTimeout(ui); ui = setTimeout(() => root.classList.remove('ui'), 2500); };
   root.onclick = e => { if (e.target.closest('.ss-x')) bye(); else toggle(); };
   document.addEventListener('keydown', key, true);
@@ -523,17 +566,17 @@ async function useView(cid) {
     <div class="row"><button class="go" id="r" style="flex:1"></button><button id="stop" hidden>Stop</button></div>
     <p class="err" id="err"></p>
   </div>
-  <div class="viewer"><div class="big" id="big">${S.viewing === '__live' ? '<span class="ph">Starting …</span>' : shown ? `<img id="bigimg" src="${pic(c.id, 'gallery/' + shown.file)}" alt="">` : `<span class="ph">No pictures yet<small>Write a prompt and press Render: the picture forms here.</small></span>`}</div>
+  <div class="viewer"><div class="big" id="big">${S.viewing === '__live' ? '<span class="ph">Starting …</span>' : shown?.kind === 'clip' ? `<video id="bigvid" src="${pic(c.id, 'gallery/' + shown.file)}" controls autoplay loop muted playsinline></video>` : shown ? `<img id="bigimg" src="${pic(c.id, 'gallery/' + shown.file)}" alt="">` : `<span class="ph">No pictures yet<small>Write a prompt and press Render: the picture forms here.</small></span>`}</div>
     <div class="meta" id="meta">${shown ? metaLine(shown) : ''}</div>
   </div>
   <div class="gal"><div class="shelf-head"><h2>Gallery</h2><span class="muted">${S.gallery.length}</span></div>
     ${S.gallery.length || live ? '' : '<p class="empty">Renders land here.</p>'}
-    <div class="strip">${live ? `<button class="pending" data-f="__live" aria-current="${S.viewing === '__live'}" title="Rendering — click to watch it form" id="pending"><span>Rendering</span><span class="pbar"><i></i></span></button>` : ''}${S.gallery.map(g => `<div class="thumb"><button data-f="${esc(g.file)}" aria-current="${g.file === S.viewing}" title="${esc(g.prompt)}"><img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt=""></button><button class="bin" data-del="${esc(g.file)}" title="Delete (click twice)" aria-label="Delete this picture">${BIN}</button></div>`).join('')}</div>
+    <div class="strip">${live ? `<button class="pending" data-f="__live" aria-current="${S.viewing === '__live'}" title="Rendering — click to watch it form" id="pending"><span>Rendering</span><span class="pbar"><i></i></span></button>` : ''}${lifeJobs(c.id).map(j => `<div class="thumb">${lifeTile(j)}</div>`).join('')}${S.gallery.map(g => `<div class="thumb"><button data-f="${esc(g.file)}" aria-current="${g.file === S.viewing}" title="${esc(g.prompt)}"${g.kind === 'clip' ? ' class="clip"' : ''}>${g.kind === 'clip' ? (g.thumb ? `<img loading="lazy" src="${pic(c.id, 'gallery/' + g.thumb)}" alt="">` : `<video src="${pic(c.id, 'gallery/' + g.file)}#t=0.5" muted preload="metadata"></video>`) + '<span class="play">▶</span>' : `<img loading="lazy" src="${pic(c.id, 'gallery/' + g.file)}" alt="">`}</button><button class="bin" data-del="${esc(g.file)}" title="Delete (click twice)" aria-label="Delete this picture">${BIN}</button></div>`).join('')}</div>
   </div><div class="chatcol" id="chatcol"></div></div>`;
   paintSlots(f);
   $('p').oninput = e => { f.prompt = e.target.value; writerTask(); };
   $('writer').onclick = () => showWriter(!S.writer);
-  $('fap').onclick = () => slideshow(c.id, S.gallery.map(g => pic(c.id, 'gallery/' + g.file)));
+  $('fap').onclick = () => slideshow(c.id, fapUrls(c.id, S.gallery));
   $('fap').disabled = !S.gallery.length;
   if (S.writer) showWriter(true);
   $('neg').oninput = e => f.negative = e.target.value;
@@ -549,6 +592,7 @@ async function useView(cid) {
     $('asp').innerHTML = `${icon(f.size)}<span>${ratio(f.size)}</span><small>${f.size.replace('x', '×')}</small>`; aspShow(false); });
   document.querySelectorAll('[data-param]').forEach(el => el.onchange = () => f.params[el.dataset.param] = el.value);
   document.querySelectorAll('.strip [data-f]').forEach(b => b.onclick = () => { S.viewing = b.dataset.f; useView(c.id); });
+  document.querySelectorAll('.strip [data-stop]').forEach(b => b.onclick = () => lifeStop(b.dataset.stop));
   document.querySelectorAll('.strip [data-del]').forEach(b => b.onclick = async e => {
     e.stopPropagation();
     if (!b.classList.contains('armed')) {  // first click: arm, say what the second does
@@ -561,11 +605,23 @@ async function useView(cid) {
     try { await api('/api/mansion/remove_picture', { id:c.id, file:b.dataset.del }); if (S.viewing === b.dataset.del) S.viewing = null; useView(c.id); }
     catch (err) { $('err').textContent = err.message; }
   });
+  if ($('bigvid')) seamless($('bigvid'), shown?.loop);
   if ($('bigimg')) $('bigimg').onclick = () => { const d = document.createElement('div'); d.className = 'box'; d.innerHTML = `<img src="${$('bigimg').src}" alt="">`; d.onclick = () => d.remove(); document.body.append(d); };
   wireMeta(shown);
   $('r').onclick = render;
   $('stop').onclick = () => S.job && api('/api/mansion/stop', { job:S.job.id }).catch(() => {});
   paintJob(S.job && S.lastJ);  // the last progress at once, not a blank tile until the next poll
+}
+// the browser's own loop stalls at the end (it seeks back after "ended"): jump back a frame early instead. A loop clip's last frame is
+// its first again, so it restarts at frame 2 and that frame does not show twice (the user, 2026-12-12)
+function seamless(v, loop) {
+  if (!v.requestVideoFrameCallback) return;  // old browser: the plain loop attribute stays
+  const F = 1 / 24, tick = (_, m) => {
+    if (!v.isConnected) return;
+    if (v.duration && m.mediaTime >= v.duration - 1.5 * F) v.currentTime = loop ? F : 0;
+    v.requestVideoFrameCallback(tick);
+  };
+  v.requestVideoFrameCallback(tick);
 }
 const BIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';  // Lucide trash (ISC)
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -579,10 +635,21 @@ function paramField(k, p, v) {
   if (p.choices) return `<div><label>${esc(p.label)}</label><select data-param="${k}">${p.choices.map(ch => `<option value="${ch}" ${String(ch) === String(val) ? 'selected' : ''}>${esc(p.labels?.[ch] ?? ch)}</option>`).join('')}</select></div>`;
   return `<div><label>${esc(p.label)}</label><input data-param="${k}" type="number" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${val}"></div>`;
 }
-const metaLine = g => `<span>${esc(g.model.label)}</span><span>${esc(g.size)}</span><span>seed ${g.seed}</span><span>strength ${g.strength}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s</span>` : ''}
-  <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
+const metaLine = g => g.kind === 'clip' ? `<span>${esc(g.model.label)}</span><span>${esc(g.resolution?.target || '')} ${esc(g.aspect || '')}</span><span>${g.duration} s${g.loop ? ' · loop' : ''}</span><span>seed ${g.seed}</span>${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s render</span>` : ''}
+  <button id="lprompt" style="padding:2px 8px;font-size:12px" aria-expanded="false">Prompt</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button><p class="lpt" id="lpt" hidden>${esc(g.prompt)}</p>`
+  : `<span>${esc(g.model.label)}</span><span>${esc(g.size)}</span><span>seed ${g.seed}</span><span>strength ${g.strength}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s</span>` : ''}
+  <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="life" style="padding:2px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="The brain looks at this picture and writes what happens next; you check the prompt, then a 5 s H3 clip renders">${CLAP}Bring to life</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
+const CLAP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';  // Lucide clapperboard (ISC)
 function wireMeta(g) {
   if (!g) return;
+  if (g.kind === 'clip') {
+    $('lprompt').onclick = () => { const on = $('lpt').hidden; $('lpt').hidden = !on; $('lprompt').setAttribute('aria-expanded', on); };
+    $('rm').onclick = async () => { if (!confirm('Delete this clip?')) return;
+      try { await api('/api/mansion/remove_picture', { id:S.c.id, file:g.file }); S.viewing = null; useView(S.c.id); } catch (e) { $('err').textContent = e.message; } };
+    return;
+  }
+  $('life').disabled = !!S.lifeBusy;
+  $('life').onclick = () => bringToLife(g);
   $('show').onclick = () => showToWriter(pic(S.c.id, 'gallery/' + g.file));
   $('reuse').onclick = () => { S.form[S.c.id] = { prompt:g.prompt, negative:g.negative, model:g.model.id, seed:String(g.seed), strength:g.strength, params:{ ...g.params }, size:g.size, loras:(g.loras || []).map(l => ({ id:l.id, strength:l.strength })) }; useView(S.c.id); };
   $('rm').onclick = async () => { if (!confirm('Delete this picture?')) return;
@@ -830,6 +897,75 @@ function autoDrag(card) {  // drag right = hot, left = not hot; a short drag spr
   card.onpointerup = () => { if (x0 == null) return; x0 = null; card.style.transition = ''; if (Math.abs(dx) > 120) autoJudge(dx > 0); else { card.style.transform = ''; dx = 0; stamps(); } };
 }
 
+// ---------- Bring to life (Glia seed bring_to_life): picture → brain prompt → 5 s H3 clip; every confirm queues one ----------
+// The queued clips live in localStorage ('mansion.life') like mansion.job, so a reload finds them again; the server runs them in order.
+S.life = JSON.parse(localStorage.getItem('mansion.life') || '[]'); S.lifeJ = {};
+const lifeSave = () => localStorage.setItem('mansion.life', JSON.stringify(S.life));
+const lifeJobs = cid => S.life.filter(j => j.cid === cid);
+function lifeTile(j) {
+  const st = S.lifeJ[j.id], queued = !st || /waiting for the gpu/i.test(st.phase || ''), pct = st?.total ? Math.round(100 * (st.step || 0) / st.total) : 0;
+  const text = j.stopping ? 'Stopping …' : queued ? 'Clip queued' : `${esc(st.phase || 'Starting')}${st.total ? ` · ${pct}%` : ''}`;
+  return `<div class="life" id="life-${esc(j.id)}" title="5 s H3 clip from this picture: ${esc(j.prompt || '')}"><img src="${pic(j.cid, 'gallery/' + j.source)}" alt=""><span class="t">${text}</span><span class="pbar"><i style="width:${queued ? 0 : pct}%"></i></span></div>
+    <button class="bin" data-stop="${esc(j.id)}" title="Stop this clip" aria-label="Stop this clip">${BIN}</button>`;
+}
+function lifePaint(j) {
+  const box = $('life-' + j.id)?.parentElement;
+  if (!box) return;
+  box.innerHTML = lifeTile(j);
+  box.querySelector('[data-stop]').onclick = () => lifeStop(j.id);
+}
+function lifeStop(id) { const j = S.life.find(x => x.id === id); if (!j) return; j.stopping = true; lifeSave(); lifePaint(j); api('/api/mansion/stop', { job:id }).catch(() => {}); }
+async function lifePoll() {
+  clearTimeout(S.lifeTimer);
+  let changed = false;
+  for (const j of [...S.life]) {
+    let st;
+    try { const r = await fetch('/api/job/' + j.id); st = r.status === 404 ? { state:'error', error:'A clip render is gone (server restarted?).' } : await r.json(); }
+    catch { continue; }  // a network blip: ask again next round
+    if (st.state === 'running') { S.lifeJ[j.id] = st; lifePaint(j); continue; }
+    S.life = S.life.filter(x => x.id !== j.id); delete S.lifeJ[j.id]; lifeSave(); changed = true;
+    if (st.state === 'error' && !j.stopping && S.c?.id === j.cid) S.lifeErr = st.error;
+  }
+  if (changed && S.c && location.hash.startsWith('#c/')) { await useView(S.c.id); if (S.lifeErr) { $('err').textContent = S.lifeErr; S.lifeErr = null; } }
+  if (S.life.length) S.lifeTimer = setTimeout(lifePoll, 1500);
+}
+function bringToLife(g) {
+  const c = S.c;
+  let dlg = $('lifedlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'lifedlg'; dlg.className = 'life'; document.body.append(dlg); }
+  dlg.innerHTML = `<h2>${CLAP} Bring to life</h2><p class="muted" style="margin:0">H3 10Eros · 720p · 5 s · 8 steps (~7 min) · this picture is the first frame and the reference</p>
+    <div class="src"><img src="${pic(c.id, 'gallery/' + g.file)}" alt=""><div style="flex:1"><label for="lifep">What happens next <span class="muted">(written by the brain, edit freely)</span></label>
+    <textarea id="lifep" rows="7" disabled placeholder="The brain looks at the picture …"></textarea></div></div>
+    <label class="check"><input type="checkbox" id="lifeloop" checked> Loop: the clip ends on this picture again <span class="muted">(switching asks the brain for a new prompt)</span></label>
+    <p class="muted" id="lifenote" style="margin:4px 0 0"></p><p class="err" id="liferr"></p><div class="row"><button class="go" id="lifego" disabled style="flex:1">Render clip</button><button id="lifere" disabled title="Let the brain write a new one">↻ New prompt</button><button id="lifeno">Cancel</button></div>`;
+  let force = false;  // ticking Loop again after the brain turned it down: the user insists
+  const ask = async () => {
+    S.lifeBusy = true; if ($('life')) $('life').disabled = true;
+    $('lifep').disabled = $('lifego').disabled = $('lifere').disabled = true; $('lifep').value = ''; $('lifep').placeholder = 'The brain looks at the picture …'; $('liferr').textContent = '';
+    try {
+      const r = await api('/api/mansion/life_prompt', { id:c.id, file:g.file, loop:$('lifeloop').checked, force_loop:force });
+      $('lifep').value = r.prompt;
+      if ($('lifeloop').checked && !r.loop) { $('lifeloop').checked = false; $('lifenote').textContent = `No loop for this scene: ${r.no_loop_reason || 'it cannot come back to the start'}. Tick Loop to force one.`; }
+      else $('lifenote').textContent = '';
+    }
+    catch (e) { $('liferr').textContent = e.message; }
+    S.lifeBusy = false; if ($('life')) $('life').disabled = false;
+    $('lifep').disabled = $('lifere').disabled = false; $('lifep').placeholder = 'Write what happens in the 5 seconds …'; $('lifego').disabled = !$('lifep').value.trim();
+  };
+  $('lifep').oninput = () => $('lifego').disabled = S.lifeBusy || !$('lifep').value.trim();
+  $('lifere').onclick = ask;
+  $('lifeloop').onchange = () => { force = $('lifeloop').checked && !!$('lifenote').textContent; if (!S.lifeBusy) ask(); };  // a loop needs a motion that comes back: a new prompt
+  $('lifeno').onclick = () => dlg.close();
+  $('lifego').onclick = async () => {
+    const prompt = $('lifep').value.trim(); $('lifego').disabled = true;
+    try {
+      const r = await api('/api/mansion/life_render', { background:true, id:c.id, file:g.file, prompt, loop:$('lifeloop').checked });
+      S.life.push({ id:r.job, cid:c.id, source:g.file, prompt }); lifeSave(); dlg.close(); useView(c.id); lifePoll();
+    } catch (e) { $('liferr').textContent = e.message; $('lifego').disabled = false; }
+  };
+  dlg.showModal(); ask();
+}
+
 // ---------- render: a background job, polled; survives a reload (localStorage) ----------
 async function render() {
   const f = S.form[S.c.id];
@@ -869,6 +1005,7 @@ async function poll() {
 
 route(); postPath();
 if (S.job) poll();
+if (S.life.length) lifePoll();
 </script>
 </body>
 </html>
