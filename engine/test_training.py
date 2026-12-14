@@ -274,6 +274,19 @@ class CoachTest(Base):
         self.assertEqual([it["format"] for it in r["items"]], r["formats"])
         self.assertEqual((r["items"][0]["width"], r["items"][0]["height"]), training.FORMATS[r["formats"][0]])
 
+    def test_mood_probe_waits_for_its_mood_and_is_shown_to_the_coach(self):
+        st = training.state()
+        st["probes"] = [{"hypothesis": "wings", "instruction": "wing roots", "mood": "fantasy"}, {"hypothesis": "legs", "instruction": "one clause", "mood": "any"}]
+        training._save_state(st)
+        plain = training.brief(["explicit"], 10)[1]
+        self.assertIn("legs", plain.split("PROBES")[1]); self.assertNotIn("wings", plain.split("PROBES")[1])
+        self.assertIn("wings", training.brief(["fantasy"], 10)[1].split("PROBES")[1])
+        r = self.round(); self.rate_all(r); training.finish(r["id"])
+        self.assertIn("WAITING", training.coach_brief(r["id"]))
+        self.assertIn("[fantasy] wings", training.coach_brief(r["id"]))
+        clean = training.coach_clean({"probes": [{"hypothesis": "h", "instruction": "i", "mood": "nonsense"}]})
+        self.assertEqual(clean["probes"][0]["mood"], "any")
+
     def test_tidy_is_asked_for_over_the_limit(self):
         r = self.round()
         self.rate_all(r)
@@ -288,7 +301,7 @@ class CoachTest(Base):
                           {"find": "not in the guide", "replace": "x", "why": "bad"}])
         self.assertEqual(r["status"], "coached")
         self.assertEqual([e["status"] for e in r["coach"]["edits"]], ["open", "invalid"])
-        self.assertEqual(training.state()["probes"], [{"hypothesis": "H", "instruction": "I"}])
+        self.assertEqual(training.state()["probes"], [{"hypothesis": "H", "instruction": "I", "mood": "any"}])
         self.assertEqual(training.state()["overused"], ["rooftop"])
 
     def test_accept_writes_a_new_version_everyone_reads(self):

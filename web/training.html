@@ -48,7 +48,9 @@
   .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; }
   .card.done { border-color:#4a3a8a; } .card.skip { opacity:.5; }
   .card .pic { aspect-ratio:1; background:#05030b; display:grid; place-items:center; cursor:zoom-in; position:relative; }
-  .card .pic img { width:100%; height:100%; object-fit:contain; display:block; }
+  .card .pic { overflow:hidden; }
+  .card .pic img { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; display:block; }
+  .card .pic.portrait img { object-fit:cover; object-position:center; }  /* portrait: centre crop into the square tile (full picture on click) */
   .card .pic .probe { position:absolute; top:8px; left:8px; font-family:var(--px); font-size:10px; background:var(--cyan); color:#000; padding:2px 7px; border-radius:99px; }
   .card .pic .num { position:absolute; top:8px; right:8px; font-family:var(--px); font-size:11px; color:var(--muted); }
   .card .body { padding:10px 12px 12px; display:flex; flex-direction:column; gap:8px; }
@@ -146,7 +148,7 @@ function setup() {
         <div class="box"><div class="muted" style="margin-bottom:6px">Overused motifs (the brain avoids them; × removes one)</div>
           <div id="over">${O.overused.length ? O.overused.map((o, i) => `<span class="tag">${esc(o)}<button data-del="${i}" title="Remove">×</button></span>`).join('') : '<span class="muted">none yet</span>'}</div>
           <div class="muted" style="margin:10px 0 6px">Probes for the next round</div>
-          ${O.probes.length ? `<ul style="margin:0;padding-left:18px">${O.probes.map(p => `<li><b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></li>`).join('')}</ul><button id="clearp" style="margin-top:8px">Drop probes</button>` : '<span class="muted">none</span>'}
+          ${O.probes.length ? `<ul style="margin:0;padding-left:18px">${O.probes.map(p => `<li>${p.mood && p.mood !== 'any' ? `<span class="tag" style="padding-right:10px">only with ${esc(p.mood)}</span>` : ''}<b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></li>`).join('')}</ul><button id="clearp" style="margin-top:8px">Drop probes</button>` : '<span class="muted">none</span>'}
         </div>
       </div>
       <div style="min-width:280px">
@@ -252,7 +254,7 @@ function card(it, i) {
   const who = [({ square:'◻ 1:1', portrait:'▯ 2:3', wide:'▭ 16:9' })[it.format] || '◻ 1:1', it.character ? '👤 ' + it.character : '👤 none', ...it.loras.filter(l => l.id !== it.character).map(l => `${l.name} ${l.strength}`)].join(' · ');
   const open = ['rate', 'rendering'].includes(R.status);
   return `<div class="card ${Number.isInteger(it.score) ? 'done' : ''} ${it.skipped ? 'skip' : ''}">
-    <div class="pic" data-full="${i}">${it.file && R.cleared ? '<span class="muted">picture cleared</span>' : it.file ? `<img src="/training-file/${it.file}" alt="Picture ${i + 1}" loading="lazy">` : `<span class="muted">${it.error ? esc(it.error) : 'waiting …'}</span>`}
+    <div class="pic ${it.format || ''}" data-full="${i}">${it.file && R.cleared ? '<span class="muted">picture cleared</span>' : it.file ? `<img src="/training-file/${it.file}" alt="Picture ${i + 1}" loading="lazy">` : `<span class="muted">${it.error ? esc(it.error) : 'waiting …'}</span>`}
       ${it.probe ? `<span class="probe" title="${esc(it.probe)}">PROBE</span>` : ''}<span class="num">#${i + 1}</span></div>
     <div class="body">
       <div class="who" title="${esc(it.prompt)}">${esc(who)}</div>
@@ -271,7 +273,7 @@ function coachView(c) {
       ${e.status === 'open' ? `<div class="row"><input data-ec="${k}" placeholder="Comment for Morpheus (optional)" style="flex:1"><button data-acc="${k}">Accept</button><button data-rej="${k}">Reject</button></div>`
         : e.comment ? `<p class="muted" style="margin:4px 0 0">Your comment: ${esc(e.comment)}</p>` : e.status === 'invalid' ? '<p class="muted" style="margin:4px 0 0">The text to replace is not (or no longer) in the guide.</p>' : ''}</div>`).join('') : '<p class="muted">No edit this round: not sure enough yet.</p>'}
     <div class="row" style="gap:28px;align-items:flex-start">
-      <div style="flex:1;min-width:300px"><h2>Probes for the next round</h2><div class="box">${c.probes.length ? c.probes.map(p => `<p style="margin:0 0 8px"><b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></p>`).join('') : '<span class="muted">none</span>'}</div></div>
+      <div style="flex:1;min-width:300px"><h2>Probes for the next round</h2><div class="box">${c.probes.length ? c.probes.map(p => `<p style="margin:0 0 8px">${p.mood && p.mood !== 'any' ? `<span class="tag" style="padding-right:10px">only with ${esc(p.mood)}</span>` : ''}<b>${esc(p.hypothesis)}</b><br><span class="muted">${esc(p.instruction)}</span></p>`).join('') : '<span class="muted">none</span>'}</div></div>
       <div style="flex:1;min-width:300px"><h2>LoRA suspects</h2><div class="box">${c.lora_suspects.length ? c.lora_suspects.map(s => `<p style="margin:0 0 8px"><b>${esc(s.id)}</b>: ${esc(s.problem)}<br><span class="muted">${esc(s.evidence)}</span></p>`).join('') + '<p class="muted" style="margin:0">Tuning runs only on your GO: ask Glia to run tune_lora on one.</p>' : '<span class="muted">none</span>'}</div></div>
       <div style="flex:1;min-width:240px"><h2>Overused, added</h2><div class="box">${c.overused.length ? c.overused.map(o => `<span class="tag" style="padding-right:10px">${esc(o)}</span>`).join('') : '<span class="muted">none</span>'}</div></div>
     </div>

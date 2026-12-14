@@ -52,7 +52,8 @@ COACH_SCHEMA = {"type": "object", "properties": {
     "lora_suspects": {"type": "array", "items": {"type": "object", "properties": {
         "id": {"type": "string"}, "problem": {"type": "string"}, "evidence": {"type": "string"}}, "required": ["id", "problem", "evidence"]}},
     "probes": {"type": "array", "items": {"type": "object", "properties": {
-        "hypothesis": {"type": "string"}, "instruction": {"type": "string"}}, "required": ["hypothesis", "instruction"]}},
+        "hypothesis": {"type": "string"}, "instruction": {"type": "string"}, "mood": {"type": "string"}},
+        "required": ["hypothesis", "instruction", "mood"]}},
     "overused": {"type": "array", "items": {"type": "string"}},
     "creativity": {"type": "string"}},
     "required": ["summary", "confidence", "edits", "lora_suspects", "probes", "overused", "creativity"]}
@@ -255,7 +256,7 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
         msg.append("OVERUSED motifs, the user is tired of them; do not use any of these:\n" + "\n".join(f"- {o}" for o in s["overused"]))
     if recent:
         msg.append("Recent training prompts (do not repeat their ideas):\n" + "\n".join(f"- {p}" for p in recent))
-    probes = s["probes"][:max(0, n // 2)]
+    probes = [p for p in s["probes"] if p.get("mood", "any") in ["any", *moods]][:max(0, n // 2)]  # a mood's probe waits for that mood
     if probes:
         msg.append("PROBES from the coach: write one prompt per probe that follows its instruction, set its probe field to the hypothesis:\n"
                    + "\n".join(f"- hypothesis: {p['hypothesis']} | instruction: {p['instruction']}" for p in probes))
@@ -432,7 +433,9 @@ the writer better. You get the flagged pictures to look at yourself: trust what 
   block under "## Mood notes" (find its "### <mood id>" heading plus the line below it and replace them with the heading plus the
   note); that block is sent only when the mood is chosen. When in doubt, mood block, not general rules.
 - probes: for each pattern you suspect but cannot prove yet, a hypothesis and an instruction for ONE test prompt in the next round
-  (e.g. "write the legs as one clause per leg with owner and contact point"). The result comes back to you rated. Prefer probes
+  (e.g. "write the legs as one clause per leg with owner and contact point"). The result comes back to you rated.
+  mood: the mood id the probe only makes sense in (it waits until the user picks that mood), or "any" when it works in every round.
+  Your new probe list REPLACES the old one: a waiting probe you still want must be repeated. Prefer probes
   over edits when unsure; 0-4 probes.
 - lora_suspects: a library LoRA that seems to cause a problem (face lost, broken limbs) across pictures; id + problem + evidence.
   The user may then tune it with a separate tool. Only when several pictures point at it.
@@ -510,6 +513,9 @@ def coach_brief(rid: str) -> str:
         msg.append("The user's decisions on your earlier proposals:\n" + "\n".join(
             f"- {'ACCEPTED' if d['accepted'] else 'REJECTED'}: {d['why']}" + (f" | user's comment: {d['comment']}" if d.get("comment") else "")
             for d in s["decisions"][-15:]))
+    if s["probes"]:
+        msg.append("Probes still WAITING (not run yet, usually because their mood was not chosen); repeat the ones you still want, "
+                   "the rest are dropped:\n" + "\n".join(f"- [{p.get('mood', 'any')}] {p['hypothesis']} | {p['instruction']}" for p in s["probes"]))
     if s["overused"]:
         msg.append("Current overused list: " + "; ".join(s["overused"]))
     return "\n\n".join(msg)
@@ -525,7 +531,9 @@ def coach_clean(out: dict) -> dict:
         edits.append({"find": find, "replace": rep, "why": str(e.get("why", "")), "status": "open" if ok else "invalid"})
     return {"summary": str(out.get("summary", "")), "confidence": out.get("confidence", "low"), "edits": edits,
             "lora_suspects": [x for x in out.get("lora_suspects") or [] if isinstance(x, dict)],
-            "probes": [p for p in out.get("probes") or [] if isinstance(p, dict) and p.get("hypothesis")][:4],
+            "probes": [{"hypothesis": str(p["hypothesis"]), "instruction": str(p.get("instruction", "")),
+                        "mood": p.get("mood") if p.get("mood") in {m[0] for m in MOODS} else "any"}
+                       for p in out.get("probes") or [] if isinstance(p, dict) and p.get("hypothesis")][:4],
             "overused": [str(o)[:80] for o in out.get("overused") or []][:12], "creativity": str(out.get("creativity", ""))}
 
 
