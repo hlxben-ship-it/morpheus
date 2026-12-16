@@ -203,16 +203,21 @@ with tempfile.TemporaryDirectory() as tmp:
           and "22 years old" in msg and "long wavy blonde hair" in msg and "Write exactly 10" in msg and "ar1a" not in msg.split("Example prompt")[0])
     _, msg2, n2 = mansion.auto_brief({"id": c["id"], "n": "x"})
     check("auto: defaults to 5, no keywords/history sections", n2 == 5 and "none, surprise me" in msg2 and "HOT" not in msg2 and "Steering" not in msg2)
-    _, msg3, _ = mansion.auto_brief({"id": c["id"], "moods": ["explicit", "spicy", "nope"], "keywords": ["rain"]})
+    _, msg3, _ = mansion.auto_brief({"id": c["id"], "moods": ["rough", "spicy", "nope"], "keywords": ["rain"]})
     check("auto: moods are expanded to their meaning, unknown ids dropped, own keywords stay separate",
-          "nothing sexual is hidden" in msg3 and "turbo modifier" in msg3 and "innocent" not in msg3.split("Example prompt")[1] and "Own keywords for this session: rain." in msg3)
-    check("state: carries the mood list for the pills", [m["id"] for m in mansion.state()["moods"]] == ["trippy", "explicit", "innocent", "clothed", "hardcore", "couple", "group", "cum", "spicy", "detail", "fantasy", "wet", "dirty", "fetish"])
+          "power play" in msg3 and "turbo modifier" in msg3 and "innocent" not in msg3.split("Example prompt")[1] and "Own keywords for this session: rain." in msg3)
+    check("state: carries the mood list for the pills", [m["id"] for m in mansion.state()["moods"]] == ["trippy", "innocent", "clothed", "hardcore", "couple", "cum", "spicy", "detail", "fantasy", "dirty", "solo", "fetish", "rough", "public", "shapes", "niche"])
     check("auto: the brain is told to vary expressions and everything else, also against earlier prompts",
           "facial expression" in sysm and "OWN facial expression" in sysm and "earlier prompt" in sysm)
     _, msg4, _ = mansion.auto_brief({"id": c["id"], "moods": ["hardcore", "group"]})
-    check("auto: hardcore = solo or partner porn, group = three or more", "solo" in msg4 and "three or more" in msg4 and "orgies" in msg4)
+    check("auto: hardcore = solo or partner porn, the retired crew mood is dropped", "solo" in msg4 and "orgies" not in msg4 and mansion.MAX_PEOPLE in sysm)
     _, msg5, _ = mansion.auto_brief({"id": c["id"], "moods": ["couple"]})
     check("auto: couple = she + one partner, a man by default, or another woman", "a man by default" in msg5 and "another woman" in msg5)
+    g = [{"file": f"p{i}.png", "kind": "picture", "size": "1024x1536"} for i in range(20)] + [{"file": "w.png", "kind": "picture", "size": "1344x768"},
+         {"file": "s.png", "kind": "picture", "size": "1024x1024"}, {"file": "x.png", "kind": "picture"}, {"file": "c.mp4", "kind": "clip", "size": None}]
+    d = mansion.deck(g)
+    check("deck: at most 12, portrait pictures only (no wide, square or unknown size)", len(d) == 12 and not {"w.png", "s.png", "x.png"} & set(d))
+    check("deck: clips are in", "c.mp4" in mansion.deck(g[-2:]) and mansion.deck(g[20:23]) == [])
     check("auto: unknown character refused", raises(lambda: mansion.auto_brief({"id": "nope"}), "gone"))
     check("auto: answer trimmed to n, blanks dropped, plain strings still accepted", [x["prompt"] for x in mansion.auto_clean({"prompts": ["a", " ", {"prompt": "b", "loras": []}, "c"]}, 2)] == ["a", "b"])
     check("auto: an empty answer is an error", raises(lambda: mansion.auto_clean({"prompts": []}, 3), "no prompts") and raises(lambda: mansion.auto_clean("x", 3), "no prompts"))

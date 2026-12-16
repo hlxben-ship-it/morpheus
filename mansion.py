@@ -214,6 +214,21 @@ def gallery(cid: str) -> list:
     return out
 
 
+DECK = 12  # files in a shelf tile's hover slideshow (the user, 2026-12-14)
+
+
+def _portrait(m: dict) -> bool:
+    w, _, h = str(m.get("size") or "").partition("x")
+    return w.isdigit() and h.isdigit() and int(h) > int(w)
+
+
+def deck(g: list) -> list:
+    """The hover slideshow of a shelf tile: up to DECK portrait pictures and clips (clips carry no size; the tile crops them), shuffled."""
+    out = [m["file"] for m in g if m["kind"] == "clip" or _portrait(m)]
+    random.shuffle(out)
+    return out[:DECK]
+
+
 def state() -> dict:
     chars = entries()
     for c in chars:
@@ -222,6 +237,7 @@ def state() -> dict:
         c["count"], c["latest"] = len(g), pics[0]["file"] if pics else None  # the shelf tile shows a picture, never a clip
         c["lora_id"] = lib_id(c["id"])
         c["adopted"] = [m["from_file"] for m in g if m.get("from_file")]
+        c["deck"] = deck(g)
     chars.sort(key=lambda c: (-c["count"], c["name"].casefold()))  # the overview: most pictures first, a tie by name
     return {"characters": chars, "models": models(), "default_model": MODELS[0], "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS]}
 
@@ -575,15 +591,13 @@ def adopted(cid: str) -> list:
 
 MOODS = [  # Auto Mode pills: id, label, what the brain is told it means (the user's wording, 2026-12-11), emoji; change them here
     ("trippy", "trippy", "imaginative, fantastical, dreamlike scenes: surreal worlds, impossible settings and light; fantasy-styled erotic scenes rather than everyday rooms.", "🍄"),
-    ("explicit", "explicit", "explicit: sexual content is clearly visible and the explicit body parts are shown almost always (breasts, nipples, "
-     "pussy, the act itself). Naked or partly clothed, both fine; what counts is that nothing sexual is hidden.", "🔞"),  # the user's meaning, 2026-12-12
     ("innocent", "innocent", "an innocent look: soft, sincere eyes, mostly looking into the camera, but the exact expression changes from prompt to prompt (shy, curious, wide-eyed, bashful, hopeful, quietly amused, wistful, startled-sweet).", "😇"),
     ("clothed", "clothed", "she wears clothes, a different outfit in every prompt, including inventive outfits you make up yourself. Clothed "
      "is not covered: panties pushed aside, torn clothes, a top pulled down so the breasts and nipples are out are all fine; she is "
-     "just never completely naked.", "👗"),  # the user's meaning, 2026-12-12: works together with explicit
+     "just never completely naked.", "👗"),  # the user's meaning, 2026-12-12
     ("hardcore", "hardcore", "porn: explicit, graphic sex scenes; they may be solo (self-pleasure) or with a partner, direct and unfiltered.", "😈"),
-    ("couple", "couple", "a couple: she and one partner, a man by default, sometimes another woman; just the two of them.", "💑"),
-    ("group", "crew", "a crew of three or more, from threesomes up to orgies and sex parties, she in the middle of it.", "👯"),
+    ("couple", "couple", "a couple: she and one partner, a man by default, sometimes another woman; just the two of them, unless "
+     "a prompt is named below as a threesome.", "💑"),  # crew dropped 2026-12-14: a rare third person lives here (THIRD)
     ("cum", "cum", "semen visible on her body and face, as the finishing detail of the scene.", "💦"),
     ("spicy", "extra spicy", "turbo modifier: push every other chosen mood to the extreme, bolder and edgier than normal; if no other mood is chosen, push the whole picture.", "🌶️"),
     ("detail", "high detail", "Fill the scene with specific, lived-in detail instead of a clean stock-photo look: objects lying around that tell "
@@ -592,16 +606,56 @@ MOODS = [  # Auto Mode pills: id, label, what the brain is told it means (the us
     ("fantasy", "high fantasy", "Turn it into high fantasy: creatures and monsters may play a part, and the character may become a fantasy "
      "race or being (an angel with feathered wings, a blue-skinned night elf, a demoness, a dryad), with fantasy armour, robes, weapons "
      "and magic in fantasy places (ruined temples, elven forests, castles, dragon lairs).", "🐉"),  # the user, 2026-12-12 (Glia seed dreamforge_training)
-    ("wet", "wet", "Ultra wet, and gladly over the top: dripping, glistening, soaked skin and hair, sweat beads, oil sheen, water "
-     "running down her body, arousal visibly wet, clothes (if any) soaked through and clinging; showers, rain, pools, steam, spilled "
-     "drinks. Name where the wetness is and how it catches the light.", "💧"),
-    ("dirty", "dirty", "Dirty and sloppy: lots of saliva (drool strings, spit, a glistening wet mouth and chin), messy smeared makeup, "
-     "sweaty tousled hair, and sex in grimy places: a train-station toilet, a backstage toilet at a party, a graffiti stairwell, a "
-     "dim alley, a muddy field or mud pit, a dive-bar bathroom. Plays well with wet: sloppy and soaked.", "🪣"),
+    ("dirty", "wet & dirty", "Wet and dirty, gladly over the top: dripping, glistening, soaked skin and hair, sweat, oil sheen, water "
+     "running down her body, arousal visibly wet, clothes (if any) soaked and clinging; lots of saliva (drool strings, spit, a "
+     "glistening wet mouth and chin), smeared makeup, tousled hair; showers, rain, pools, steam, and grimy places: a train-station "
+     "toilet, a backstage party toilet, a graffiti stairwell, a dim alley, a mud pit, a dive-bar bathroom. Name where the wetness "
+     "and the mess are and how they catch the light.", "💧"),  # wet + dirty merged (the user, 2026-12-14); old "wet" data counts here
+    ("solo", "solo", "Solo: she is the only person in the picture and she carries it: a substantial solo photo with her whole figure or "
+     "a strong half-length, a real setting, a clear pose and something she is doing. Self-pleasure with her own hands or a toy, "
+     "stripping, teasing, posing, or the moment right after sex: cum or saliva still on her face and body, flushed and satisfied, "
+     "the partner already gone. No part of anyone else is visible: no penis, no hand, no body cut off at the edge, and the word "
+     "penis does not appear in the prompt. Never pick a LoRA whose act needs a partner (blowjob, titjob, penetration, sex positions); "
+     "pick solo ones (fingering, toys, presenting, outfit, body, cum on her). Solo wins over any other mood or rule that asks for a "
+     "partner or a sex act with one: hardcore then means explicit self-pleasure.", "🫦"),  # the user, 2026-12-14; no loose penises, 2026-12-16
     ("fetish", "fetish", "Fetish play, a different kink each prompt: bondage and shibari ropes, cuffs, collars and leashes, latex and "
      "PVC, leather harnesses, gags, blindfolds, spanking marks, golden shower (piss play), foot worship, wax play, chastity, pet play, "
      "a dungeon or a St. Andrew's cross, dom/sub dynamics. Invent your own too; show the gear and the act concretely.", "⛓️"),  # the user, 2026-12-12
+    ("rough", "rough", "Rough: wild, intense, dominant sex and power play: grabbing, pinning, hair pulled, firm holds, bodies "
+     "slammed against walls and mattresses, one partner clearly in charge. Show the intensity in faces, grip and bodies; always "
+     "between adults who are into it.", "🔥"),  # the user, 2026-12-14 (Glia seed mood_rework)
+    ("public", "public", "Public: sex or nudity where it is forbidden or risky: the edge of a festival crowd, a party bathroom, a "
+     "rooftop, a fitting room, an office after hours, a train compartment, a park at dusk, a car in a lit car park. The thrill of "
+     "being seen is part of the picture: onlookers far off, a door ajar, city lights, a hand over a mouth.", "🎪"),
+    ("shapes", "shapes", "Shapes: vary her body on purpose, a different build in every prompt: skinny, petite, curvy, big hips, "
+     "thick thighs, large breasts, small breasts, saggy natural breasts, a soft belly, athletic, tall and long-limbed, plus-size, "
+     "and more of your own. Name the shape concretely and pick a fitting Body LoRA when the library has one. She keeps her face "
+     "and hair; her build follows the shape.", "🍑"),
+    ("niche", "niche", "Niche: build each picture around an opposite between the two people, a different one every time and "
+     "inventive: size or height difference, an age gap, a shy first time with someone experienced, mentor and student "
+     "(university or workplace), a ripe mature woman with a young man, rich and poor, aristocrat and servant, boss and intern; "
+     "also free use as an agreed arrangement, or tipsy party abandon. Invent your own opposites. Every person is a clearly adult "
+     "grown-up (no school settings, school uniforms or childlike looks), and tipsy means flushed, laughing and eager, never "
+     "passed out or too drunk to take part.", "🎭"),
 ]
+THIRD = 1 / 15  # couple: share of prompts with a third person, a second woman or a second man; never more than three people (the user, 2026-12-14)
+MAX_PEOPLE = "Never more than three people in one picture."
+
+
+def third_person(moods, n: int, rng=random) -> dict:
+    """Couple only: {prompt index: 'woman' | 'man'} for the prompts that get a third person (each with p = THIRD)."""
+    if "couple" not in moods:
+        return {}
+    return {i: rng.choice(["woman", "man"]) for i in range(n) if rng.random() < THIRD}
+
+
+def people_lines(third: dict, n: int) -> str:
+    """The brief's line for the drawn threesomes; empty when there are none."""
+    if not third:
+        return ""
+    return ("Threesomes (couple mood): " + "; ".join(f"prompt {i + 1} shows exactly three people: she, her partner and a second "
+                                                     f"{w}" for i, w in sorted(third.items()))
+            + f". Every other prompt shows exactly two people. {MAX_PEOPLE}")
 AUTO_MAX = 3  # extra LoRAs the brain may add to one Auto Mode picture (the page has 4 slots, the brain keeps one free)
 AUTO_SCHEMA = {"type": "object", "properties": {"prompts": {"type": "array", "items": {"type": "object", "properties": {
     "prompt": {"type": "string"},
@@ -649,7 +703,7 @@ def auto_brief(req: dict) -> tuple:
               "fictional adult character. You answer only with the JSON the schema asks for.\n"
               "Each prompt is one natural-language description in the style of the example (a short paragraph of about 60-110 words: subject and "
               "pose, outfit, setting, light, camera, mood). Do NOT write her trigger words or her name; the app puts them in front itself. "
-              "Keep her look as given (face, hair, build) unless the steering note changes it. The prompts of one batch must go in clearly "
+              "Keep her look as given (face, hair, build) unless the steering note or the shapes mood changes it (shapes changes her build only). The prompts of one batch must go in clearly "
               "DIFFERENT directions: no two prompts of a batch may share a setting, pose, camera angle, light or facial expression, and they must also differ "
               "from every earlier prompt you are shown. Every prompt names its OWN facial expression, one that fits the moment and varies widely "
               "(for example amused, smouldering, surprised, laughing, dreamy, intense, teasing, flushed, shy, bored, ecstatic, defiant, playful, tender), "
@@ -657,8 +711,8 @@ def auto_brief(req: dict) -> tuple:
               "The character LoRA alone only makes HER; what a picture shows beyond her (a sex act, a body shape, an outfit, a whole NSFW look) "
               "is drawn by the extra LoRAs of the library you are given. So for every prompt choose 0-3 extra LoRAs by what that prompt shows, at most one per "
               "kind (Concept, Act, Pose, Body, Outfit, Style; sliders extra), strength inside the listed range, and weave each one's trigger words into the "
-              "prompt text. For a hardcore, explicit, couple, group or cum prompt you MUST pick the fitting Act / Concept LoRAs (a Concept such as the default NSFW "
-              "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. Answer each prompt as {prompt, loras:[{id, strength}]}."
+              "prompt text. For a hardcore, rough, couple or cum prompt you MUST pick the fitting Act / Concept LoRAs (a Concept such as the default NSFW "
+              "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. " + MAX_PEOPLE + " Answer each prompt as {prompt, loras:[{id, strength}]}."
               "\n\n" + prompt_guide.guide())  # the shared craft rules (Glia seed dreamforge_training): Training feedback improves these prompts too
     look = ", ".join(x for x in (c.get("look"), ("hair: " + c["hair"]) if c.get("hair") else "") if x)
     msg = [f"Character: {c['name']}." + (f" Her look: {look}." if look else ""),
@@ -678,6 +732,8 @@ def auto_brief(req: dict) -> tuple:
     lib = auto_library()
     if lib:
         msg.append("Extra LoRA library (choose per prompt):\n" + auto_catalogue(lib))
+    if people := people_lines(third_person([m[0] for m in moods], n), n):
+        msg.append(people)
     msg.append(f"Write exactly {n} new prompts.")
     return system, "\n\n".join(msg), n
 

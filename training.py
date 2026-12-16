@@ -31,8 +31,8 @@ LOCK = threading.Lock()
 RUNNING: set = set()  # round ids whose writer/render thread is alive; a round left "rendering" by a restart is not in it
 
 # the rating chips, single source (id, label); "samey" also exists once per round
-CHIPS = [("face_lost", "Face lost"), ("face_wrong", "Face wrong"), ("expression", "Expression"), ("eyes", "Bad eyes"), ("hands", "Hands"),
-         ("limbs", "Legs / limbs"), ("anatomy", "Anatomy"), ("ignored", "Prompt ignored"), ("lora", "LoRA weak"),
+CHIPS = [("face_lost", "Face lost"), ("face_wrong", "Bad face"), ("expression", "Expression"), ("eyes", "Bad eyes"), ("hands", "Hands"),
+         ("limbs", "Legs / limbs"), ("anatomy", "Anatomy"), ("ignored", "Prompt ignored"), ("composition", "Bad composition"),
          ("samey", "Uncreative"), ("idea", "Great idea"), ("look", "Great look")]  # labels are short for the 3-column grid; ids are what the log keeps
 CHIP_IDS = {c[0] for c in CHIPS}
 
@@ -123,7 +123,7 @@ def rounds() -> list:
         except ValueError:
             continue
         scores = [it["score"] for it in r["items"] if isinstance(it.get("score"), int)]
-        out.append({"id": r["id"], "created": r["created"], "status": r["status"], "moods": r["moods"], "version": r["version"],
+        out.append({"id": r["id"], "created": r["created"], "status": r["status"], "moods": r["moods"], "style": r.get("style"), "version": r["version"],
                     "n": len(r["items"]), "avg": round(sum(scores) / len(scores), 1) if scores else None})
     return out
 
@@ -137,14 +137,17 @@ def version_scores() -> list:
     return [{"version": v, "n": len(s), "avg": round(sum(s) / len(s), 2)} for v, s in sorted(by.items())]
 
 
+RETIRED = {"explicit": "(retired) explicit", "group": "(retired) crew"}  # mood ids dropped 2026-12-14; old log rows keep them
+
+
 def mood_scores() -> list:
     """Average score per mood and guide version: did an edit help THIS mood? (A round counts for every mood it had; none = "none".)"""
     by = {}
     for row in log_rows():
         if isinstance(row.get("score"), int):
-            for m in row.get("moods") or ["none"]:
+            for m in dict.fromkeys(ALIASES.get(m, m) for m in row.get("moods") or ["none"]):
                 by.setdefault(m, {}).setdefault(row.get("version", 1), []).append(row["score"])
-    label = {m[0]: f"{m[3]} {m[1]}" for m in MOODS} | {"none": "no mood"}
+    label = {m[0]: f"{m[3]} {m[1]}" for m in MOODS} | {"none": "no mood"} | RETIRED
     return [{"mood": m, "label": label.get(m, m), "n": sum(len(x) for x in v.values()),
              "avg": round(sum(sum(x) for x in v.values()) / sum(len(x) for x in v.values()), 1),
              "versions": [{"version": k, "n": len(x), "avg": round(sum(x) / len(x), 1)} for k, x in sorted(v.items())]}
@@ -163,7 +166,8 @@ def formats(n: int) -> list:
     return out
 
 
-CONFLICTS = [{"couple", "group"}]  # explicit + clothed go together (clothed = never fully naked, may be exposed)  # moods that contradict each other: the dice never picks both
+CONFLICTS = [{"solo", "couple"}]  # moods that contradict each other: the dice never picks both (solo = nobody else in frame)
+ALIASES = {"wet": "dirty"}  # merged moods: old rounds, probes and requests count under the new id (wet + dirty, 2026-12-14)
 DICE = 5
 
 
@@ -217,7 +221,25 @@ def overview() -> dict:
     return {"rounds": rounds()[:30], "version": prompt_guide.version(), "scores": version_scores(), "mood_scores": mood_scores(),
             "guide_size": guide_size(), "chips": CHIPS,
             "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS],
-            "probes": s["probes"], "overused": s["overused"], "size": ROUND_SIZE}
+            "probes": s["probes"], "overused": s["overused"], "size": ROUND_SIZE, "styles": styles()}
+
+
+def styles() -> list:
+    """The style LoRAs a round can be locked to (one per round, on every picture; the user, 2026-12-14)."""
+    fam = dreamforge.families()["generate"]
+    return [{"id": e["id"], "name": e["name"], "strength": e.get("strength_max", 1.0), "picture": bool(e.get("picture"))}
+            for e in lora_library.entries() if e.get("family") == fam and e.get("category") == "style"
+            and lora_library.file_path(e).is_file()]
+
+
+def round_style(sid) -> dict | None:
+    """The style a round is locked to, as an item LoRA marked forced (the render loads it past pick_valid's agent / count rules)."""
+    if not sid:
+        return None
+    st = next((x for x in styles() if x["id"] == sid), None)
+    if not st:
+        raise ValueError("That style is not in the library (Krea 2, category style).")
+    return {"id": st["id"], "name": st["name"], "strength": st["strength"], "forced": True}
 
 
 # ---------- the brain: a round of prompts ----------
@@ -229,7 +251,7 @@ def characters() -> list:
 
 
 def brief(moods: list, n: int, fmts: list = None) -> tuple:
-    """(system, message) for the brain: n prompts, each a character or none, 0-2 extra LoRAs, honouring the moods, away from
+    """(system, message) for the brain: n prompts, each a character or none, 0-3 extra LoRAs, honouring the moods, away from
     overused motifs, with the coach's pending probes mixed in."""
     s = state()
     chosen = [m for m in MOODS if m[0] in moods]
@@ -237,10 +259,10 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
     system = ("You write image prompts for Muse (Krea 2), a photographic text-to-image model, in a private local studio. Every person is a "
               "fictional adult. You answer only with the JSON the schema asks for. This is a TRAINING round: the user rates every picture, "
               "so make each prompt a real, strong attempt in a clearly different direction (setting, act, pose, camera, light, expression).\n"
-              "For each prompt choose ONE character from the character list (most prompts) or none (character = \"\"), and 0-2 extra LoRAs "
+              "For each prompt choose ONE character from the character list (most prompts) or none (character = \"\"), and 0-3 extra LoRAs "
               "from the extra library by what the prompt shows (at most one per kind, strength inside the range). Put the character's "
-              "trigger words and each extra LoRA's trigger words into natural sentences of the prompt. A hardcore, explicit, couple, group or "
-              "cum prompt MUST carry a fitting Act / Concept LoRA, otherwise it comes out soft. List the extra LoRAs in loras (not the "
+              "trigger words and each extra LoRA's trigger words into natural sentences of the prompt. A hardcore, rough, couple or "
+              "cum prompt MUST carry a fitting Act / Concept LoRA, otherwise it comes out soft. " + mansion.MAX_PEOPLE + " List the extra LoRAs in loras (not the "
               "character). probe = \"\" for a normal prompt; for a probe prompt, the hypothesis it tests, copied.\n\n" + prompt_guide.guide())
     msg = []
     msg.append("Moods for this round (every prompt follows all of them):\n" + (prompt_guide.mood_lines(chosen) if chosen
@@ -256,7 +278,7 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
         msg.append("OVERUSED motifs, the user is tired of them; do not use any of these:\n" + "\n".join(f"- {o}" for o in s["overused"]))
     if recent:
         msg.append("Recent training prompts (do not repeat their ideas):\n" + "\n".join(f"- {p}" for p in recent))
-    probes = [p for p in s["probes"] if p.get("mood", "any") in ["any", *moods]][:max(0, n // 2)]  # a mood's probe waits for that mood
+    probes = [p for p in s["probes"] if ALIASES.get(p.get("mood", "any"), p.get("mood", "any")) in ["any", *moods]][:max(0, n // 2)]  # a mood's probe waits for that mood
     if probes:
         msg.append("PROBES from the coach: write one prompt per probe that follows its instruction, set its probe field to the hypothesis:\n"
                    + "\n".join(f"- hypothesis: {p['hypothesis']} | instruction: {p['instruction']}" for p in probes))
@@ -264,6 +286,8 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
         msg.append("Picture formats, in order (compose every prompt for its frame: portrait suits a full figure and height, wide 16:9 "
                    "suits room, landscape and people side by side, square a centred subject):\n"
                    + "\n".join(f"- prompt {i + 1}: {FORMAT_LABEL[f]}" for i, f in enumerate(fmts)))
+    if people := mansion.people_lines(mansion.third_person(moods, n), n):
+        msg.append(people)
     k = no_character(n)
     msg.append(f"Write exactly {n} prompts. Exactly {k} of them have NO character (character = \"\"): an invented person or scene of "
                "your own, no trigger words of any character." if k else f"Write exactly {n} prompts.")
@@ -282,7 +306,7 @@ def clean(out, n: int, fmts: list = None) -> list:
         cid = cid if cid in cast else ""
         extras = [x for x in (it.get("loras") or []) if isinstance(x, dict) and lora_library.get(str(x.get("id", "")))
                   and lora_library.get(str(x.get("id", ""))).get("category") != "character"]
-        picks = lora_library.pick_valid(([{"id": cid}] if cid else []) + extras, fam)
+        picks = lora_library.pick_valid(([{"id": cid}] if cid else []) + extras, fam, limit=mansion.AUTO_MAX + bool(cid))  # 0-3 extras, like Mansion (2026-12-14)
         items.append({"prompt": str(it["prompt"]).strip()[:2400], "character": cid,
                       "loras": [{"id": p["id"], "name": p["name"], "strength": p["strength"]} for p in picks],
                       "probe": str(it.get("probe") or "").strip()[:300], "file": None, "seed": None, "score": None,
@@ -310,10 +334,12 @@ def new_round(req: dict) -> dict:
             n = max(1, min(20, int(req.get("n", ROUND_SIZE))))
         except (TypeError, ValueError):
             n = ROUND_SIZE
-        moods = [m[0] for m in MOODS if m[0] in (req.get("moods") or [])]
+        want = {ALIASES.get(m, m) for m in req.get("moods") or []}
+        moods = [m[0] for m in MOODS if m[0] in want]
+        style = round_style(req.get("style"))
         rid = time.strftime("%Y%m%d-%H%M%S") + f"-{random.randrange(16**3):03x}"
         r = {"id": rid, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "status": "writing", "moods": moods, "n": n,
-             "version": prompt_guide.version(), "formats": formats(n), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None}
+             "version": prompt_guide.version(), "formats": formats(n), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None, "style": style}
         RUNNING.add(rid)  # claimed now: the thread that runs it starts right after
         _save(r)
     clear_pictures(keep=rid)  # the user's choice (2026-12-12): training pictures live until the round is coached and the next starts
@@ -339,6 +365,9 @@ def run(rid: str, ask, render, stopped=lambda: False) -> dict:
         fmts = r.get("formats") or ["square"] * r["n"]
         system, msg = brief(r["moods"], r["n"], fmts)
         items = clean(ask(msg, system, BRAIN_SCHEMA), r["n"], fmts)
+        if r.get("style"):  # a style-locked round: the brain's own style picks go, the round's style is on every picture
+            for it in items:
+                it["loras"] = [l for l in it["loras"] if (lora_library.get(l["id"]) or {}).get("category") != "style"] + [dict(r["style"])]
         r = _patch(rid, lambda x: x.update(items=items, status="rendering"))
         s = state()  # probes the brain used are spent
         used = {it["probe"] for it in r["items"] if it["probe"]}
@@ -439,6 +468,8 @@ the writer better. You get the flagged pictures to look at yourself: trust what 
   over edits when unsure; 0-4 probes.
 - lora_suspects: a library LoRA that seems to cause a problem (face lost, broken limbs) across pictures; id + problem + evidence.
   The user may then tune it with a separate tool. Only when several pictures point at it.
+- Chip composition ("Bad composition"): artefacts, something odd or simply ugly in the picture; read the comment and the picture
+  for what it was. The chip lora in older rows meant "LoRA weak" (retired 2026-12-14).
 - overused: motifs the user called samey ("Too uncreative") or that keep returning in the recent prompts, short (3-6 words each).
 - creativity: one or two sentences on how the writer should be more inventive, if the user asked for it; else "".
 - summary: two or three plain sentences to the user, in your own voice as Morpheus (first person, calm, a little mysterious, never

@@ -450,9 +450,9 @@ def candidates(wish: str, family: str, limit: int = 6) -> list:
     return people + [e for s_, _, e in scored if s_ > 0][:room] + [e for _, _, e in concept[:2]]
 
 
-def pick_valid(picks, family: str) -> list:
+def pick_valid(picks, family: str, limit: int = AGENT_MAX) -> list:
     """What the agent asked for, made safe: known, right family, on for the agent, file there, one per category (sliders extra),
-    at most AGENT_MAX, strength inside the entry's own range. Returns [{id, name, category, path, strength}]."""
+    at most limit (AGENT_MAX unless the caller says), strength inside the entry's own range. Returns [{id, name, category, path, strength}]."""
     out, seen, plain, sliders = [], set(), 0, 0
     for p in picks if isinstance(picks, list) else []:
         if isinstance(p, str):  # the chat schema carries a pick as "id:strength" (strict providers take only flat strings)
@@ -465,7 +465,7 @@ def pick_valid(picks, family: str) -> list:
         if slider:
             if sliders >= SLIDER_EXTRA:
                 continue
-        elif plain >= AGENT_MAX or any(o["category"] == e.get("category") for o in out if o["category"] != "slider"):
+        elif plain >= limit or any(o["category"] == e.get("category") for o in out if o["category"] != "slider"):
             continue
         try:
             strength = float(p.get("strength", e.get("strength_max", 1.0)))

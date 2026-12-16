@@ -4,6 +4,7 @@ python -m unittest engine.test_training"""
 import json
 import shutil
 import tempfile
+import random
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -18,9 +19,13 @@ GUIDE = "Writing the image prompt. Rule one: order is emphasis.\n" + "Filler rul
 CAST = [{"id": "ana", "name": "Ana", "keywords": "ana_x", "category": "character"}]
 
 
-def fake_pick(picks, family):
+def fake_pick(picks, family, limit=3):
+    PICKED.append(limit)
     return [{"id": p["id"], "name": p["id"].title(), "category": "x", "path": "p", "strength": float(p.get("strength", 1.0))}
             for p in picks if p["id"] in ("ana", "act1")]
+
+
+PICKED = []  # the limit each fake_pick call got
 
 
 class Base(unittest.TestCase):
@@ -54,7 +59,7 @@ class Base(unittest.TestCase):
         return f
 
     def round(self, n=3, render=None, **kw):
-        r = training.new_round({"moods": ["explicit", "bogus"], "n": n})
+        r = training.new_round({"moods": ["hardcore", "bogus"], "n": n})
         return training.run(r["id"], self.brain(n, **kw), render or self.render_ok)
 
     def rate_all(self, r, score=6, chips=("limbs",)):
@@ -65,9 +70,9 @@ class Base(unittest.TestCase):
 class RoundTest(Base):
     def test_brief_carries_moods_guide_overused_probes(self):
         training._save_state({"overused": ["rooftop at dusk"], "probes": [{"hypothesis": "legs need owners", "instruction": "one clause per leg"}]})
-        system, msg = training.brief(["explicit"], 10)
+        system, msg = training.brief(["hardcore"], 10)
         self.assertIn("Rule two: hands", system)
-        hint = next(m[2] for m in mansion.MOODS if m[0] == "explicit")
+        hint = next(m[2] for m in mansion.MOODS if m[0] == "hardcore")
         self.assertIn(hint, msg)
         self.assertIn("rooftop at dusk", msg)
         self.assertIn("legs need owners", msg)
@@ -79,16 +84,65 @@ class RoundTest(Base):
         _, msg = training.brief(r["moods"], 2)
         self.assertIn("objects lying around", msg)
         self.assertIn("night elf", msg)
-        self.assertNotIn("night elf", training.brief(["explicit"], 2)[1])
+        self.assertNotIn("night elf", training.brief(["hardcore"], 2)[1])
         self.assertIn("night elf", dict((m[0], m[2]) for m in mansion.MOODS)["fantasy"])  # Mansion Auto Mode has them too
-        self.assertEqual([m[0] for m in mansion.MOODS][-3:], ["wet", "dirty", "fetish"])
+        self.assertEqual([m[0] for m in mansion.MOODS][-4:], ["rough", "public", "shapes", "niche"])
+
+    def test_mood_rework_crew_and_explicit_gone(self):
+        ids = [m[0] for m in mansion.MOODS]
+        self.assertNotIn("group", ids)
+        self.assertNotIn("explicit", ids)
+        self.assertEqual(training.new_round({"moods": ["group", "explicit", "rough"], "n": 2})["moods"], ["rough"])  # old ids dropped
+        self.assertEqual(training.CONFLICTS, [{"solo", "couple"}])  # crew gone; solo (2026-12-14) excludes couple
+        hint = dict((m[0], m[2]) for m in mansion.MOODS)["niche"]
+        self.assertIn("clearly adult", hint)
+        self.assertIn("never passed out", hint)
+        rows = [{"score": 4, "moods": ["group"], "version": 1}]
+        with mock.patch.object(training, "log_rows", lambda: rows):
+            self.assertEqual(training.mood_scores()[0]["label"], "(retired) crew")
+
+    def test_third_person_only_in_couple_about_one_in_fifteen(self):
+        rng = random.Random(7)
+        draws = [mansion.third_person(["couple"], 10, rng) for _ in range(3000)]
+        share = sum(len(d) for d in draws) / 30000
+        self.assertAlmostEqual(share, 1 / 15, delta=0.01)
+        self.assertEqual({w for d in draws for w in d.values()}, {"woman", "man"})
+        self.assertEqual(mansion.third_person(["hardcore", "rough"], 10, rng), {})  # block: no couple, no third person
+        line = mansion.people_lines({3: "man"}, 10)
+        self.assertIn("prompt 4 shows exactly three people", line)
+        self.assertIn("second man", line)
+        self.assertIn("exactly two", line)
+        self.assertEqual(mansion.people_lines({}, 10), "")
+
+    def test_briefs_cap_at_three_people_and_name_the_threesome(self):
+        self.assertIn(mansion.MAX_PEOPLE, training.brief(["trippy"], 3)[0])
+        with mock.patch.object(mansion, "third_person", lambda moods, n, rng=None: {1: "woman"} if "couple" in moods else {}):
+            self.assertIn("prompt 2 shows exactly three people", training.brief(["couple"], 3)[1])
+            self.assertNotIn("exactly three people", training.brief(["rough"], 3)[1])
+            with mock.patch.object(mansion, "get", lambda i: {"name": "Ana", "example": ""}):
+                system, msg, _ = mansion.auto_brief({"id": "ana", "moods": ["couple"], "n": 3})
+                self.assertIn(mansion.MAX_PEOPLE, system)
+                self.assertIn("second woman", msg)
+
+    def test_solo_shows_nobody_else(self):
+        rule = "No part of anyone else is visible"
+        self.assertIn(rule, training.brief(["solo", "hardcore"], 3)[1])
+        self.assertNotIn(rule, training.brief(["hardcore"], 3)[1])
+        with mock.patch.object(mansion, "get", lambda i: {"name": "Ana", "example": ""}):
+            self.assertIn(rule, mansion.auto_brief({"id": "ana", "moods": ["solo"]})[1])
+
+    def test_character_plus_three_extras(self):
+        PICKED.clear()
+        self.round()
+        self.assertIn(mansion.AUTO_MAX + 1, PICKED)  # with a character: character + 3 extras
+        self.assertIn(mansion.AUTO_MAX, PICKED)      # without: 3 extras
 
     def test_run_renders_and_cleans(self):
         r = self.round()
         self.assertEqual(r["status"], "rate")
         self.assertEqual(r["error"], "")  # a finished round is not reported as cut off by a restart
         self.assertEqual(training.load(r["id"])["error"], "")
-        self.assertEqual(r["moods"], ["explicit"])  # an unknown mood is dropped
+        self.assertEqual(r["moods"], ["hardcore"])  # an unknown mood is dropped
         self.assertEqual(r["items"][0]["character"], "")  # an unknown character becomes none
         self.assertEqual(r["items"][1]["character"], "ana")
         self.assertEqual([l["id"] for l in r["items"][1]["loras"]], ["ana", "act1"])  # unknown LoRA dropped
@@ -152,6 +206,39 @@ class RoundTest(Base):
         r = self.round(probe="H1")
         self.assertEqual(r["items"][0]["probe"], "H1")
         self.assertEqual([p["hypothesis"] for p in training.state()["probes"]], ["H2"])
+
+
+class StyleTest(Base):
+    """A style-locked round (the user, 2026-12-14): one style LoRA on every picture, the brain's own style picks dropped."""
+    STYLES = [{"id": "lenovo", "name": "Lenovo", "strength": 2.0, "picture": True}]
+
+    def test_style_on_every_picture_and_brain_style_dropped(self):
+        got = []
+        cat = lambda i: {"id": i, "category": {"ana": "character", "act1": "act", "look1": "style"}[i]} if i in ("ana", "act1", "look1") else None
+        with mock.patch.object(training, "styles", lambda: self.STYLES), mock.patch.object(training.lora_library, "get", cat):
+            r = training.new_round({"moods": ["hardcore"], "n": 3, "style": "lenovo"})
+            self.assertEqual(r["style"], {"id": "lenovo", "name": "Lenovo", "strength": 2.0, "forced": True})
+            items = [{"id": "ana", "name": "Ana", "strength": 1.0}, {"id": "look1", "name": "Look", "strength": 1.0}]
+            with mock.patch.object(training, "clean", lambda out, n, fmts=None: [{"prompt": f"p{i}", "character": "ana", "loras": list(items), "probe": "",
+                                                                                   "format": "square", "width": 8, "height": 8} for i in range(n)]):
+                out = training.run(r["id"], self.brain(3), lambda p, l, s, w, h: got.append(l) or self.render_ok(p, l, s))
+        self.assertEqual(len(got), 3)
+        for l in got:
+            self.assertEqual([x["id"] for x in l], ["ana", "lenovo"])  # look1 (the brain's style) gone, the round's style last
+            self.assertTrue(l[-1]["forced"])
+        self.assertEqual(training.rounds()[0]["style"]["id"], "lenovo")
+        self.assertEqual(out["status"], "rate")
+
+    def test_no_style_leaves_picks_alone(self):
+        r = self.round(2)
+        self.assertIsNone(r["style"])
+        self.assertTrue(all(not any(l.get("forced") for l in it["loras"]) for it in r["items"]))
+
+    def test_unknown_style_refused(self):
+        with mock.patch.object(training, "styles", lambda: self.STYLES):
+            with self.assertRaises(ValueError):
+                training.new_round({"moods": [], "n": 2, "style": "titjob"})
+        self.assertEqual(training.RUNNING, set())
 
 
 class RateTest(Base):
@@ -249,7 +336,7 @@ class CoachTest(Base):
         old = training.load(r["id"])
         self.assertTrue(old["cleared"])
         self.assertEqual(old["items"][0]["score"], 6)  # ratings stay
-        self.assertEqual(training.mood_scores()[0]["mood"], "explicit")
+        self.assertEqual(training.mood_scores()[0]["mood"], "hardcore")
         self.assertEqual(training.mood_scores()[0]["versions"][0]["avg"], 6.0)
 
     def test_dice_rolls_five_without_contradictions_and_prefers_new_moods(self):
@@ -278,7 +365,7 @@ class CoachTest(Base):
         st = training.state()
         st["probes"] = [{"hypothesis": "wings", "instruction": "wing roots", "mood": "fantasy"}, {"hypothesis": "legs", "instruction": "one clause", "mood": "any"}]
         training._save_state(st)
-        plain = training.brief(["explicit"], 10)[1]
+        plain = training.brief(["hardcore"], 10)[1]
         self.assertIn("legs", plain.split("PROBES")[1]); self.assertNotIn("wings", plain.split("PROBES")[1])
         self.assertIn("wings", training.brief(["fantasy"], 10)[1].split("PROBES")[1])
         r = self.round(); self.rate_all(r); training.finish(r["id"])
@@ -286,6 +373,16 @@ class CoachTest(Base):
         self.assertIn("[fantasy] wings", training.coach_brief(r["id"]))
         clean = training.coach_clean({"probes": [{"hypothesis": "h", "instruction": "i", "mood": "nonsense"}]})
         self.assertEqual(clean["probes"][0]["mood"], "any")
+
+    def test_wet_counts_as_wet_and_dirty_and_solo_never_with_couple(self):
+        rows = [{"score": 7, "moods": ["wet", "dirty"], "version": 1}, {"score": 5, "moods": ["wet"], "version": 1}]
+        with mock.patch.object(training, "log_rows", lambda: rows):
+            m = {x["mood"]: x for x in training.mood_scores()}
+        self.assertEqual((m["dirty"]["n"], m["dirty"]["avg"]), (2, 6.0))
+        self.assertNotIn("wet", m)
+        self.assertEqual(training.new_round({"moods": ["wet"], "n": 3})["moods"], ["dirty"])
+        for _ in range(200):
+            self.assertFalse({"solo", "couple"} <= set(training.dice()["moods"]))
 
     def test_tidy_is_asked_for_over_the_limit(self):
         r = self.round()
@@ -318,14 +415,14 @@ class CoachTest(Base):
             training.decide({"id": r["id"], "k": 0, "accept": False})
 
     def test_mood_note_reaches_only_its_mood(self):
-        prompt_guide.save(prompt_guide.full() + "\n\n## Mood notes\n### fantasy\n(no notes yet)\n### explicit\n(no notes yet)")
+        prompt_guide.save(prompt_guide.full() + "\n\n## Mood notes\n### fantasy\n(no notes yet)\n### hardcore\n(no notes yet)")
         r = self.coached([{"find": "### fantasy\n(no notes yet)", "replace": "### fantasy\nWings attach at the shoulder blades.", "why": "wings"}])
         training.decide({"id": r["id"], "k": 0, "accept": True})
         self.assertNotIn("Wings attach", prompt_guide.guide())  # not in the general rules
-        self.assertNotIn("Wings attach", training.brief(["explicit"], 3)[1])
+        self.assertNotIn("Wings attach", training.brief(["hardcore"], 3)[1])
         self.assertIn("Wings attach", training.brief(["fantasy"], 3)[1])
         self.assertIn("Wings attach", training.coach_brief(r["id"]))  # the coach sees the whole file
-        self.assertEqual(prompt_guide.mood_notes("explicit"), "")
+        self.assertEqual(prompt_guide.mood_notes("hardcore"), "")
         with mock.patch.object(mansion, "get", lambda i: {"name": "Ana", "example": ""}):
             self.assertIn("Wings attach", mansion.auto_brief({"id": "ana", "moods": ["fantasy"]})[1])
             self.assertNotIn("Wings attach", str(mansion.auto_brief({"id": "ana", "moods": ["trippy"]})))
@@ -348,7 +445,7 @@ class CoachTest(Base):
             self.assertTrue(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
             self.assertFalse(hyperlike.add({"source": "training", "id": r["id"], "i": 1})["added"])
             row = hyperlike.rows()[0]
-            self.assertEqual((row["prompt"], row["moods"], "act1" in [l["id"] for l in row["loras"]]), ("scene 1", ["explicit"], True))
+            self.assertEqual((row["prompt"], row["moods"], "act1" in [l["id"] for l in row["loras"]]), ("scene 1", ["hardcore"], True))
             self.assertIn("seed", row)
             self.assertTrue((self.tmp / row["image"].replace("hyperlike/", "hl/")).is_file())
             self.assertTrue(row["image"].startswith("hyperlike/" + row["id"]))

@@ -1867,7 +1867,12 @@ class Handler(BaseHTTPRequestHandler):
         ask = lambda message, system, schema: ask_claude(message, None, ghost=True, system=system, schema=schema)[0]
 
         def render(prompt, loras, seed, width=1024, height=1024):
-            picks = dreamforge.picked("generate", [{"id": l["id"], "strength": l["strength"]} for l in loras])
+            picks = dreamforge.picked("generate", [{"id": l["id"], "strength": l["strength"]} for l in loras if not l.get("forced")])
+            for l in loras:  # the round's style (training.round_style): loaded past the agent switch and the per-picture limit
+                e = lora_library.get(l["id"]) if l.get("forced") else None
+                if e and lora_library.file_path(e).is_file():
+                    picks.append({"id": e["id"], "name": e["name"], "category": e.get("category", ""),
+                                  "path": str(lora_library.file_path(e).resolve()), "strength": float(l["strength"])})
             work = dreamforge.generate_job(prompt, width, height, seed, picks)
             return self.engine_job(job, work, work["params"]["steps"])["files"][0]
 

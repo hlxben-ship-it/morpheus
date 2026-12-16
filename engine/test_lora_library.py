@@ -291,6 +291,9 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual([p["id"] for p in out], ["e0", "e2", "e3", "e5"])       # one per category, max 3 plain, slider extra
         self.assertEqual({p["id"]: p["strength"] for p in out}, {"e0": 1.0, "e2": 0.6, "e3": 1.0, "e5": 8.0})  # clamped into each range
         self.assertTrue(all(p["path"].endswith(".safetensors") for p in out))
+        picks = ["e0:5", "e1:1", "e2:0.1", "e3", "e4", "e5:99", "e6", "e7", "nope", {"id": "e0"}]
+        self.assertEqual(len([p for p in lib.pick_valid(picks, "krea2", limit=2) if p["category"] != "slider"]), 2)  # a caller's tighter limit holds
+        self.assertGreaterEqual(len(lib.pick_valid(picks, "krea2", limit=4)), len(out))  # a looser one never drops picks
         self.assertEqual(lib.pick_valid(None, "krea2"), [])
         self.assertEqual(lib.pick_valid(["e7"], "krea2"), [])                  # wrong family
 
