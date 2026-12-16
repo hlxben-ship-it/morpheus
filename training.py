@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import random
+import re
 import shutil
 import threading
 import time
@@ -28,6 +29,7 @@ NO_CHARACTER = 0.2  # share of every round with no character LoRA (the user, 202
 def no_character(n: int) -> int:
     return max(1, round(n * NO_CHARACTER)) if n >= 3 else 0
 LOCK = threading.Lock()
+COACHING: set = set()  # round ids a coach thread is working on; a round left "coaching" by a restart is not in it
 RUNNING: set = set()  # round ids whose writer/render thread is alive; a round left "rendering" by a restart is not in it
 
 # the rating chips, single source (id, label); "samey" also exists once per round
@@ -42,7 +44,7 @@ BRAIN_SCHEMA = {"type": "object", "properties": {"prompts": {"type": "array", "i
     "prompt": {"type": "string"}, "character": {"type": "string"}, "probe": {"type": "string"},
     "loras": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "strength": {"type": "number"}},
                                          "required": ["id", "strength"]}}},
-    "required": ["prompt", "character", "loras", "probe"]}}}, "required": ["prompts"]}
+    "required": ["prompt", "character", "loras", "probe"]}}, "note": {"type": "string"}}, "required": ["prompts", "note"]}
 
 COACH_SCHEMA = {"type": "object", "properties": {
     "summary": {"type": "string"},
@@ -75,6 +77,8 @@ def load(rid: str) -> dict:
     if r["status"] in ("writing", "rendering") and rid not in RUNNING:  # cut off by a server restart: rate what is there
         r["status"] = "rate" if any(it.get("file") for it in r["items"]) else "error"
         r["error"] = r["error"] or "Interrupted (server restart)."
+    if r["status"] == "coaching" and rid not in COACHING:  # nobody is at it: a restart cut the coach off
+        r["error"] = r["error"] or "The coach was interrupted (server restart). Your ratings are safe: ask Morpheus again."
     for it in r["items"]:
         it["mansion_char"] = mansion_char(it)
     return r
@@ -123,7 +127,7 @@ def rounds() -> list:
         except ValueError:
             continue
         scores = [it["score"] for it in r["items"] if isinstance(it.get("score"), int)]
-        out.append({"id": r["id"], "created": r["created"], "status": r["status"], "moods": r["moods"], "style": r.get("style"), "version": r["version"],
+        out.append({"id": r["id"], "created": r["created"], "status": r["status"], "failed": bool(r["error"]), "moods": r["moods"], "style": r.get("style"), "version": r["version"],
                     "n": len(r["items"]), "avg": round(sum(scores) / len(scores), 1) if scores else None})
     return out
 
@@ -221,7 +225,7 @@ def overview() -> dict:
     return {"rounds": rounds()[:30], "version": prompt_guide.version(), "scores": version_scores(), "mood_scores": mood_scores(),
             "guide_size": guide_size(), "chips": CHIPS,
             "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS],
-            "probes": s["probes"], "overused": s["overused"], "size": ROUND_SIZE, "styles": styles()}
+            "probes": s["probes"], "overused": s["overused"], "size": ROUND_SIZE, "styles": styles(), "writers": writers()}
 
 
 def styles() -> list:
@@ -250,7 +254,35 @@ def characters() -> list:
             and lora_library.file_path(e).is_file()]
 
 
-def brief(moods: list, n: int, fmts: list = None) -> tuple:
+PARTNER = re.compile(r"\b(partners?|man|men|male|he|his|him|penis|cock|shaft|lovers?|couples?|two (?:women|people|bodies))\b", re.I)
+# how a prompt is written, after the first DeepSeek round (the user, 2026-12-16)
+CRAFT = ("LENGTH: about 150 words per prompt; up to 190 only when two bodies need their own clauses. Keep what decides the picture "
+         "(subject, pose, act, setting, light) and drop decoration.\n"
+         "THE PROMPT IS ONLY WHAT THE CAMERA SEES: never copy rules, probe instructions, LoRA ids or notes about the prompt into it (wrong: "
+         "\"no pose LoRA\", \"gets its own sentence\", \"no other mention of it\"). Nothing in it may contradict itself: the number of "
+         "people is the same from the first sentence to the last.")
+
+
+def waiting_probes(moods: list, n: int) -> list:
+    """The coach's probes that fit this round: a mood's probe waits for that mood, one that needs a partner waits for a round without solo."""
+    fit = [p for p in state()["probes"] if ALIASES.get(p.get("mood", "any"), p.get("mood", "any")) in ["any", *moods]]
+    if "solo" in moods:
+        fit = [p for p in fit if not PARTNER.search(f"{p['hypothesis']} {p['instruction']}")]
+    return fit[:max(0, n // 2)]
+
+
+def style_line(style: dict | None) -> str:
+    """Tells the brain which look the round is locked to, so the first words of a prompt do not fight the style LoRA."""
+    e = lora_library.get(style["id"]) if style else None
+    if not e:
+        return ""
+    return (f"STYLE of the whole round: the style LoRA \"{e['name']}\" is on every picture"
+            + (f" ({lora_library.first_sentence(e['when'], 200)})" if e.get("when") else "") + ". Open every prompt with the medium and register of "
+            "that style and keep light and texture in it; this replaces any other opener in the rules above or in a probe."
+            + (f" Weave in its trigger words: {e['keywords']}." if e.get("keywords") else "") + " Do not list a style LoRA yourself.")
+
+
+def brief(moods: list, n: int, fmts: list = None, style: dict = None) -> tuple:
     """(system, message) for the brain: n prompts, each a character or none, 0-3 extra LoRAs, honouring the moods, away from
     overused motifs, with the coach's pending probes mixed in."""
     s = state()
@@ -263,7 +295,8 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
               "from the extra library by what the prompt shows (at most one per kind, strength inside the range). Put the character's "
               "trigger words and each extra LoRA's trigger words into natural sentences of the prompt. A hardcore, rough, couple or "
               "cum prompt MUST carry a fitting Act / Concept LoRA, otherwise it comes out soft. " + mansion.MAX_PEOPLE + " List the extra LoRAs in loras (not the "
-              "character). probe = \"\" for a normal prompt; for a probe prompt, the hypothesis it tests, copied.\n\n" + prompt_guide.guide())
+              "character). probe = \"\" for a normal prompt; for a probe prompt, the hypothesis it tests, copied. note = \"\" normally; "
+              "if you write fewer prompts than asked, none at all, or leave something out on purpose, say plainly in note what and why; the user reads it.\n\n" + prompt_guide.guide() + "\n\n" + CRAFT)
     msg = []
     msg.append("Moods for this round (every prompt follows all of them):\n" + (prompt_guide.mood_lines(chosen) if chosen
                                                                                else "- none chosen: surprise me, vary widely"))
@@ -278,8 +311,9 @@ def brief(moods: list, n: int, fmts: list = None) -> tuple:
         msg.append("OVERUSED motifs, the user is tired of them; do not use any of these:\n" + "\n".join(f"- {o}" for o in s["overused"]))
     if recent:
         msg.append("Recent training prompts (do not repeat their ideas):\n" + "\n".join(f"- {p}" for p in recent))
-    probes = [p for p in s["probes"] if ALIASES.get(p.get("mood", "any"), p.get("mood", "any")) in ["any", *moods]][:max(0, n // 2)]  # a mood's probe waits for that mood
-    if probes:
+    if look := style_line(style):
+        msg.append(look)
+    if probes := waiting_probes(moods, n):
         msg.append("PROBES from the coach: write one prompt per probe that follows its instruction, set its probe field to the hypothesis:\n"
                    + "\n".join(f"- hypothesis: {p['hypothesis']} | instruction: {p['instruction']}" for p in probes))
     if fmts:
@@ -326,7 +360,24 @@ def clean(out, n: int, fmts: list = None) -> list:
 
 # ---------- a round ----------
 
+CLAUDE_WRITERS = [{"id": i, "label": f"Claude {i.title()}", "price": "", "via": "claude"} for i in ("sonnet", "haiku", "opus")]
+WRITER_TOKENS = 20000  # up to 20 prompts in one answer, plus room for the model's own thinking
+
+
+def writers() -> list:
+    """Who can write a round's prompts (the user, 2026-12-16): Claude on the login, then Dreamforge's OpenRouter models (dreamforge.json)."""
+    return CLAUDE_WRITERS + [{**m, "via": "openrouter"} for m in dreamforge.config()["chat_models"] if "/" in m["id"]]
+
+
+def writer(wid) -> dict:
+    w = next((x for x in writers() if x["id"] == (wid or "sonnet")), None)
+    if not w:
+        raise ValueError("That prompt writer is not in the list any more. Pick another one.")
+    return w
+
+
 def new_round(req: dict) -> dict:
+    by = writer(req.get("writer"))
     with LOCK:
         if RUNNING:
             raise ValueError("A round is still running.")
@@ -339,7 +390,8 @@ def new_round(req: dict) -> dict:
         style = round_style(req.get("style"))
         rid = time.strftime("%Y%m%d-%H%M%S") + f"-{random.randrange(16**3):03x}"
         r = {"id": rid, "created": time.strftime("%Y-%m-%d %H:%M:%S"), "status": "writing", "moods": moods, "n": n,
-             "version": prompt_guide.version(), "formats": formats(n), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None, "style": style}
+             "version": prompt_guide.version(), "formats": formats(n), "items": [], "round_chips": [], "round_comment": "", "error": "", "coach": None, "style": style,
+             "writer": {"id": by["id"], "label": by["label"]}}  # never the key
         RUNNING.add(rid)  # claimed now: the thread that runs it starts right after
         _save(r)
     clear_pictures(keep=rid)  # the user's choice (2026-12-12): training pictures live until the round is coached and the next starts
@@ -363,8 +415,12 @@ def run(rid: str, ask, render, stopped=lambda: False) -> dict:
     r = load(rid)
     try:
         fmts = r.get("formats") or ["square"] * r["n"]
-        system, msg = brief(r["moods"], r["n"], fmts)
-        items = clean(ask(msg, system, BRAIN_SCHEMA), r["n"], fmts)
+        system, msg = brief(r["moods"], r["n"], fmts, r.get("style"))
+        out = ask(msg, system, BRAIN_SCHEMA)
+        note = str(out.get("note") or "").strip() if isinstance(out, dict) else ""
+        # what the model wrote back, kept with the round before anything can fail on it (the user, 2026-12-16)
+        _patch(rid, lambda x: x.update(note=note[:2000], answer=json.dumps(out, ensure_ascii=False, indent=1)[:20000]))
+        items = clean(out, r["n"], fmts)
         if r.get("style"):  # a style-locked round: the brain's own style picks go, the round's style is on every picture
             for it in items:
                 it["loras"] = [l for l in it["loras"] if (lora_library.get(l["id"]) or {}).get("category") != "style"] + [dict(r["style"])]
@@ -464,6 +520,7 @@ the writer better. You get the flagged pictures to look at yourself: trust what 
 - probes: for each pattern you suspect but cannot prove yet, a hypothesis and an instruction for ONE test prompt in the next round
   (e.g. "write the legs as one clause per leg with owner and contact point"). The result comes back to you rated.
   mood: the mood id the probe only makes sense in (it waits until the user picks that mood), or "any" when it works in every round.
+  A probe that needs a partner is held back in solo rounds by itself.
   Your new probe list REPLACES the old one: a waiting probe you still want must be repeated. Prefer probes
   over edits when unsure; 0-4 probes.
 - lora_suspects: a library LoRA that seems to cause a problem (face lost, broken limbs) across pictures; id + problem + evidence.
@@ -568,6 +625,10 @@ def coach_clean(out: dict) -> dict:
             "overused": [str(o)[:80] for o in out.get("overused") or []][:12], "creativity": str(out.get("creativity", ""))}
 
 
+def clear_error(rid: str) -> None:
+    _patch(rid, lambda r: r.update(error=""))
+
+
 def coach(rid: str, ask) -> dict:
     """Run the coach for a finished round (ask(message, system, schema, pictures {name: path}) → dict; the caller puts the
     pictures where the coach can read them); probes and overused motifs take effect at once,
@@ -575,6 +636,7 @@ def coach(rid: str, ask) -> dict:
     r = load(rid)
     if r["status"] not in ("coaching", "coached"):
         raise ValueError("Send the round to the coach first.")
+    COACHING.add(rid)
     try:
         pics = {look_name(rid, i): pic_path(r["items"][i]["file"]) for i in look_at(r)}
         prop = coach_clean(ask(coach_brief(rid), COACH_SYSTEM, COACH_SCHEMA, pics))
@@ -590,6 +652,8 @@ def coach(rid: str, ask) -> dict:
         r = load(rid)
         r["error"] = f"Coach: {e}"[:500]
         _save(r)
+    finally:
+        COACHING.discard(rid)  # after the save, or a load() in between would call it interrupted
     return r
 
 

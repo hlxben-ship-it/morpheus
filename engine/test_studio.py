@@ -48,6 +48,36 @@ class Studio(unittest.TestCase):
         self.assertEqual(ip.load(self.id)["kind"], "image")  # the image half reads like an image playground
         self.assertEqual(playground.load(self.id)["kind"], "studio")
 
+    def make_video(self, name, *args):
+        import subprocess
+        f = self.tmp / name
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=322x180:r=24:d=1", "-f", "lavfi", "-i", "sine=d=1",
+                        "-shortest", *args, str(f)], check=True)
+        return f
+
+    def test_import_video_lands_on_the_shelf_and_opens(self):
+        for name, args in (("a.mp4", ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"]), ("b.mkv", ["-c:v", "ffv1", "-c:a", "flac"])):
+            meta = playground.import_clip(self.id, self.make_video(name, *args), f"C:\\\\fake\\\\{name}")
+            mp4 = self.tmp / self.id / meta["video"]
+            got = playground.probe(mp4)
+            self.assertEqual((got["video"]["codec_name"], got["video"]["pix_fmt"], got["audio"]["codec_name"]), ("h264", "yuv420p", "aac"))
+            self.assertEqual((got["video"]["width"], got["video"]["height"]), (322, 180))
+            self.assertEqual(meta["imported"]["name"], name)
+            playground.save({"id": self.id, "prompt": "keep me"})
+            self.assertEqual(studio.open_tile({"id": self.id, "tile": meta["video"]})["open"], meta["video"])  # no settings, still opens
+            self.assertEqual(self.raw()["prompt"], "keep me")
+        shelf = playground.clips(self.id)
+        self.assertEqual(len(shelf), 2)
+        self.assertEqual({c["label"].split(" · ")[0] for c in shelf}, {"a.mp4", "b.mkv"})
+        self.assertFalse(any(c["settings"] for c in shelf))
+
+    def test_import_refuses_what_is_no_video(self):
+        bad = self.tmp / "x.mp4"
+        bad.write_text("hello")
+        with self.assertRaisesRegex(ValueError, "no video"):
+            playground.import_clip(self.id, bad, "x.mp4")
+        self.assertEqual(playground.clips(self.id), [])
+
     def test_halves_do_not_overwrite_each_other(self):
         ip.save({"id": self.id, "prompt": "a picture"})
         playground.save({"id": self.id, "prompt": "a clip"})

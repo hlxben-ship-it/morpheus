@@ -36,6 +36,103 @@ class Life(unittest.TestCase):
             p.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    # --- who writes: Claude, or an OpenRouter model (faked here, no credit) ---
+    GROK = {"id": "x-ai/grok-4.3", "label": "Grok 4.3", "price": "", "via": "openrouter"}
+
+    def ask(self, call, answer, **req):
+        """call = the Handler method's name; returns (result, what Claude got, what OpenRouter got)."""
+        claude, router = [], []
+
+        def fake_claude(message, session, **kw):
+            claude.append((message, kw))
+            return answer, "sid"
+
+        def fake_router(model, key, message, pictures, system, schema, max_tokens=0):
+            router.append((model["id"], key, message, [p.is_file() for p in pictures], schema))
+            return answer
+        h = server.Handler.__new__(server.Handler)
+        with mock.patch.object(server, "ask_claude", fake_claude), mock.patch.object(server.chat_models, "ask_openrouter", fake_router), \
+                mock.patch.object(server, "CHAT_DIR", self.tmp / "chat"), \
+                mock.patch.object(server.training, "writers", lambda: server.training.CLAUDE_WRITERS + [self.GROK]):
+            out = getattr(h, call)({"id": "mely", "file": "20261212_100000_7.png", **req})
+        return out, claude, router
+
+    def test_life_prompt_on_claude_by_default(self):
+        out, claude, router = self.ask("mansion_life_prompt", {"prompt": "<Picture 1> smiles."})
+        self.assertEqual((len(claude), router), (1, []))
+        self.assertEqual((claude[0][1]["model"], claude[0][1]["see"]), ("sonnet", True))
+        self.assertIn("Read tool", claude[0][0])
+
+    def test_life_prompt_on_openrouter_sends_the_picture(self):
+        out, claude, router = self.ask("mansion_life_prompt", {"prompt": "<Picture 1> smiles.", "refused": "", "loop": True, "no_loop_reason": ""},
+                                       writer="x-ai/grok-4.3", key="k", loop=True)
+        self.assertEqual((claude, len(router)), ([], 1))
+        model, key, message, pictures, schema = router[0]
+        self.assertEqual((model, key, pictures), ("x-ai/grok-4.3", "k", [True]))
+        self.assertNotIn("Read tool", message)
+        self.assertEqual(set(schema["required"]), set(schema["properties"]))
+        self.assertTrue(out["loop"])
+        self.assertEqual(list((self.tmp / "chat").iterdir()), [])  # the copy is gone
+
+    def test_auto_prompts_on_openrouter(self):
+        answer = {"prompts": [{"prompt": "She reads by a window.", "loras": []}]}
+        out, claude, router = self.ask("mansion_auto_prompts", answer, writer="x-ai/grok-4.3", key="k", n=1)
+        self.assertEqual((claude, router[0][0], out["prompts"][0]["prompt"]), ([], "x-ai/grok-4.3", "She reads by a window."))
+        out, claude, router = self.ask("mansion_auto_prompts", answer, n=1)
+        self.assertEqual((claude[0][1]["model"], router), ("sonnet", []))
+
+    def test_openrouter_without_a_key_or_unknown_writer_asks_nobody(self):
+        for call in ("mansion_life_prompt", "mansion_auto_prompts"):
+            with self.assertRaisesRegex(ValueError, "needs your OpenRouter key"):
+                self.ask(call, {}, writer="x-ai/grok-4.3")
+            with self.assertRaisesRegex(ValueError, "not in the list"):
+                self.ask(call, {}, writer="nobody/nothing", key="k")
+
+    # --- the setup: wish, pace, LoRAs ---
+    def test_setup_reaches_the_writer_and_the_render(self):
+        lib = {"h": {"id": "h", "name": "Wind", "family": "minimax_h3", "file": "w.safetensors", "keywords": "strong wind", "when": "windy scenes"},
+               "k": {"id": "k", "name": "Krea", "family": "krea2", "file": "k.safetensors"}}
+        (self.tmp / "w.safetensors").write_bytes(b"x")
+        base = {"id": "mely", "file": "20261212_100000_7.png"}
+        with mock.patch.object(mansion.lora_library, "get", lib.get), mock.patch.object(mansion.lora_library, "file_path", lambda e: self.tmp / e["file"]):
+            req = {**base, "wish": "she  looks up", "pace": "fast", "loras": [{"id": "h", "strength": 0.8}, {"id": ""}], "prompt": "<Picture 1> strong wind."}
+            system, msg, _ = mansion.life_brief(req)
+            self.assertIn("MOVEMENT IS FAST", system)
+            self.assertNotIn("MOVEMENT IS LIVELY", system)
+            self.assertIn("around it: she looks up", msg)
+            self.assertIn("exactly as written: strong wind", msg)
+            snap = mansion.life_snapshot(req)
+            self.assertEqual((snap["pace"], snap["wish"]), ("fast", "she  looks up"))
+            s = mansion.life_settings(snap)
+            self.assertEqual((s["activated_loras"], s["loras_multipliers"]), ([str(self.tmp / "w.safetensors")], "0.8"))
+            for bad in ({"pace": "warp"}, {"loras": [{"id": "k"}]}, {"loras": [{"id": "gone"}]}):
+                with self.assertRaises(ValueError):
+                    mansion.life_brief({**base, **bad})
+        self.assertIn("MOVEMENT IS SLOW", mansion.life_brief({**base, "pace": "slow"})[0])
+        self.assertNotIn("WISH", mansion.life_brief(base)[1])
+
+    # --- upscale a clip to 2K / 4K ---
+    def test_upscale_makes_a_new_clip_and_keeps_the_original(self):
+        (self.g / "c_7.mp4").write_bytes(b"x")
+        (self.g / "c_7.json").write_text(json.dumps({"file": "c_7.mp4", "seed": 7, "prompt": "p", "duration": 5, "resolution": {"id": "720p", "target": "720p"}}), encoding="utf-8")
+        jobs_ = []
+
+        def engine(_, job, work, total, engine=None):
+            jobs_.append(work["upsampling"])
+            (self.tmp / "o.mp4").write_bytes(b"y")
+            return {"file": str(self.tmp / "o.mp4"), "seconds": 9}
+        h = server.Handler.__new__(server.Handler)
+        with mock.patch.object(server.Handler, "engine_job", engine), mock.patch("playground.make_thumb", lambda *a: None):
+            made = [h.mansion_upscale({"id": "mely", "file": "c_7.mp4", "to": to})["clip"] for to in ("2K", "4K")]
+            with self.assertRaisesRegex(ValueError, "already upscaled"):
+                h.mansion_upscale({"id": "mely", "file": made[0]["file"], "to": "4K"})
+            for bad in ({"file": "c_7.mp4", "to": "8K"}, {"file": "nope.mp4", "to": "2K"}, {"file": "20261212_100000_7.png", "to": "2K"}):
+                with self.assertRaises(ValueError):
+                    h.mansion_upscale({"id": "mely", **bad})
+        self.assertEqual(jobs_, ["relayvsr*2", "relayvsr*3"])
+        self.assertEqual([(m["upscale"]["to"], m["upscale"]["source"], m["seed"]) for m in made], [("2K", "c_7.mp4", 7), ("4K", "c_7.mp4", 7)])
+        self.assertTrue((self.g / "c_7.mp4").is_file())
+
     # --- the brain's answer ---
     def test_clean_keeps_a_prompt_that_names_the_picture(self):
         self.assertEqual(mansion.life_clean({"prompt": "  The woman from <Picture 1>\n smiles. "}), "The woman from <Picture 1> smiles." + " The camera is completely static, a locked-off shot.")
@@ -61,7 +158,7 @@ class Life(unittest.TestCase):
         self.assertIn("She kneels on a bed.", msg)
         self.assertIn("<Picture 1>", system)
         self.assertIn("5 seconds", system)
-        self.assertIn("MOVEMENT IS GENTLE", system)
+        self.assertIn("MOVEMENT IS LIVELY", system)
         self.assertIn("SEX IS SHOWN PLAINLY", system)  # the act has to come through in the clip (user, 2026-12-12)
         self.assertIn("AI-generated", system)
         self.assertIn("what the background does", system)  # the first real clip moved far too hard (user, 2026-12-12)
@@ -110,8 +207,8 @@ class Life(unittest.TestCase):
         self.assertTrue(mansion.life_answer({"prompt": "<Picture 1> She sways."}, True)["loop"])  # no verdict: keep the wish
         self.assertEqual(mansion.life_answer({"prompt": "<Picture 1> She sways.", "loop": True}, False), {"prompt": mansion.life_clean({"prompt": "<Picture 1> She sways."}), "loop": False, "no_loop_reason": ""})
         sys_ = mansion.life_brief({"id": "mely", "file": "20261212_100000_7.png", "loop": True})[0]
-        self.assertIn("cumshot", sys_)
-        self.assertNotIn("cumshot", mansion.life_brief({"id": "mely", "file": "20261212_100000_7.png", "loop": True, "force_loop": True})[0])
+        self.assertIn("The loop is the DEFAULT", sys_)
+        self.assertNotIn("Set loop false", mansion.life_brief({"id": "mely", "file": "20261212_100000_7.png", "loop": True, "force_loop": True})[0])
 
     def test_snapshot_needs_a_prompt(self):
         with self.assertRaises(ValueError):

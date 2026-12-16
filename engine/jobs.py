@@ -32,6 +32,8 @@ def frames(seconds: int) -> int:
 # H3 text encoder per job (Glia seed h3_prompt_encoder_test): id -> (WanGP "Text Encoder" config key, text_encoder_quantization override or None).
 # 4b_int8 is today's default; 4b_bf16 = the same distilled 4B in bf16; 32b_q4 = the model's own 32B as GGUF Q4_K_M.
 H3_ENCODERS = {"4b_int8": ("distilled_4b", None), "4b_bf16": ("distilled_4b", "bf16"), "32b_q4": ("gguf_q4_k_m", None)}
+# the video decoder: LightVAE's 12 layers leave a 16 px block grid in moving parts, the original's 36 about half of it (measured 2026-12-16)
+H3_DECODERS = {"light": "lightvae_int8", "original": "int8_convrot"}
 H3_FRAME_OFFSET, H3_FRAME_STEP = 5, 17  # H3 frame counts are 5 + 17n (WanGP minimax_h3_handler: frames_offset / frames_steps)
 H3_WANGP_MIN = 107  # WanGP's frames_minimum for H3 (4.5 s); we render below it (owner test 2026-11-13: 3 s looked right)
 
@@ -108,9 +110,12 @@ def render_settings(snap: dict, folder, seed: int | None = None) -> dict:
     encoder = H3_ENCODERS.get(snap["params"].get("encoder") or "4b_int8")
     if encoder is None:
         raise ValueError(f"H3 encoder: one of {', '.join(H3_ENCODERS)}.")
+    decoder = H3_DECODERS.get(snap["params"].get("decoder") or "original")  # Mansion sends none: the default
+    if decoder is None:
+        raise ValueError(f"H3 decoder: one of {', '.join(H3_DECODERS)}.")
     s.update({"prompt": h3_prompt(snap["prompt"], start_n, end_n), "num_inference_steps": steps,
               "sample_solver": "euler", "guidance_scale": 1.0, "guidance_phases": 1,
-              "config": encoder[0] + ",lightvae_int8"})  # text encoder + LightVAE int8; the default is the distilled Qwen3-VL-4B int8
+              "config": f"{encoder[0]},{decoder}"})  # text encoder + video decoder; the default is the distilled Qwen3-VL-4B int8
     if encoder[1]:  # WanGP picks the encoder file by this override; a changed config or override reloads the model, so the text cache starts empty
         s["overrides"] = f"text_encoder_quantization={encoder[1]!r}"
     # Ref2VA wants at least one reference image ("I"); h3_pictures repeats an anchor when there is no other

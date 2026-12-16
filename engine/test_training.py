@@ -124,6 +124,122 @@ class RoundTest(Base):
                 self.assertIn(mansion.MAX_PEOPLE, system)
                 self.assertIn("second woman", msg)
 
+    def test_the_models_answer_is_kept_also_when_it_gives_no_prompts(self):
+        r = training.new_round({"moods": ["solo"], "n": 2})
+        r = training.run(r["id"], lambda m, s, sc: {"prompts": [], "note": "I left these out because X."}, self.render_ok)
+        self.assertEqual((r["status"], r["note"]), ("error", "I left these out because X."))
+        self.assertIn('"prompts": []', r["answer"])
+        ok = self.round()
+        self.assertEqual((ok["status"], ok["note"]), ("rate", ""))
+        self.assertIn("scene 0", ok["answer"])
+
+    def test_prompt_writer_is_picked_per_round_and_the_key_never_stored(self):
+        import server
+        calls = []
+        claude = lambda msg, session, **kw: (calls.append(("claude", kw["model"])) or self.brain(1)(msg, "", {}), "sid")
+        router = lambda model, key, *a, **kw: calls.append(("openrouter", model["id"], key)) or self.brain(1)("", "", {})
+        ids = [w["id"] for w in training.writers()]
+        self.assertEqual(ids[:3], ["sonnet", "haiku", "opus"])
+        paid = next(w["id"] for w in training.writers() if w["via"] == "openrouter")
+        handler = server.Handler.__new__(server.Handler)
+
+        class Now:  # the round's thread, run on the spot
+            def __init__(self, target, args, daemon): self.go = lambda: target(*args)
+            def start(self): self.go()
+        with mock.patch.object(server, "ask_claude", claude), mock.patch.object(server.chat_models, "ask_openrouter", router), \
+                mock.patch.object(server.threading, "Thread", Now), mock.patch.object(server.Handler, "engine_job", side_effect=RuntimeError("no gpu")):
+            for wid in (None, "haiku", "opus"):
+                handler.training_start({"n": 1, "writer": wid})
+            r = handler.training_start({"n": 1, "writer": paid, "key": "sk-or-secret"})
+            self.assertEqual(calls, [("claude", "sonnet"), ("claude", "haiku"), ("claude", "opus"), ("openrouter", paid, "sk-or-secret")])
+            self.assertEqual(training.load(r["id"])["writer"]["id"], paid)
+            before = len(training.rounds())
+            for bad in ({"writer": paid}, {"writer": "nope"}):  # no key, unknown model: refused, nothing sent, no round left behind
+                with self.assertRaises(ValueError):
+                    handler.training_start({"n": 1, **bad})
+            self.assertEqual((len(calls), len(training.rounds()), training.RUNNING), (4, before, set()))
+        self.assertFalse(any("sk-or-secret" in f.read_text(encoding="utf-8") for f in training.DIR.rglob("*.json*")))
+
+    def test_a_partner_probe_waits_in_a_solo_round(self):
+        training._save_state({"probes": [{"hypothesis": "his legs double", "instruction": "one sentence per leg", "mood": "any"},
+                                         {"hypothesis": "wings need roots", "instruction": "say where each wing grows; the theme stays", "mood": "any"}]})
+        self.assertEqual([p["hypothesis"] for p in training.waiting_probes(["solo"], 10)], ["wings need roots"])
+        self.assertEqual(len(training.waiting_probes(["hardcore"], 10)), 2)
+        self.assertNotIn("his legs double", training.brief(["solo"], 10)[1])
+        self.assertIn("his legs double", training.brief(["hardcore"], 10)[1])
+        self.assertEqual(len(training.state()["probes"]), 2)  # it waits, it is not dropped
+
+    def test_style_and_craft_rules_reach_the_brain(self):
+        e = {"id": "phone", "name": "Phone photo", "when": "A casual phone snapshot. More.", "keywords": "ph0ne"}
+        with mock.patch.object(training.lora_library, "get", lambda i: e if i == "phone" else None):
+            msg = training.brief(["trippy"], 3, None, {"id": "phone"})[1]
+            self.assertIn('style LoRA "Phone photo" is on every picture', msg)
+            self.assertIn("ph0ne", msg)
+            self.assertNotIn("STYLE of the whole round", training.brief(["trippy"], 3)[1])
+            seen = []
+            r = training.new_round({"moods": ["trippy"], "n": 1})
+            training._patch(r["id"], lambda x: x.update(style={"id": "phone", "name": "Phone photo", "strength": 1.0, "forced": True}))
+            training.run(r["id"], lambda m, s, sc: seen.append(m) or self.brain(1)(m, s, sc), self.render_ok)
+            self.assertIn("Phone photo", seen[0])  # the round hands its own style over
+        system = training.brief(["trippy"], 3)[0]
+        self.assertIn("about 150 words", system)
+        self.assertIn("ONLY WHAT THE CAMERA SEES", system)
+
+    def test_the_coach_runs_on_the_rounds_own_model(self):
+        import server
+        calls = []
+        answer = {"summary": "s", "confidence": "low", "edits": [], "lora_suspects": [], "probes": [], "overused": [], "creativity": ""}
+        router = lambda model, key, message, pictures, *a, **kw: (calls.append((model["id"], key, [p.name for p in pictures], all(p.is_file() for p in pictures), message)), answer)[1]
+        claude = lambda msg, session, **kw: (calls.append(("claude", kw["model"], kw["see"])) or answer, "sid")
+        paid = next(w["id"] for w in training.writers() if w["via"] == "openrouter")
+        handler = server.Handler.__new__(server.Handler)
+
+        class Now:
+            def __init__(self, target, args, daemon): self.go = lambda: target(*args)
+            def start(self): self.go()
+        with mock.patch.object(server, "ask_claude", claude), mock.patch.object(server.chat_models, "ask_openrouter", router), \
+                mock.patch.object(server.threading, "Thread", Now), mock.patch.object(server, "CHAT_DIR", self.tmp / "chat"):
+            r = self.round()
+            self.rate_all(r, score=2)
+            training._patch(r["id"], lambda x: x.update(writer={"id": paid, "label": "Paid"}))
+            with self.assertRaises(ValueError):
+                handler.training_coach({"id": r["id"]})  # no key: refused, the round stays open for rating
+            self.assertEqual((calls, training.load(r["id"])["status"]), ([], "rate"))
+            training._patch(r["id"], lambda x: x.update(error="Coach: old"))
+            done = handler.training_coach({"id": r["id"], "key": "sk-or-secret"})
+            self.assertEqual((done["status"], done["error"]), ("coached", ""))
+            model, key, names, there, message = calls[0]
+            self.assertEqual((model, key, there, len(names)), (paid, "sk-or-secret", True, 3))
+            self.assertTrue(all(n in message for n in names))
+            self.assertNotIn("Read tool", message)
+            self.assertNotIn("working folder", message)
+            self.assertEqual(list((self.tmp / "chat").iterdir()), [])  # the copies are gone
+            r = self.round()  # an older round without a writer: Claude Sonnet, as before
+            training._patch(r["id"], lambda x: x.pop("writer"))
+            self.rate_all(r, score=2)
+            handler.training_coach({"id": r["id"]})
+            self.assertEqual(calls[1], ("claude", "sonnet", True))
+        self.assertFalse(any("sk-or-secret" in f.read_text(encoding="utf-8") for f in training.DIR.rglob("*.json*")))
+
+    def test_a_coach_cut_off_by_a_restart_can_be_asked_again(self):
+        import server
+        r = self.round()
+        self.rate_all(r)
+        rid = r["id"]
+        row = lambda: next(x for x in training.rounds() if x["id"] == rid)
+        training.COACHING.add(rid)
+        training.finish(rid)
+        self.assertEqual((training.load(rid)["error"], row()["failed"]), ("", False))  # at work: no error
+        handler = server.Handler.__new__(server.Handler)
+        with mock.patch.object(server.threading, "Thread", side_effect=AssertionError("a second coach")):
+            self.assertEqual(handler.training_coach({"id": rid})["status"], "coaching")  # a second click starts nothing
+        training.COACHING.clear()  # the restart
+        self.assertIn("ask Morpheus again", training.load(rid)["error"])
+        self.assertTrue(row()["failed"])
+        answer = {"summary": "s", "confidence": "low", "edits": [], "lora_suspects": [], "probes": [], "overused": [], "creativity": ""}
+        training.coach(rid, lambda *a: answer)
+        self.assertEqual((training.load(rid)["status"], training.load(rid)["error"], training.COACHING), ("coached", "", set()))
+
     def test_solo_shows_nobody_else(self):
         rule = "No part of anyone else is visible"
         self.assertIn(rule, training.brief(["solo", "hardcore"], 3)[1])

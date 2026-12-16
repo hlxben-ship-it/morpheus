@@ -156,7 +156,9 @@ def _rel(play_id: str, ref: str) -> str:
 
 def _load_rendered(play_id: str, ref: str) -> None:
     """The editor takes the tile's rendered state (its sidecar), through the existing "Use these settings" paths."""
-    if ref.startswith("clips/"):
+    if ref.startswith("clips/") and playground.clip_meta(play_id, _rel(play_id, ref))[1].get("imported"):
+        to = "video"  # a video from the disk has no settings: the editor keeps what it shows
+    elif ref.startswith("clips/"):
         playground.use_clip({"id": play_id, "video": _rel(play_id, ref)})
         to = "video"
     else:

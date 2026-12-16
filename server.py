@@ -546,7 +546,8 @@ noticeable thing first. Empty when done is true."""
 
 
 def ask_claude(message: str, session: str | None, ghost: bool = False, see: bool = False,
-               system: str | None = None, schema: dict | None = None, timeout: int = 180) -> tuple[dict, str]:
+               system: str | None = None, schema: dict | None = None, timeout: int = 180,
+               model: str = "sonnet") -> tuple[dict, str]:
     """One chat turn through the Claude Code CLI; returns the structured answer and the session id.
 
     Ghost turns are not saved by the CLI and cannot be resumed; the caller passes the conversation in the message.
@@ -554,7 +555,7 @@ def ask_claude(message: str, session: str | None, ghost: bool = False, see: bool
     CHAT_DIR.mkdir(exist_ok=True)
     cmd = [shutil.which("claude") or "claude", "-p", "--output-format", "json", "--json-schema", json.dumps(schema or CHAT_SCHEMA),
            "--tools", "Read" if see else "",  # Read only to look at a picture copied into CHAT_DIR
-           "--model", "sonnet", "--system-prompt", system or chat_system_prompt()]
+           "--model", model, "--system-prompt", system or chat_system_prompt()]
     if ghost:
         cmd.append("--no-session-persistence")
     elif session:
@@ -964,6 +965,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": str(e)}, 500)
             return self.send_json({"models": [{"key": k, "label": v} for k, v in labels.items()],
                                    "chat_models": chat})
+        if route == "/api/writers":  # who can write Mansion's prompts (Auto Mode, Bring to life): the same list as Training's
+            try:
+                return self.send_json({"writers": training.writers()})
+            except ValueError as e:
+                return self.send_json({"error": str(e)}, 500)
         if route == "/api/playground/options":
             try:
                 return self.send_json(playground.options())
@@ -1126,11 +1132,12 @@ class Handler(BaseHTTPRequestHandler):
                     **{f"/api/playground/{k}": v for k, v in playground.ACTIONS.items()},
                     "/api/image_playground/render": self.image_render, "/api/image_playground/stop": self.job_stop,
                     "/api/mansion/render": self.mansion_render, "/api/mansion/stop": self.job_stop, "/api/mansion/auto_prompts": self.mansion_auto_prompts,
-                    "/api/mansion/life_prompt": self.mansion_life_prompt, "/api/mansion/life_render": self.mansion_life_render,
+                    "/api/mansion/life_prompt": self.mansion_life_prompt, "/api/mansion/life_render": self.mansion_life_render, "/api/mansion/upscale": self.mansion_upscale,
                     "/api/training/start": self.training_start, "/api/training/stop": self.training_stop, "/api/training/coach": self.training_coach,
                     "/api/loras/try": self.lora_try, "/api/loras/try/stop": self.job_stop,
                     **{f"/api/image_playground/{k}": v for k, v in image_playground.ACTIONS.items()},
-                    **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge}
+                    **{f"/api/studio/{k}": v for k, v in studio.ACTIONS.items()}, "/api/studio/merge": studio_merge,
+                    "/api/studio/import_clip": self.studio_import_clip}
         if self.path not in handlers:
             return self.send_error(404)
         try:
@@ -1138,7 +1145,7 @@ class Handler(BaseHTTPRequestHandler):
             handler = handlers[self.path]
             if req.get("background") and self.path in ("/api/generate", "/api/chat", "/api/edit", "/api/soul/new", "/api/soul/chat",
                                                      "/api/playground/render", "/api/playground/upscale", "/api/playground/remaster", "/api/image_playground/render", "/api/mansion/render",
-                                                     "/api/mansion/life_render", "/api/loras/try"):
+                                                     "/api/mansion/life_render", "/api/mansion/upscale", "/api/loras/try"):
                 # runs on after the page is gone (a reload mid-render); the page polls /api/job/<id> and finds it again
                 job_id = f"{time.time_ns():x}"
                 JOBS[job_id] = {"state": "running", "play": str(req.get("id") or "")}  # play: a Studio merge waits for it
@@ -1860,11 +1867,23 @@ class Handler(BaseHTTPRequestHandler):
         files, seeds = out.get("files") or [out["file"]], out.get("seeds") or []
         return {"picture": mansion.add_result(snap, Path(files[0]), seeds[0] if seeds else None, out.get("seconds"))}
 
+    def training_model(self, wid, req):
+        """(writer entry, key) for a Training or Mansion call; the key comes with the request, is used for that one call and never stored."""
+        writer, key = training.writer(wid), str(req.get("key") or "").strip()
+        if writer["via"] == "openrouter" and not key:
+            raise ValueError(f"{writer['label']} needs your OpenRouter key. Log in once under Dreamforge (Key) or Cloud.")
+        return writer, key
+
     def training_start(self, req):
         """Dreamforge Training: a new round; the brain writes the prompts and the pictures render in a thread, the page polls the round."""
+        writer, key = self.training_model(req.get("writer"), req)
         r = training.new_round(req)
         job = TRAIN_JOBS[r["id"]] = {}
-        ask = lambda message, system, schema: ask_claude(message, None, ghost=True, system=system, schema=schema)[0]
+
+        def ask(message, system, schema):
+            if writer["via"] == "openrouter":
+                return chat_models.ask_openrouter(writer, key, message, [], system, schema, max_tokens=training.WRITER_TOKENS)
+            return ask_claude(message, None, ghost=True, system=system, schema=schema, timeout=300, model=writer["id"])[0]
 
         def render(prompt, loras, seed, width=1024, height=1024):
             picks = dreamforge.picked("generate", [{"id": l["id"], "strength": l["strength"]} for l in loras if not l.get("forced")])
@@ -1886,16 +1905,29 @@ class Handler(BaseHTTPRequestHandler):
         return {"ok": job is not None}
 
     def training_coach(self, req):
-        """Close the round's rating (once) and let the coach, a second headless Claude, look at it in a thread."""
+        """Close the round's rating (once) and let the coach look at it in a thread: the model that wrote the round (the user, 2026-12-16)."""
         rid = str(req.get("id", ""))
-        if training.load(rid)["status"] == "rate":
-            training.finish(rid)
+        r = training.load(rid)
+        writer, key = self.training_model((r.get("writer") or {}).get("id"), req)  # before finish: without a key nothing changes
+        if rid in training.COACHING:
+            return r  # already at it: a second click must not pay twice
+        training.COACHING.add(rid)
+        try:
+            if r["status"] == "rate":
+                training.finish(rid)
+            training.clear_error(rid)  # asked again: the page shows it working, not the last error
+        except Exception:
+            training.COACHING.discard(rid)
+            raise
         def ask(message, system, schema, pictures):  # the coach looks at the flagged pictures itself (copies in CHAT_DIR, Read tool)
             CHAT_DIR.mkdir(exist_ok=True)
             for name, src in pictures.items():
                 shutil.copyfile(src, CHAT_DIR / name)
             try:
-                return ask_claude(message, None, ghost=True, see=bool(pictures), system=system, schema=schema, timeout=480)[0]
+                if writer["via"] == "openrouter":  # the pictures go along in the message, there is no tool to open them
+                    message = message.replace(READ_TOOL, "").replace("(they are in your working folder)", "(attached)")
+                    return chat_models.ask_openrouter(writer, key, message, [CHAT_DIR / n for n in pictures], system, schema, max_tokens=training.WRITER_TOKENS)
+                return ask_claude(message, None, ghost=True, see=bool(pictures), system=system, schema=schema, timeout=480, model=writer["id"])[0]
             finally:
                 for name in pictures:
                     (CHAT_DIR / name).unlink(missing_ok=True)
@@ -1905,12 +1937,17 @@ class Handler(BaseHTTPRequestHandler):
 
     def mansion_life_prompt(self, req):
         """Bring to life: the brain looks at the gallery picture (a copy in CHAT_DIR, Read tool) and writes the H3 prompt."""
+        writer, key = self.training_model(req.get("writer"), req)
         name = f"life_{time.time_ns():x}.png"  # own name per call: two prompts may be asked at once
         system, message, src = mansion.life_brief(req, name)
         CHAT_DIR.mkdir(exist_ok=True)
         shutil.copyfile(src, CHAT_DIR / name)
         try:
-            out, _ = ask_claude(message, None, ghost=True, see=True, system=system, schema=mansion.LIFE_SCHEMA, timeout=240)
+            if writer["via"] == "openrouter":  # the picture goes along in the message, there is no tool to open it; strict mode wants every field
+                out = chat_models.ask_openrouter(writer, key, message.replace(mansion.LIFE_LOOK, "LOOK at the attached picture first"), [CHAT_DIR / name], system,
+                                                 {**mansion.LIFE_SCHEMA, "required": list(mansion.LIFE_SCHEMA["properties"])})
+            else:
+                out, _ = ask_claude(message, None, ghost=True, see=True, system=system, schema=mansion.LIFE_SCHEMA, timeout=240, model=writer["id"])
         finally:
             (CHAT_DIR / name).unlink(missing_ok=True)
         return mansion.life_answer(out, bool(req.get("loop")))
@@ -1923,10 +1960,21 @@ class Handler(BaseHTTPRequestHandler):
                               engine=str(req.get("engine") or "wsl10"))
         return {"clip": mansion.add_clip(snap, Path(out["file"]), settings["seed"], out.get("seconds"))}
 
+    def mansion_upscale(self, req):
+        """A gallery clip to 2K or 4K (RelayVSR) as a new clip beside it; it waits for the GPU in line like every render."""
+        mp4, snap, factor = mansion.upscale_source(req)
+        out = self.engine_job(req.get("_job", {}), {"kind": "upscale", "video": str(mp4), "upsampling": engine_jobs.upscale_request("relayvsr", factor)}, None, engine="wsl10")
+        return {"clip": mansion.add_clip(snap, Path(out["file"]), snap.get("seed"), out.get("seconds"))}
+
     def mansion_auto_prompts(self, req):
-        """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no extra cost)."""
+        """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no
+        extra cost) or by the OpenRouter model picked on the page (the user's key, real credit, one call per batch)."""
+        writer, key = self.training_model(req.get("writer"), req)
         system, message, n = mansion.auto_brief(req)
-        out, _ = ask_claude(message, None, ghost=True, system=system, schema=mansion.AUTO_SCHEMA)
+        if writer["via"] == "openrouter":
+            out = chat_models.ask_openrouter(writer, key, message, [], system, mansion.AUTO_SCHEMA, max_tokens=training.WRITER_TOKENS)
+        else:
+            out, _ = ask_claude(message, None, ghost=True, system=system, schema=mansion.AUTO_SCHEMA, model=writer["id"])
         return {"prompts": mansion.auto_clean(out, n)}
 
     def playground_upscale(self, req):
@@ -1940,6 +1988,16 @@ class Handler(BaseHTTPRequestHandler):
                               engine=str(req.get("engine") or "wsl10"))
         snap = playground.upscaled_snap(meta, video, method, engine_jobs.UPSCALERS[method], float(req.get("factor")))
         return playground.add_clip(play_id, Path(out["file"]), snap, seed=meta.get("seed"), seconds=out["seconds"])
+
+    def studio_import_clip(self, req):
+        """A video from the disk (sent through /api/upload first) onto the Studio shelf. The upload is gone afterwards."""
+        upload = str(req.get("upload", ""))
+        if not re.fullmatch(r"[0-9a-f]{1,32}", upload) or not (UPLOADS / upload).is_file():
+            raise ValueError("The upload is gone. Please pick the video again.")
+        try:
+            return playground.import_clip(str(req.get("id", "")), UPLOADS / upload, str(req.get("name", "")))
+        finally:
+            (UPLOADS / upload).unlink(missing_ok=True)
 
     def job_stop(self, req):
         job = JOBS.get(str(req.get("job", "")))

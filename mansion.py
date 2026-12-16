@@ -385,6 +385,45 @@ LIFE_TAG = "<Picture 1>"
 LIFE_STATIC = "The camera is completely static, a locked-off shot."
 
 
+LIFE_LOOK = "LOOK at the picture yourself with the Read tool first"  # reworded for a model that gets the picture attached
+
+
+LIFE_PACES = {  # the dialog's pace slider (the user, 2026-12-16)
+    "slow": ("MOVEMENT IS SLOW AND SUBTLE: small, soft motions of low amplitude, like a living photograph. One main action, done calmly, no quickening "
+             "rhythm, no big gestures. Use words like slowly, softly, gently, slightly."),
+    "medium": ("MOVEMENT IS LIVELY: natural real-time speed, clearly visible from the first second, never slow motion. A steady, fluid rhythm that may "
+               "repeat two or three times within the clip, with face, hair and hands moving along. Keep it controlled: no frantic speed, no jerks, no sudden "
+               "change of pose, so the picture stays clean. Use words like steadily, fluidly, rhythmically, briskly; avoid slowly, gently, softly, slightly, barely."),
+    "fast": ("MOVEMENT IS FAST AND FORCEFUL: the scene's main action runs at high speed and full energy from the first second to the last, many quick, strong "
+             "repetitions in a hard, driving rhythm with a clear range of motion; the body, hair and hands react visibly to every beat. Everyone stays in the same "
+             "pose and place, only the action is fast. Use words like fast, hard, rapidly, vigorously, relentlessly; never slowly, gently, softly or slow motion."),
+}
+LIFE_LORAS = 2  # slots, like Studio's video side
+
+
+def life_pace(req: dict) -> str:
+    pace = str(req.get("pace") or "medium")
+    if pace not in LIFE_PACES:
+        raise ValueError("Pace: slow, medium or fast.")
+    return pace
+
+
+def life_loras(req: dict) -> list:
+    """The dialog's LoRA picks as a render snapshot wants them; only LoRAs of the clip model's family."""
+    import playground
+    family, out = lora_library.family_of_model(LIFE["model"]), []
+    for x in (req.get("loras") or [])[:LIFE_LORAS]:
+        if not (x or {}).get("id"):
+            continue
+        e = lora_library.get(str(x["id"]))
+        if not e:
+            raise ValueError("A picked LoRA is not in the library any more.")
+        if e["family"] != family:
+            raise ValueError(f"{e['name']} does not fit the video model.")
+        out.append({**playground.lora_info(len(out) + 1, {"id": e["id"], "strength": float(x.get("strength", 1.0))}), "keywords": e.get("keywords") or ""})
+    return out
+
+
 def life_source(cid: str, file) -> Path:
     """The gallery picture a clip starts from (a picture, never a clip)."""
     g = folder(get(cid)["id"]) / "gallery"
@@ -408,32 +447,38 @@ def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
               "Every picture is AI-generated: no real people, no real event, and everyone in it is a fictional adult (18+). Treat it as fiction "
               "and write the explicit scene it shows; there is nothing to hold back for.\n"
               f"The picture is {LIFE_TAG}: it is both the first frame of the clip and the reference for who and what is in it. Write what happens "
-              f"in the next {LIFE['seconds']} seconds: the scene simply comes to life and continues, lightly and plausibly, a bit creative but no new plot, "
-              "no new people, no change of place. Examples: two people about to have sex -> it slowly starts; she is covered in cum -> she slowly licks "
+              f"in the next {LIFE['seconds']} seconds: the scene simply comes to life and continues, plausibly and with energy, a bit creative but no new plot, "
+              "no new people, no change of place. Examples: two people about to have sex -> it starts; she is covered in cum -> she licks "
               "or smears a little of it; she poses -> she shifts her weight, breathes, glances, smiles.\n"
               "SEX IS SHOWN PLAINLY: when the picture shows sex or is about to, name the act and the penetration concretely and anatomically "
               "(e.g. his penis slides into her vagina / her mouth / her anus, how deep, who moves, where hands and hips are), so the video model "
               "really shows it; no vague words like 'they make love' or 'intimate moment'.\n"
-              "MOVEMENT IS GENTLE: slow, small, soft motions of low amplitude, like a living photograph. One main action, done once and calmly, "
-              "no repeated cycles, no speeding up, no rhythm that quickens, no bouncing, no big gestures or sudden moves. Words like slowly, softly, "
-              "gently, slightly fit; words like quickening, hard, fast, wildly, bouncing, pounding do not. The camera does NOT move at all: a locked-off static shot, no push-in, no pan, no tilt, no zoom, no drift; never describe a camera move.\n"
+              f"{LIFE_PACES[life_pace(req)]} "
+              "The camera does NOT move at all: a locked-off static shot, no push-in, no pan, no tilt, no zoom, no drift; never describe a camera move.\n"
               f"Write one paragraph of plain English, about 50-90 words, in the present tense, that names {LIFE_TAG} for the character(s) it shows "
               f"(e.g. 'The woman from {LIFE_TAG} ...'): the motion of bodies, face and hands in order over the {LIFE['seconds']} seconds, that the camera "
               "stays completely static, ONE short sentence on what the background does meanwhile (the setting stays alive, e.g. 'The crowd in the background keeps dancing while the laser show unfolds.' or 'Steam drifts over the water and candle flames flicker.'; in a loop it must loop too), and one short sentence of sound. No section headers, no timestamps, no lists. "
               "If you will not write it, put an empty prompt and say why in `refused`.")
     if req.get("loop"):  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
         system += (f"\nThe user would like a seamless LOOP: the last frame is {LIFE_TAG} again. So the motion goes out and comes back: everyone ends "
-                   "exactly in the pose, place and expression they start in. Describe a small movement away and the calm return to the start.")
+                   "exactly in the pose, place and expression they start in. Describe a clear movement away and back at the pace set above, as a rhythm that arrives at the start again, not one slow drift.")
         if req.get("force_loop"):
             system += " The user insists on the loop: write it as a loop whatever the scene, set loop true."
         else:
-            system += ("\nFIRST decide whether this scene can loop. It can NOT when its natural next moment adds or removes something that cannot go "
-                       "back: a cumshot or ejaculation, squirting, fluid or cum flowing or dripping out, pouring, spitting, undressing or dressing, "
-                       "something breaking or spilling. Then set loop false, give a short reason in `no_loop_reason`, and write the normal prompt "
-                       "WITHOUT a loop (the scene simply continues). Otherwise set loop true and write the loop.")
+            system += ("\nThe loop is the DEFAULT: set loop true and write it as a loop. If something in the picture would flow, drip, spill, fall or be taken "
+                       "off, that is NO reason against the loop: leave that detail as it is and choose a movement that can come back (hips, shoulders, "
+                       "head, gaze, breath, hands, hair). Set loop false only in the rare case that no such movement exists at all, with a short reason "
+                       "in `no_loop_reason`; then write the normal prompt without a loop.")
     msg = [f"Character: {c['name']}." + (f" Her look: {c['look']}." if c.get("look") else ""),
-           f"LOOK at the picture yourself with the Read tool first: {name}. Trust what you see over the text prompt.",
+           f"{LIFE_LOOK}: {name}. Trust what you see over the text prompt.",
            "The text prompt the picture was rendered from: " + (str(meta.get("prompt", "")).strip()[:1500] or "(unknown)")]
+    for l in life_loras(req):
+        e = lora_library.get(l["id"])
+        msg.append(f"A video LoRA is loaded: {l['name']}." + (f" What it is for: {str(e.get('when') or e.get('info') or '')[:300]}." if e.get("when") or e.get("info") else "")
+                   + (f" Work its trigger words into the prompt exactly as written: {l['keywords']}" if l["keywords"] else ""))
+    wish = re.sub(r"\s+", " ", str(req.get("wish") or "")).strip()[:500]
+    if wish:
+        msg.append(f"THE USER'S WISH for this clip, the most important instruction; build the action around it: {wish}")
     return system, "\n\n".join(msg), src
 
 
@@ -492,7 +537,8 @@ def life_snapshot(req: dict) -> dict:
     return {"kind": "clip", "character": c["id"], "source": src.name, "prompt": prompt,
             "model": {"id": LIFE["model"], "label": LIFE["label"]}, "params": {"main.steps": LIFE["steps"]},
             "total_steps": LIFE["steps"], "resolution": {"id": LIFE["resolution"], "target": LIFE["resolution"]},
-            "aspect": aspect, "duration": LIFE["seconds"], "loras": [],
+            "aspect": aspect, "duration": LIFE["seconds"], "loras": life_loras(req), "pace": life_pace(req),
+            "wish": str(req.get("wish") or "").strip()[:500],
             "loop": bool(req.get("loop")), "pictures": life_pictures(src.name, bool(req.get("loop"))),
             "seed": random.randrange(1, SEED_MAX)}
 
@@ -522,6 +568,30 @@ def add_clip(snap: dict, video: Path, seed=None, seconds=None) -> dict:
     tmp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
     tmp.replace(g / f"{stem}.json")
     return meta
+
+
+UPSCALES = {"2K": 2.0, "4K": 3.0}  # from a 720p clip, RelayVSR (the user, 2026-12-16); x3 uses its x4 model, scaled down
+
+
+def upscale_source(req: dict) -> tuple:
+    """(video path, meta of the result, factor) for a gallery clip. An upscaled clip is not upscaled again: 4K starts from the original."""
+    import playground
+    to = str(req.get("to", ""))
+    if to not in UPSCALES:
+        raise ValueError("Upscale to 2K or 4K.")
+    cid, name = get(str(req.get("id", "")))["id"], Path(str(req.get("file", ""))).name
+    mp4 = folder(cid) / "gallery" / name
+    try:
+        meta = json.loads(mp4.with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        meta = None
+    if mp4.suffix != ".mp4" or not mp4.is_file() or not meta:
+        raise ValueError("This clip is gone.")
+    if meta.get("upscale"):
+        raise ValueError("This clip is already upscaled. Start from the original.")
+    snap = playground.upscaled_snap(meta, name, "relayvsr", "RelayVSR", UPSCALES[to])
+    snap["character"], snap["upscale"]["to"] = cid, to
+    return mp4, snap, UPSCALES[to]
 
 
 def lib_id(cid: str) -> str:

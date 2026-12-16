@@ -81,7 +81,7 @@ class H3(unittest.TestCase):
     def test_spike_setup(self):
         s = jobs.render_settings(snap(model="h3_10eros", steps=4), DIR, seed=1)
         self.assertEqual(s["model_type"], "minimax_h3_ref2va_10eros_turbo_q6_k")
-        self.assertEqual((s["num_inference_steps"], s["sample_solver"], s["guidance_phases"], s["config"]), (4, "euler", 1, "distilled_4b,lightvae_int8"))
+        self.assertEqual((s["num_inference_steps"], s["sample_solver"], s["guidance_phases"], s["config"]), (4, "euler", 1, "distilled_4b,int8_convrot"))
         self.assertEqual(s["image_refs"], [s["image_start"]])
         self.assertEqual(s["video_prompt_type"], "I")
         self.assertTrue(s["prompt"].startswith("For the target video, at 0.00 seconds"))
@@ -108,14 +108,23 @@ class H3(unittest.TestCase):
     def test_encoder_default_and_choices(self):
         base = snap(model="h3_10eros")
         default = jobs.render_settings(base, DIR)
-        self.assertEqual(default["config"], "distilled_4b,lightvae_int8")
+        self.assertEqual(default["config"], "distilled_4b,int8_convrot")
         self.assertNotIn("overrides", default)
         same = jobs.render_settings(dict(base, params={**base["params"], "encoder": "4b_int8"}), DIR)
-        self.assertEqual((same["config"], "overrides" in same), ("distilled_4b,lightvae_int8", False))
+        self.assertEqual((same["config"], "overrides" in same), ("distilled_4b,int8_convrot", False))
         bf16 = jobs.render_settings(dict(base, params={**base["params"], "encoder": "4b_bf16"}), DIR)
-        self.assertEqual((bf16["config"], bf16["overrides"]), ("distilled_4b,lightvae_int8", "text_encoder_quantization='bf16'"))
+        self.assertEqual((bf16["config"], bf16["overrides"]), ("distilled_4b,int8_convrot", "text_encoder_quantization='bf16'"))
         q4 = jobs.render_settings(dict(base, params={**base["params"], "encoder": "32b_q4"}), DIR)
-        self.assertEqual((q4["config"], "overrides" in q4), ("gguf_q4_k_m,lightvae_int8", False))
+        self.assertEqual((q4["config"], "overrides" in q4), ("gguf_q4_k_m,int8_convrot", False))
+
+    def test_decoder_choice(self):
+        base = snap(model="h3_10eros")
+        config = lambda **p: jobs.render_settings(dict(base, params={**base["params"], **p}), DIR)["config"]
+        self.assertEqual(config(), "distilled_4b,int8_convrot")
+        self.assertEqual(config(decoder="light"), "distilled_4b,lightvae_int8")
+        self.assertEqual(config(decoder="original"), config())
+        with self.assertRaisesRegex(ValueError, "H3 decoder"):
+            config(decoder="huge")
 
     def test_unknown_encoder_stops_before_loading(self):
         base = snap(model="h3_10eros")

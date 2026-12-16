@@ -3809,7 +3809,7 @@
         const w = v.videoWidth, h = v.videoHeight, secs = v.duration || 3, grow = (up.factor / 1.5) ** 2;
         const min = (up.method === 'relayvsr' ? 2 : 15) * secs / 3 * grow;
         $('pl-up-info').textContent = [w ? `${w}×${h} → ${Math.round(w * up.factor)}×${Math.round(h * up.factor)}` : '', `≈ ${min < 1.5 ? '1–2' : Math.round(min)} min`,
-          up.factor > 2 ? 'big factors looked worse in the blind test' : 'new clip next to this one'].filter(Boolean).join(' · ');
+          secs > 15 ? 'long video: cut it first, it may run out of memory' : up.factor > 2 ? 'big factors looked worse in the blind test' : 'new clip next to this one'].filter(Boolean).join(' · ');
         dlg.querySelector('.pl-up-go').textContent = `Upscale ×${up.factor}`;
       }
       v.addEventListener('loadedmetadata', upInfo);
@@ -4803,9 +4803,31 @@
       return `<div class="pl-clip st-new st-draft${d.ref === info.open ? ' st-open' : ''}" data-ref="${esc(d.ref)}" role="button" tabindex="0" aria-label="${esc(d.label)}"><span class="pic">${thumb ? `<img src="${esc(url(thumb))}" alt="" draggable="false">` : ''}<span class="st-plus">✎</span><i class="pl-del" data-a="deldraft" role="button" tabindex="0" aria-label="Delete draft" title="Delete this draft">${ACT_ICON.trash}</i></span><small>${esc(d.label)}</small></div>`;
     };
     strip.insertAdjacentHTML('afterbegin', `<button type="button" class="pl-clip st-new st-add" aria-label="New empty draft" title="A new, empty draft"><span class="pic"><span class="st-plus">+</span></span><small>New</small></button>`
+      + (side === 'video' ? `<button type="button" class="pl-clip st-new st-imp" aria-label="Import a video from your disk" title="A video from your disk onto the shelf, e.g. to upscale it"><span class="pic"><span class="st-plus">⤒</span></span><small>Import</small></button>` : '')
       + info.drafts.map(draftTile).join('')
       + (running ? `<div class="pl-clip st-run-tile" aria-label="Rendering"><span class="pic"><span class="st-spin"></span></span><small>Rendering …</small></div>` : ''));
     strip.querySelector('.st-add').onclick = () => studioSwitch('new_draft', {});
+    const imp = strip.querySelector('.st-imp');
+    if (imp) imp.onclick = () => {  // a video from the disk: upload, onto the shelf, then its player with the Upscale panel open
+      const pickFile = Object.assign(document.createElement('input'), { type: 'file', accept: 'video/*,.mkv' });
+      pickFile.onchange = async () => {
+        const file = pickFile.files[0];
+        if (!file) return;
+        const say = t => { const s = imp.querySelector('small'); if (s) s.textContent = t; };
+        imp.disabled = true; say('Importing …');
+        try {
+          const r = await fetch('/api/upload', { method: 'POST', body: file }), up = await r.json();
+          if (!r.ok) throw new Error(up.error);
+          const clip = await post('/api/studio/import_clip', { id: p.id, upload: up.id, name: file.name });
+          wake.playClips = null;
+          if (wake.view !== 'splay' || !imp.isConnected) return toast('Video imported: it is on the shelf');
+          await paintSPlay();
+          const c = wake.playClips?.find(x => x.video === `playground/${p.id}/${clip.video}`);
+          if (c) { wake.plOpenClip?.(c); $('pl-modal').querySelector('[data-a="up"]:not(:disabled)')?.click(); }
+        } catch (err) { imp.disabled = false; say('Import'); toast(err.message, true); }
+      };
+      pickFile.click();
+    };
     strip.querySelectorAll('.st-draft').forEach(t => {
       t.onclick = t.onkeydown = e => {
         if (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ') return;

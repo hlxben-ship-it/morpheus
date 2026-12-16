@@ -112,6 +112,27 @@ class OpenRouter(unittest.TestCase):
         self.assertIn("cut off", self.problem(reply=said(GOOD, finish_reason="length")))
         self.assertIn("not readable", self.problem(reply=b"oops"))
 
+    def test_a_training_round_is_read_and_checked_all_the_way_down(self):
+        import training
+        item = {"prompt": "a castle", "character": "", "probe": "", "loras": [{"id": "x", "strength": 1}]}
+        ask = lambda: chat_models.ask_openrouter(GROK, KEY, "hello", [], "system", training.BRAIN_SCHEMA, max_tokens=training.WRITER_TOKENS)
+        self.fake.reply = said({"prompts": [item], "note": ""})
+        self.assertEqual(ask()["prompts"], [item])
+        sent = self.fake.calls[-1][1]
+        rows = sent["response_format"]["json_schema"]["schema"]["properties"]["prompts"]["items"]
+        self.assertEqual((sent["max_tokens"], rows["additionalProperties"], rows["properties"]["loras"]["items"]["additionalProperties"]),
+                         (training.WRITER_TOKENS, False, False))
+        for bad in ({**item, "loras": [{"id": "x", "strength": "big"}]}, {**item, "loras": ["x"]}, {"prompt": "a castle"}, "a castle"):
+            with self.subTest(bad=bad), self.assertRaises(chat_models.ModelError):
+                self.fake.reply = said({"prompts": [bad], "note": ""})
+                ask()
+
+    def test_a_refusal_is_shown_in_the_models_own_words(self):
+        self.assertIn("I can't help with that", self.problem(reply=said("I can't help with that.")))
+        self.assertIn("declined: not this", self.problem(reply={"choices": [{"message": {"content": None, "refusal": "not this"}}]}))
+        self.assertIn("content filter", self.problem(reply=said("", finish_reason="content_filter")))
+        self.assertIn("wrote nothing", self.problem(reply=said("")))
+
     def test_a_fenced_answer_is_read(self):
         self.fake.reply = said("```json\n" + json.dumps(GOOD) + "\n```")
         self.assertEqual(self.ask(), GOOD)

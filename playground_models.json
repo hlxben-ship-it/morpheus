@@ -76,6 +76,23 @@
           ],
           "default": "4b_int8",
           "note": "Test: how well H3 follows the prompt. A change reloads the model; a missing encoder file is downloaded on first use."
+        },
+        {
+          "id": "decoder",
+          "label": "Decoder",
+          "type": "choice",
+          "choices": [
+            {
+              "id": "light",
+              "label": "Light (fast)"
+            },
+            {
+              "id": "original",
+              "label": "Original (fewer blocks)"
+            }
+          ],
+          "default": "original",
+          "note": "Light: decodes about twice as fast, but leaves square blocks in moving parts."
         }
       ]
     }

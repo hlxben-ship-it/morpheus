@@ -538,7 +538,7 @@ def clips(play_id: str | None = None) -> list:
         if meta is None or not mp4.is_file():
             continue
         thumb = js.with_name(js.stem + "_thumb.jpg")
-        label = " · ".join(str(x) for x in (name(meta.get("model")), f"{meta['duration']} s" if meta.get("duration") else None,
+        label = " · ".join(str(x) for x in (name(meta.get("model")) or (meta.get("imported") or {}).get("name"), f"{meta['duration']} s" if meta.get("duration") else None,
                                             name(meta.get("resolution"))) if x)
         out.append({"video": rel(mp4), "thumb": rel(thumb) if thumb.is_file() else "", "prompt": meta.get("prompt", ""),
                     "created": meta.get("created") or time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(mp4.stat().st_mtime)),
@@ -568,6 +568,53 @@ def delete_clip(req: dict) -> dict:
     mp4.with_name(f"{mp4.stem}_thumb.jpg").unlink(missing_ok=True)
     mp4.unlink()
     return {"ok": True}
+
+
+def probe(path: Path) -> dict:
+    """What ffprobe says about a foreign file: the first video and audio stream."""
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise ValueError("ffprobe is not on PATH.")
+    run = subprocess.run([ffprobe, "-v", "error", "-show_streams", "-of", "json", str(path)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        streams = json.loads(run.stdout or "{}").get("streams") or []
+    except ValueError:
+        streams = []
+    real = [s for s in streams if not (s.get("disposition") or {}).get("attached_pic")]  # cover art is no video
+    return {kind: next((s for s in real if s.get("codec_type") == kind), None) for kind in ("video", "audio")}
+
+
+def import_clip(play_id: str, source: Path, name: str) -> dict:
+    """A video from the disk becomes a shelf clip, so Upscale, Loop it, Cut and Remix work on it. H.264 yuv420p without
+    a rotation is only rewrapped; anything else (HEVC, 10 bit, a phone's rotated video) is encoded. The sound stays.
+    The meta has no model: such a clip has no settings to take."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise ValueError("ffmpeg is not on PATH.")
+    found = probe(source)
+    v, a = found["video"], found["audio"]
+    if not v:
+        raise ValueError("This file holds no video ffmpeg can read.")
+    turned = any(s.get("rotation") for s in v.get("side_data_list") or [])
+    plain = v.get("codec_name") == "h264" and v.get("pix_fmt") == "yuv420p" and not turned
+    video = ["-c:v", "copy"] if plain else ["-vf", "crop=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-crf", "16",
+                                              "-preset", "medium", "-pix_fmt", "yuv420p"]
+    sound = [] if not a else ["-c:a", "copy"] if a.get("codec_name") == "aac" else ["-c:a", "aac", "-b:a", "192k"]
+    clips_dir = folder(play_id) / "clips"
+    clips_dir.mkdir(parents=True, exist_ok=True)
+    tmp = clips_dir / f"import_{time.time_ns():x}.tmp.mp4"
+    try:
+        run = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(source), "-map", f"0:{v['index']}",
+                              *(["-map", f"0:{a['index']}"] if a else []), *video, *sound, "-movflags", "+faststart", str(tmp)],
+                             capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if run.returncode or not tmp.is_file():
+            raise ValueError(f"ffmpeg failed: {run.stderr.strip()[-300:]}")
+        name = " ".join(str(name or "").replace("\\", "/").split("/")[-1].split())[:80] or "video"
+        snap = {"format": CLIP_FORMAT, "playground": play_id, "prompt": "", "imported": {"name": name},
+                "duration": round(video_info(tmp)["seconds"], 1)}
+        return add_clip(play_id, tmp, snap)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def loop_clip(req: dict) -> dict:

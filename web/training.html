@@ -121,9 +121,10 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&l
 const api = async (path, body) => {
   const r = await fetch(path, body ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({ error:`HTTP ${r.status}` }));
-  if (j.error) throw new Error(j.error);
+  if (j.error && !(j.id && j.status)) throw new Error(j.error);  // a round carries its own error field: that is data to show, not a failed request
   return j;
 };
+const orKey = () => { try { return JSON.parse(localStorage.getItem('morpheus.orKey')) || ''; } catch { return ''; } };  // the app's one OpenRouter key, saved by Dreamforge / Cloud
 const store = { get:(k, d) => { try { return JSON.parse(localStorage.getItem('training.' + k)) ?? d; } catch { return d; } }, set:(k, v) => localStorage.setItem('training.' + k, JSON.stringify(v)) };
 let O = null, R = null, poll = null, err = '';
 const GOOD = new Set(['idea', 'look']);
@@ -145,13 +146,16 @@ function setup() {
   const moods = store.get('moods', []), size = store.get('size', O.size);
   const vs = O.scores, max = 10;
   const open = O.rounds.find(r => ['writing', 'rendering', 'rate', 'coaching'].includes(r.status));  // a round still open lower down (the user, 2026-12-14)
-  $('app').innerHTML = `${open ? `<a class="busy" href="#r/${open.id}">${open.status === 'rate' ? '★ A round is waiting for your rating' : open.status === 'coaching' ? '✦ Morpheus is studying a round' : '⟳ Training in progress'}<span>${esc(open.created)} · ${esc(open.moods.join(', ') || 'no mood')} → open</span></a>` : ''}
+  $('app').innerHTML = `${open ? `<a class="busy" href="#r/${open.id}">${open.status === 'rate' ? '★ A round is waiting for your rating' : open.status === 'coaching' ? (open.failed ? '⚠ The coach did not finish a round: open it and ask Morpheus again' : '✦ Morpheus is studying a round') : '⟳ Training in progress'}<span>${esc(open.created)} · ${esc(open.moods.join(', ') || 'no mood')} → open</span></a>` : ''}
     <h2 style="display:flex;align-items:center;gap:12px">Moods <button id="dice" title="Roll five moods: never solo and couple together; moods with few rated pictures come up more often" style="font-size:18px;padding:2px 10px;line-height:1.3">🎲</button></h2>
     <div class="moods">${O.moods.map(m => `<button class="mood" data-m="${m.id}" aria-pressed="${moods.includes(m.id)}" title="${esc(m.hint)}">${m.emoji} <b>${esc(m.label)}</b></button>`).join('')}</div>
     <h2>Style <span class="muted" style="font-size:13px;font-weight:400">one style LoRA on every picture of the round (optional)</span></h2>
     <div class="styles">${[{ id:'', name:'No style' }, ...(O.styles || [])].map(st => `<button class="style" data-st="${st.id}" aria-pressed="${(store.get('style', '') || '') === st.id}" title="${esc(st.name)}${st.strength ? ' · strength ' + st.strength : ''}">${st.picture ? `<img src="/api/loras/video/picture/${encodeURIComponent(st.id)}" alt="">` : '<span class="nopic">–</span>'}<b>${esc(st.name)}</b></button>`).join('')}</div>
     <div class="row" style="margin-top:14px"><span class="muted">Pictures per round</span><span class="seg row">${[5, 10, 15].map(n => `<button data-n="${n}" aria-pressed="${n === size}">${n}</button>`).join('')}</span>
+      <label class="muted" for="writer" style="margin-left:14px">Prompt writer</label>
+      <select id="writer" style="padding:8px 10px;border-radius:8px;background:#1b1430;color:var(--text);border:1px solid rgba(138,108,216,.45);font:inherit">${[['claude', 'Claude (your login)'], ['openrouter', 'OpenRouter (real credit)']].map(([via, name]) => `<optgroup label="${name}">${(O.writers || []).filter(w => w.via === via).map(w => `<option value="${esc(w.id)}">${esc(w.label)}${w.price ? ' · ' + esc(w.price) : ''}</option>`).join('')}</optgroup>`).join('')}</select>
       <button class="go" id="start">Start round</button></div>
+    <p class="muted" id="wnote" style="margin:8px 0 0"></p>
     <p class="err" id="err">${esc(err)}</p>
     <div class="row" style="gap:28px;align-items:flex-start">
       <div style="flex:1;min-width:320px">
@@ -188,9 +192,14 @@ function setup() {
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const o = O.overused.filter((_, i) => i !== +b.dataset.del); await api('/api/training/overused', { overused:o }); O.overused = o; setup(); });
   $('clearp') && ($('clearp').onclick = async () => { await api('/api/training/overused', { clear_probes:true }); O.probes = []; setup(); });
   document.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => { try { const r = await api('/api/training/rollback', { version:+b.dataset.restore }); O.version = r.version; $('ver').textContent = 'Guide v' + r.version; setup(); } catch (e) { $('err').textContent = e.message; } });
+  const W = () => (O.writers || []).find(w => w.id === $('writer').value) || { id:'sonnet', via:'claude' };
+  const wnote = () => { const w = W(), or = w.via === 'openrouter'; $('wnote').textContent = !or ? '' : orKey() ? `${w.label} spends real OpenRouter credit: ${w.price} per 1M tokens in / out, one call per round. The moods, guide, LoRA list and recent prompts go to OpenRouter.`
+    : `${w.label} needs your OpenRouter key. Log in once under Dreamforge (Key) or Cloud, then come back.`; };
+  if ((O.writers || []).some(w => w.id === store.get('writer', 'sonnet'))) $('writer').value = store.get('writer', 'sonnet');
+  $('writer').onchange = () => { store.set('writer', $('writer').value); wnote(); }; wnote();
   $('start').onclick = async () => {
     $('start').disabled = true; err = '';
-    try { const r = await api('/api/training/start', { moods:store.get('moods', []), n:store.get('size', O.size), style:(O.styles || []).some(x => x.id === store.get('style', '')) ? store.get('style', '') : '' }); location.hash = 'r/' + r.id; }
+    try { const r = await api('/api/training/start', { moods:store.get('moods', []), n:store.get('size', O.size), style:(O.styles || []).some(x => x.id === store.get('style', '')) ? store.get('style', '') : '', writer:W().id, key:W().via === 'openrouter' ? orKey() : undefined }); location.hash = 'r/' + r.id; }
     catch (e) { err = e.message; $('err').textContent = e.message; $('start').disabled = false; }
   };
 }
@@ -247,15 +256,21 @@ function paint() {
     coached:'Morpheus has answered.', error:'' }[R.status] || R.status;
   const keep = document.activeElement?.dataset?.c != null ? { i:document.activeElement.dataset.c, v:document.activeElement.value, s:document.activeElement.selectionStart } : null;
   $('app').innerHTML = `
-    <div class="status"><span class="pill">${esc(R.created)}</span><span class="pill">Guide v${R.version}</span><span class="pill">${esc(R.moods.join(' · ') || 'no mood')}</span>
+    <div class="status"><span class="pill">${esc(R.created)}</span><span class="pill">Guide v${R.version}</span>${R.writer ? `<span class="pill" title="Prompt writer">✍ ${esc(R.writer.label)}</span>` : ''}<span class="pill">${esc(R.moods.join(' · ') || 'no mood')}</span>
       <span>${esc(head)}</span>${['writing', 'rendering'].includes(R.status) ? `<span class="pbar"><i style="width:${pct}%"></i></span><button id="stop">Stop</button>` : ''}</div>
-    ${R.error ? `<p class="err">${esc(R.error)}${R.status === 'coaching' ? ' <button id="recoach">Ask Morpheus again</button>' : ''}</p>` : ''}
+    ${R.error && R.status === 'coaching' ? `<div class="box" style="margin:0 0 16px"><b>The coach has not answered this round yet. Your ratings are safe.</b>
+      <div class="row" style="margin:12px 0"><button class="go" id="recoach">Ask ${esc(R.writer?.label || 'Claude Sonnet')} now</button>${R.writer?.id?.includes('/') ? '<span class="muted">Spends real OpenRouter credit, one call.</span>' : ''}</div>
+      <p class="err" id="coacherr" style="margin:0"></p>
+      <details><summary class="muted" style="cursor:pointer">What went wrong last time</summary><p class="muted" style="white-space:pre-wrap">${esc(R.error)}</p></details></div>`
+      : R.error ? `<p class="err">${esc(R.error)}</p>` : ''}
+    ${R.note ? `<p class="box" style="white-space:pre-wrap"><b>The model says:</b> ${esc(R.note)}</p>` : ''}
+    ${R.answer ? `<details class="box" style="margin:0 0 14px" ${R.status === 'error' ? 'open' : ''}><summary style="cursor:pointer">Raw answer of the model</summary><pre style="white-space:pre-wrap;max-height:40vh;overflow:auto;font-size:12.5px">${esc(R.answer)}</pre></details>` : ''}
     ${['coaching', 'coached'].includes(R.status) && !R.error && !R.cleared ? stageView() : ''}
     ${R.coach ? `<div class="${reveal ? 'rise' : ''}">${coachView(R.coach)}</div>` : ''}
     ${R.status === 'coaching' && !R.error ? '' : `${R.status === 'coached' ? '<h2>Your ratings</h2>' : ''}<div class="grid">${R.items.map((it, i) => card(it, i)).join('')}</div>`}
     ${['rate', 'rendering'].includes(R.status) ? `<div class="send"><div class="chips"><button data-rc="samey" aria-pressed="${R.round_chips.includes('samey')}" title="The whole round felt samey: the brain must get more inventive">Whole round too samey</button></div>
       <textarea id="rcomment" placeholder="About the whole round (optional)">${esc(R.round_comment)}</textarea>
-      <span class="muted" id="left"></span><button class="go" id="coach">Send to Morpheus</button></div>` : ''}
+      <span class="muted" id="left"></span><button class="go" id="coach">Send to Morpheus</button>${R.writer?.id?.includes('/') ? `<span class="muted">Coach: ${esc(R.writer.label)}, the round's writer. Spends real OpenRouter credit; up to 6 of the pictures go to OpenRouter.</span>` : ''}</div>` : ''}
 `;
   reveal = false;
   if (R.status === 'coaching' && !R.error) spin(); else clearInterval(carT);
@@ -320,9 +335,9 @@ function wire() {
   $('rcomment') && ($('rcomment').onchange = () => { R.round_comment = $('rcomment').value; rs(); });
   $('stop') && ($('stop').onclick = () => api('/api/training/stop', { id:R.id }).catch(alertErr));
   const coach = async () => { try { if ($('rcomment')) { R.round_comment = $('rcomment').value; await rs(); } if (scrollY > 0) { scrollTo({ top:0, behavior:'smooth' }); await new Promise(r => { const t0 = Date.now(), w = () => scrollY <= 1 || Date.now() - t0 > 900 ? r() : requestAnimationFrame(w); w(); }); }  // snap up first so the fold plays in view
-    const folded = foldCards(); await new Promise(r => setTimeout(r, 300)); await api('/api/training/coach', { id:R.id }); coachT0 = Date.now(); await folded; loadRound(R.id); } catch (e) { paint(); alertErr(e); } };
+    const folded = foldCards(); await new Promise(r => setTimeout(r, 300)); await api('/api/training/coach', { id:R.id, key:R.writer?.id?.includes('/') ? orKey() : undefined }); coachT0 = Date.now(); await folded; loadRound(R.id); } catch (e) { paint(); if ($('coacherr')) $('coacherr').textContent = e.message; else alertErr(e); } };  // a refused retry stays readable
   $('coach') && ($('coach').onclick = () => { $('coach').disabled = true; coach(); });
-  $('recoach') && ($('recoach').onclick = coach);
+  $('recoach') && ($('recoach').onclick = () => { $('recoach').disabled = true; $('recoach').textContent = 'Sending …'; coach(); });
   const decide = async (k, accept) => { try { R = { ...await api('/api/training/decide', { id:R.id, k, accept, comment:document.querySelector(`[data-ec="${k}"]`)?.value || '' }), progress:R.progress };
     O = await api('/api/training/state'); $('ver').textContent = 'Guide v' + O.version; paint(); } catch (e) { alertErr(e); } };
   document.querySelectorAll('[data-acc]').forEach(b => b.onclick = () => decide(+b.dataset.acc, true));
