@@ -111,6 +111,43 @@ class Life(unittest.TestCase):
         self.assertIn("MOVEMENT IS SLOW", mansion.life_brief({**base, "pace": "slow"})[0])
         self.assertNotIn("WISH", mansion.life_brief(base)[1])
 
+    # --- the picture at the start, in the middle or at the end ---
+    def test_picture_position(self):
+        base, pic = {"id": "mely", "file": "20261212_100000_7.png", "prompt": "<Picture 1> She sits up.", "loop": True}, str(self.g / "20261212_100000_7.png")
+        s = mansion.life_settings(mansion.life_snapshot({**base, "at": "end"}))
+        self.assertEqual((s["image_prompt_type"], s["image_end"], s["image_refs"], s["video_prompt_type"]), ("E", pic, [pic], "I"))
+        self.assertNotIn("image_start", s)
+        self.assertTrue(s["prompt"].startswith("At the end of the target video, Picture 1"))
+        snap = mansion.life_snapshot({**base, "at": "middle", "seconds": 3})
+        s = mansion.life_settings(snap)
+        self.assertEqual((snap["loop"], snap["at"], s["video_length"]), (False, "middle", 73))
+        self.assertEqual((s["image_prompt_type"], s["image_refs"], s["video_prompt_type"], s["frames_positions"]), ("", [pic, pic], "FI", "37"))
+        self.assertIn("at 1.50 seconds into the target video, Picture 1", s["prompt"])
+        self.assertIn("LAST frame", mansion.life_brief({**base, "at": "end"})[0])
+        mid = mansion.life_brief({**base, "at": "middle"})[0]
+        self.assertIn("exact MIDDLE", mid)
+        self.assertNotIn("simply comes to life", mid)
+        self.assertNotIn("seamless LOOP", mansion.life_brief({**base, "at": "middle"})[0])
+        start = mansion.life_brief(base)[0]
+        self.assertTrue("first frame of the clip" in start and "seamless LOOP" in start)
+        with self.assertRaises(ValueError):
+            mansion.life_snapshot({**base, "at": "nowhere"})
+
+    def test_writer_parts_always_name_the_picture_moment(self):
+        parts = {"before": "The woman from <Picture 1> starts standing. She sits down.", "after": "Without stopping, she leans back.", "ambience": "Candles flicker. Quiet room tone.", "refused": ""}
+        for kw in ({}, {"writer": "x-ai/grok-4.3", "key": "k"}):
+            out, claude, router = self.ask("mansion_life_prompt", parts, at="middle", loop=True, **kw)
+            p = out["prompt"]
+            self.assertTrue(p.index("sits down.") < p.index("Halfway through the clip") < p.index("exactly as in <Picture 1>") < p.index("Without stopping"))
+            self.assertFalse(out["loop"])
+        self.assertEqual(set(router[0][4]["required"]), {"before", "after", "ambience", "refused"})
+        p = self.ask("mansion_life_prompt", parts, at="end")[0]["prompt"]
+        self.assertTrue("At the very end of the clip" in p and "Without stopping" not in p)
+        with self.assertRaisesRegex(ValueError, "no prompt"):
+            self.ask("mansion_life_prompt", {**parts, "after": ""}, at="middle")
+        with self.assertRaisesRegex(ValueError, "rather not"):
+            self.ask("mansion_life_prompt", {"refused": "rather not"}, at="end")
+
     # --- upscale a clip to 2K / 4K ---
     def test_upscale_makes_a_new_clip_and_keeps_the_original(self):
         (self.g / "c_7.mp4").write_bytes(b"x")

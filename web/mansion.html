@@ -48,6 +48,9 @@
   .peek .cap small { color:var(--muted); font-size:11px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .peek:hover, .peek:focus-visible { z-index:6; transform:scale(1.04); border-color:var(--accent); box-shadow:0 0 34px var(--glow); }
   .peek .tag { position:absolute; top:7px; left:7px; font:400 10px/1 var(--px); letter-spacing:.08em; padding:4px 7px; border-radius:999px; background:var(--accent); color:#fff; }
+  .peek .rec { position:absolute; top:7px; right:7px; display:flex; align-items:center; gap:5px; padding:4px 6px; border-radius:999px; background:rgba(0,0,0,.65); color:#fff; font:400 10px/1 var(--px); }  /* something renders or waits for her */
+  .peek .rec[hidden] { display:none; } .peek .rec i { width:10px; height:10px; border-radius:50%; background:#ff3b4e; box-shadow:0 0 8px #ff3b4e; animation:rec 1.2s ease-in-out infinite; }
+  @keyframes rec { 50% { opacity:.3; } } @media (prefers-reduced-motion: reduce) { .peek .rec i { animation:none; } }
   .peek.more { display:grid; place-items:center; min-height:240px; border-style:dashed; color:var(--accent); font:400 13px/1.4 var(--px); letter-spacing:.08em; text-align:center; background:transparent; }
   /* import / edit form */
   .form { display:grid; gap:12px; max-width:720px; }
@@ -115,6 +118,21 @@
   .strip .thumb:hover .bin, .strip .bin:focus-visible, .strip .bin.armed { opacity:1; }
   .strip .bin.armed { background:#d62f55; border-color:#ff9aa8; width:auto; padding:0 7px; font-size:11px; gap:4px; grid-auto-flow:column; }
   @media (hover:none) { .strip .bin { opacity:.85; } }
+  /* crown (Glia seed hall_of_fame): on the large picture only (the user: the gallery keeps just the bin); gold = in the Hall of Fame */
+  .crown { position:absolute; z-index:3; top:10px; right:10px; width:38px; height:38px; padding:0; display:grid; place-items:center; border-radius:10px;
+    background:rgba(0,0,0,.65); border:1px solid var(--line); color:#fff; opacity:0; transition:opacity .15s, color .15s, box-shadow .15s; }
+  .crown svg { width:22px; height:22px; }
+  .big:hover .crown, .crown:focus-visible, .crown.on { opacity:1; } .crown:hover { color:#ffd75e; border-color:#ffd75e; }
+  .crown.on { color:#ffd75e; border-color:#ffb52e; box-shadow:0 0 10px rgba(255,181,46,.5); } .crown.on svg path:first-child { fill:rgba(255,205,80,.45); }
+  @media (hover:none) { .crown { opacity:.85; } }
+  .peek.hall { border-color:#b98a2e; } .peek.hall .tag { background:#ffcf57; color:#2a1c00; } .peek.hall .cap b { color:#ffd75e; } .peek.hall .blank { color:#ffd75e; }
+  .peek.hall:hover, .peek.hall:focus-visible { border-color:#ffd75e; box-shadow:0 0 34px rgba(255,190,70,.4); }
+  .hallgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px, 1fr)); gap:12px; }
+  .hallgrid button { position:relative; padding:0; border-radius:12px; overflow:hidden; aspect-ratio:2/3; } .hallgrid img, .hallgrid video { width:100%; height:100%; object-fit:cover; display:block; }
+  .hallgrid small { position:absolute; left:0; right:0; bottom:0; padding:22px 10px 8px; text-align:left; font-size:12px; color:#fff; background:linear-gradient(transparent, rgba(0,0,0,.75)); }
+  .hallgrid .play { position:absolute; top:8px; left:8px; width:26px; height:26px; display:grid; place-items:center; border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:11px; }
+  .hallgrid button:hover, .hallgrid button:focus-visible { border-color:#ffd75e; box-shadow:0 0 22px rgba(255,190,70,.35); }
+  .hallbox { grid-template-rows:minmax(0,1fr) auto; gap:10px; padding:14px; } .hallbox img, .hallbox video { max-width:96vw; max-height:100%; min-height:0; } .hallbox .row { align-items:center; flex-wrap:wrap; justify-content:center; }
   .strip img { width:100%; height:100%; object-fit:cover; display:block; }
   .ratios { display:grid; grid-template-columns:repeat(auto-fill, minmax(76px, 1fr)); gap:6px; } .ratio { display:flex; justify-content:flex-end; min-height:58px; flex-direction:column; align-items:center; gap:4px; padding:7px 6px 5px; background:transparent; border-radius:10px; }
   .ratio i { display:block; border:2px solid var(--muted); border-radius:2px; } .ratio span { font-size:10.5px; }
@@ -233,6 +251,7 @@
   dialog.life::backdrop { background:rgba(5,3,12,.8); } dialog.life h2 { margin:0 0 4px; font-size:15px; color:var(--accent); }
   dialog.life .src { display:flex; gap:12px; align-items:flex-start; margin:10px 0; } dialog.life .src img { width:84px; border-radius:8px; border:1px solid var(--line); }
   dialog.life textarea { min-height:150px; } dialog.life textarea.short { min-height:58px; }
+  .ats { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; } .ats [aria-checked=true] { background:var(--accent); color:#fff; } dialog.life label[hidden] { display:none; }
   .pace { margin-bottom:10px; } .pace input { width:100%; padding:0; border:0; accent-color:var(--accent); } .pace .ticks { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
   .lpt { margin:4px 0 0; font-size:12px; color:var(--muted); white-space:pre-wrap; }
   .ss-x, .ss-hint { position:absolute; z-index:2; opacity:0; transition:opacity .4s; }
@@ -241,6 +260,7 @@
   .ss-hint { left:0; right:0; bottom:14px; text-align:center; color:var(--muted); font-size:12px; pointer-events:none; }
 </style>
 <script src="/rocket.js"></script>
+<script src="/crown.js"></script>
 </head>
 <body>
 <div class="wrap" id="app"></div>
@@ -255,12 +275,12 @@ const api = async (path, body) => {
 };
 // shelf tile hover: a slideshow of her portrait pictures and clips, cross-faded (the user, 2026-12-14)
 const SLIDE_MS = 3000, CLIP_MS = 6000;  // a picture 3 s, a clip 6 s (the user, 2026-12-14)
-function tileShow(a) {
-  const c = S.chars.find(x => x.id === a.dataset.cid), pv = a.querySelector('.pv');
-  if (!c || !(c.deck || []).length || !pv) return;
+function tileShow(a, deck) {  // deck: urls
+  const pv = a.querySelector('.pv');
+  if (!deck.length || !pv) return;
   let t = null, k = 0;
   const show = () => {
-    const f = c.deck[k++ % c.deck.length], url = pic(c.id, 'gallery/' + f);
+    const f = deck[k++ % deck.length], url = f;
     const el = f.endsWith('.mp4') ? Object.assign(document.createElement('video'), { src:url, muted:true, loop:true, autoplay:true, playsInline:true }) : Object.assign(document.createElement('img'), { src:url, alt:'' });
     el.className = 'slide'; pv.append(el);
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
@@ -338,11 +358,12 @@ function openPick(f, i) {
 
 async function route() {
   const h = location.hash.slice(1);
-  document.body.classList.remove('usepage'); autoStop();
+  document.body.classList.remove('usepage'); autoStop(); document.querySelector('.hallbox')?.bye();
   try {
     const st = await api('/api/mansion/state');
-    S.models = st.models; S.def = st.default_model; S.chars = st.characters; S.moods = st.moods || []; if (!S.writers) S.writers = (await api('/api/writers').catch(() => ({}))).writers;
+    S.models = st.models; S.def = st.default_model; S.chars = st.characters; S.hall = st.hall || []; S.hallDeck = st.hall_deck || []; S.moods = st.moods || []; if (!S.writers) S.writers = (await api('/api/writers').catch(() => ({}))).writers;
     if (h === 'import') return importView();
+    if (h === 'hall') return hallView();
     if (h.startsWith('edit/')) return editView(decodeURIComponent(h.slice(5)));
     if (h.startsWith('auto/')) { const [cid, run] = h.slice(5).split('/').map(decodeURIComponent); return autoView(cid, run); }
     if (h.startsWith('c/')) return useView(decodeURIComponent(h.slice(2)));
@@ -354,24 +375,71 @@ window.addEventListener('hashchange', route);
 function postPath() {
   if (parent === window) return;
   const h = location.hash.slice(1);
-  const path = h === 'import' ? '/mansion/import' : h.startsWith('auto/') ? '/mansion/' + h.slice(5).replace('/', '/auto/') : h.startsWith('c/') ? '/mansion/' + h.slice(2)
+  const path = h === 'import' || h === 'hall' ? '/mansion/' + h : h.startsWith('auto/') ? '/mansion/' + h.slice(5).replace('/', '/auto/') : h.startsWith('c/') ? '/mansion/' + h.slice(2)
     : h.startsWith('edit/') ? '/mansion/' + h.slice(5) + '/edit' : '/mansion/';  // not /mansion: that is the bare inner page
   parent.postMessage({ mansionPath:path }, location.origin);
 }
 window.addEventListener('hashchange', postPath);
 const bar = (title, back = true, acts = '') => `<div class="bar">${back ? '<a href="#">← Mansion</a>' : ''}<h1>${esc(title)}</h1>${acts ? `<div class="acts">${acts}</div>` : ''}</div>`;
 
+// ---------- Hall of Fame (Glia seed hall_of_fame): every crowned picture and clip, newest crown first ----------
+const hallUrl = m => pic(m.id, 'gallery/' + m.file);
+const hallStill = m => m.kind !== 'clip' ? `<img loading="lazy" src="${hallUrl(m)}" alt="">` : m.thumb ? `<img loading="lazy" src="${pic(m.id, 'gallery/' + m.thumb)}" alt="">` : `<video src="${hallUrl(m)}#t=0.5" muted preload="metadata"></video>`;
+function hallTile() {  // the first resident on the shelf: a random crowned picture, the slideshow on hover
+  const pics = S.hall.filter(m => m.kind !== 'clip'), pool = pics.length ? pics : S.hall, m = pool[Math.random() * pool.length | 0];
+  return `<a class="peek hall" href="#hall" id="halltile"><span class="pv">${m ? hallStill(m) : `<span class="blank">${crownIcon(64)}</span>`}</span>${m ? `<span class="tag">${S.hall.length}</span>` : ''}
+      <span class="cap"><b>Hall of Fame</b><small>${m ? 'Everything you crowned' : 'Crown a picture or clip and it shows here'}</small></span></a>`;
+}
+function hallView() {
+  $('app').innerHTML = `${bar('HALL OF FAME', true, `<button id="fap" ${S.hall.length ? '' : 'disabled'} title="Fullscreen slideshow over everything you crowned, shuffled. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button>`)}
+    ${S.hall.length ? `<div class="hallgrid">${S.hall.map((m, i) => `<button data-h="${i}" aria-label="${esc(m.name)}, ${m.kind}">${hallStill(m)}${m.kind === 'clip' ? '<span class="play">▶</span>' : ''}<small>${esc(m.name)}</small></button>`).join('')}</div>`
+      : '<p class="muted">Nothing crowned yet. Open a resident, hover the large picture or clip and click the crown at its top right.</p>'}`;
+  $('fap').onclick = () => slideshow('', S.hall.map(hallUrl));
+  document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hallOpen(+b.dataset.h));
+}
+function hallOpen(i) {  // large; the button carries on at the resident's page
+  const box = document.createElement('div'); box.className = 'box hallbox'; document.body.append(box);
+  const bye = () => { box.remove(); document.removeEventListener('keydown', key, true); };
+  const key = e => { if (e.key === 'Escape') bye(); else if (e.key === 'ArrowRight') paint(i + 1); else if (e.key === 'ArrowLeft') paint(i - 1); else return; e.preventDefault(); };
+  const paint = k => {
+    i = (k + S.hall.length) % S.hall.length; const m = S.hall[i], clip = m.kind === 'clip';
+    box.innerHTML = `${clip ? `<video src="${hallUrl(m)}" controls autoplay loop muted playsinline></video>` : `<img src="${hallUrl(m)}" alt="">`}
+      <div class="row"><b>${esc(m.name)}</b><button class="go" data-go ${clip && !m.reprompt ? 'disabled title="The picture this clip started from was deleted"' : ''}>${clip ? 'Reprompt' : 'Use these settings'}</button><button data-x>Close</button></div>`;
+    box.querySelector('[data-go]').onclick = () => { S.viewing = m.file; S.fromHall = { cid:m.id, file:m.file }; location.hash = 'c/' + encodeURIComponent(m.id); };
+  };
+  box.bye = bye; box.onclick = e => { if (e.target === box || e.target.closest('[data-x]')) bye(); };
+  document.addEventListener('keydown', key, true); paint(i);
+}
+const crownBtn = g => `<button type="button" class="crown${g.crowned ? ' on' : ''}" data-crown="${esc(g.file)}" aria-pressed="${!!g.crowned}" aria-label="Crown for the Hall of Fame" title="${g.crowned ? 'In the Hall of Fame. Click to take the crown away' : 'Crown it: into the Hall of Fame'}">${crownIcon()}</button>`;
+function wireCrowns(cid) {  // painted in place, not through useView: a playing clip keeps playing
+  document.querySelectorAll('[data-crown]').forEach(b => b.onclick = async e => {
+    e.stopPropagation();
+    const g = S.gallery.find(x => x.file === b.dataset.crown); if (!g || g.crowning) return;
+    const on = !g.crowned; g.crowning = true; if (on) crownBurst(b);
+    try { g.crowned = (await api('/api/mansion/crown', { id:cid, file:g.file, on })).crowned; } catch (err) { if ($('err')) $('err').textContent = err.message; }
+    g.crowning = false;
+    document.querySelectorAll('[data-crown]').forEach(x => { if (x.dataset.crown !== g.file) return; x.classList.toggle('on', !!g.crowned); x.setAttribute('aria-pressed', !!g.crowned);
+      x.title = g.crowned ? 'In the Hall of Fame. Click to take the crown away' : 'Crown it: into the Hall of Fame'; });
+  });
+}
+
 // ---------- start page: the shelf ----------
+function paintRecs() {  // the red record dot on a resident's tile: her pictures, clips and upscales that render or wait; a number from 2 on
+  document.querySelectorAll('.peek[data-cid]').forEach(a => { const n = lifeJobs(a.dataset.cid).length + (S.job?.cid === a.dataset.cid ? 1 : 0), b = a.querySelector('.rec');
+    b.hidden = !n; b.title = `${n} rendering or queued`; const h = `<i></i>${n > 1 ? n : ''}`; if (b.innerHTML !== h) b.innerHTML = h; });
+}
 function home() {
   const total = S.chars.reduce((n, c) => n + (c.count || 0), 0);
   $('app').innerHTML = `${bar('MANSION', false, `<button id="fap" ${total ? '' : 'disabled'} title="Fullscreen slideshow over every resident's gallery, shuffled. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button>`)}
     <div class="shelf-head"><h2>Residents</h2><span class="muted">Krea 2 character LoRAs · ${S.chars.length}</span></div>
-    <div class="shelfgrid">${S.chars.map(c => `<a class="peek" href="#c/${encodeURIComponent(c.id)}" data-cid="${esc(c.id)}">
+    <div class="shelfgrid">${hallTile()}${S.chars.map(c => `<a class="peek" href="#c/${encodeURIComponent(c.id)}" data-cid="${esc(c.id)}">
       <span class="pv">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : c.latest ? `<img src="${pic(c.id, 'gallery/' + c.latest)}" alt="">` : `<span class="blank">${esc(c.name[0] || '?')}</span>`}</span>
-      ${c.count ? `<span class="tag">${c.count}</span>` : ''}
+      ${c.count ? `<span class="tag">${c.count}</span>` : ''}<span class="rec" hidden></span>
       <span class="cap"><b>${esc(c.name)}</b><small>${esc(c.triggers.join(', ') || host(c.source))}</small></span></a>`).join('')}
       <a class="peek more" href="#import">+ Import LoRA</a></div>`;
-  document.querySelectorAll('.peek[data-cid]').forEach(tileShow);
+  document.querySelectorAll('.peek[data-cid]').forEach(a => { const c = S.chars.find(x => x.id === a.dataset.cid); tileShow(a, (c?.deck || []).map(f => pic(c.id, 'gallery/' + f))); });
+  paintRecs();
+  tileShow($('halltile'), S.hallDeck.map(f => { const [cid, file] = f.split('/'); return pic(cid, 'gallery/' + file); }));
   $('fap').onclick = async () => {  // every resident's gallery, one pool
     $('fap').disabled = true; $('fap').textContent = 'Loading …';
     try {
@@ -600,7 +668,7 @@ async function useView(cid) {
     <div class="row"><button class="go" id="r" style="flex:1"></button><button id="stop" hidden>Stop</button></div>
     <p class="err" id="err"></p>
   </div>
-  <div class="viewer"><div class="big" id="big">${S.viewing === '__live' ? '<span class="ph">Starting …</span>' : shown?.kind === 'clip' ? `<video id="bigvid" src="${pic(c.id, 'gallery/' + shown.file)}" controls autoplay loop muted playsinline></video>` : shown ? `<img id="bigimg" src="${pic(c.id, 'gallery/' + shown.file)}" alt="">` : `<span class="ph">No pictures yet<small>Write a prompt and press Render: the picture forms here.</small></span>`}</div>
+  <div class="viewer"><div class="big" id="big">${S.viewing === '__live' ? '<span class="ph">Starting …</span>' : shown?.kind === 'clip' ? `<video id="bigvid" src="${pic(c.id, 'gallery/' + shown.file)}" controls autoplay loop muted playsinline></video>` : shown ? `<img id="bigimg" src="${pic(c.id, 'gallery/' + shown.file)}" alt="">` : `<span class="ph">No pictures yet<small>Write a prompt and press Render: the picture forms here.</small></span>`}${shown && S.viewing !== '__live' ? crownBtn(shown) : ''}</div>
     <div class="meta" id="meta">${shown ? metaLine(shown) : ''}</div>
   </div>
   <div class="gal"><div class="shelf-head"><h2>Gallery</h2><span class="muted">${S.gallery.length}</span></div>
@@ -649,10 +717,12 @@ async function useView(cid) {
   });
   if ($('bigvid')) seamless($('bigvid'), shown?.loop);
   if ($('bigimg')) $('bigimg').onclick = () => { const d = document.createElement('div'); d.className = 'box'; d.innerHTML = `<img src="${$('bigimg').src}" alt="">`; d.onclick = () => d.remove(); document.body.append(d); };
-  wireMeta(shown);
+  wireMeta(shown); wireCrowns(c.id);
   $('r').onclick = render;
   $('stop').onclick = () => S.job && api('/api/mansion/stop', { job:S.job.id }).catch(() => {});
   paintJob(S.job && S.lastJ);  // the last progress at once, not a blank tile until the next poll
+  const fh = S.fromHall; S.fromHall = null;  // came from the Hall's large view: carry out what was clicked there, once
+  if (fh?.cid === c.id && shown?.file === fh.file) (shown.kind === 'clip' ? $('reprompt') : $('reuse')).click();
 }
 // the browser's own loop stalls at the end (it seeks back after "ended"): jump back a frame early instead. A loop clip's last frame is
 // its first again, so it restarts at frame 2 and that frame does not show twice (the user, 2026-12-12)
@@ -688,7 +758,7 @@ async function upscale(g, b) {
   catch (e) { $('err').textContent = e.message; b.disabled = false; }
 }
 const lifeSource = g => S.gallery.find(x => x.file === g.source && x.kind !== 'clip');  // the picture a clip started from
-const metaLine = g => g.kind === 'clip' ? `<span>${esc(g.model.label)}</span><span>${esc(g.upscale?.to || g.resolution?.target || '')} ${esc(g.aspect || '')}</span><span>${g.duration} s${g.loop ? ' · loop' : ''}${g.pace ? ` · ${esc(g.pace)}` : ''}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}<span>seed ${g.seed}</span>${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s render</span>` : ''}
+const metaLine = g => g.kind === 'clip' ? `<span>${esc(g.model.label)}</span><span>${esc(g.upscale?.to || g.resolution?.target || '')} ${esc(g.aspect || '')}</span><span>${g.duration} s${g.loop ? ' · loop' : ''}${g.pace ? ` · ${esc(g.pace)}` : ''}${g.at && g.at !== 'start' ? ` · picture at the ${esc(g.at)}` : ''}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}<span>seed ${g.seed}</span>${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s render</span>` : ''}
   <button id="lprompt" style="padding:2px 8px;font-size:12px" aria-expanded="false">Prompt</button><button id="reprompt" style="padding:2px 8px;font-size:12px" ${lifeSource(g) ? 'title="Open this clip\'s prompt and LoRAs, change them and render a new clip"' : 'disabled title="The picture this clip started from was deleted"'}>Reprompt</button>${g.upscale ? '' : Object.keys(UPS).map(to => `<button data-up="${to}" style="padding:2px 8px;font-size:12px" title="${upTip(g, to)}" ${upBusy(g, to) ? 'disabled' : ''}>Upscale to ${to}</button>`).join('')}<button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button><p class="lpt" id="lpt" hidden>${esc(g.prompt)}</p>`
   : `<span>${esc(g.model.label)}</span><span>${esc(g.size)}</span><span>seed ${g.seed}</span><span>strength ${g.strength}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s</span>` : ''}
   <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="life" style="padding:2px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="The brain looks at this picture and writes what happens next; you check the prompt, then a 5 s H3 clip renders">${CLAP}Bring to life</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
@@ -985,14 +1055,17 @@ async function lifePoll() {
     if (st.state === 'error' && !j.stopping && S.c?.id === j.cid) S.lifeErr = st.error;
   }
   if (changed && S.c && location.hash.startsWith('#c/')) { await useView(S.c.id); if (S.lifeErr) { $('err').textContent = S.lifeErr; S.lifeErr = null; } }
+  paintRecs();
   if (S.life.length) S.lifeTimer = setTimeout(lifePoll, 1500);
 }
+const ATS = [['start', 'Start', 'the clip begins on this picture'], ['middle', 'Middle', 'the clip leads up to this picture and carries on'], ['end', 'End', 'the clip ends on this picture']];
 const PACES = [['slow', 'Slow', 'subtle movement'], ['medium', 'Medium', 'normal movement'], ['fast', 'Fast', 'fast, strong movement']];
 function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, LoRAs), then the writer runs, then the clip; clip = Reprompt: everything filled in from that clip, no writer call
   const c = S.c, f = { loras:[{ id:'', strength:1 }, { id:'', strength:1 }], box:'lifexl', life:true };
   let dlg = $('lifedlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'lifedlg'; dlg.className = 'life'; document.body.append(dlg); }
-  dlg.innerHTML = `<h2>${CLAP} Bring to life</h2><p class="muted" style="margin:0">H3 10Eros · 720p · 5 s · 8 steps (~7 min) · this picture is the first frame and the reference</p>
+  dlg.innerHTML = `<h2>${CLAP} Bring to life</h2><p class="muted" style="margin:0">H3 10Eros · 720p · 5 s · 8 steps (~7 min) </p>
+    <div style="margin-top:8px"><span class="lbl">This picture is the <span class="muted" id="lifeatt"></span></span><div class="ats" role="radiogroup" aria-label="Where this picture sits in the clip">${ATS.map(a => `<button type="button" role="radio" data-at="${a[0]}">${a[1]}</button>`).join('')}</div></div>
     <div class="src"><img src="${pic(c.id, 'gallery/' + g.file)}" alt=""><div style="flex:1"><label for="lifewish">What do you wish for? <span class="muted">(optional, a few words)</span></label>
     <textarea id="lifewish" class="short" rows="2" maxlength="500" placeholder="e.g. she looks up and smiles"></textarea></div></div>
     <div class="pace"><label for="lifepace">Pace <span class="muted" id="lifepacet"></span></label><input type="range" id="lifepace" min="0" max="2" step="1" value="1"><div class="ticks" aria-hidden="true">${PACES.map(p => `<span>${p[1]}</span>`).join('')}</div></div>
@@ -1002,25 +1075,28 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
     <div id="lifeout" hidden><label for="lifep">What happens next <span class="muted">(edit freely)</span></label><textarea id="lifep" rows="7"></textarea></div>
     <p class="muted" id="lifenote" style="margin:4px 0 0"></p><p class="err" id="liferr"></p><div class="row"><button class="go" id="lifere" style="flex:1">Write prompt</button><button class="go" id="lifego" style="flex:1" hidden>Render clip</button><button id="lifeno">Cancel</button></div>`;
   let force = false, refusedLoop = false, written = false;  // force: Loop ticked again after the brain turned it down, the user insists
+  let at = ATS.some(a => a[0] === clip?.at) ? clip.at : 'start';
+  const paintAt = () => { $('lifeatt').textContent = `(${ATS.find(a => a[0] === at)[2]})`; dlg.querySelectorAll('[data-at]').forEach(b => b.setAttribute('aria-checked', b.dataset.at === at)); $('lifeloop').closest('label').hidden = at !== 'start'; };  // a loop needs the picture at both ends
   const pace = () => PACES[+$('lifepace').value];
-  const setup = () => ({ id:c.id, file:g.file, wish:$('lifewish').value.trim(), pace:pace()[0], loop:$('lifeloop').checked, loras:f.loras.filter(l => l.id).map(l => ({ id:l.id, strength:l.strength })) });
+  const setup = () => ({ id:c.id, file:g.file, wish:$('lifewish').value.trim(), pace:pace()[0], at, loop:at === 'start' && $('lifeloop').checked, loras:f.loras.filter(l => l.id).map(l => ({ id:l.id, strength:l.strength })) });
   const stale = () => { if (written && !S.lifeBusy) $('lifenote').textContent = 'Setup changed. Click "New prompt" so the prompt matches.'; };  // never asks by itself: a call may cost credit
   f.changed = stale;
   const paintPace = () => { $('lifepacet').textContent = `(${pace()[2]})`; $('lifepace').setAttribute('aria-valuetext', pace()[1]); };
   const showPrompt = () => { written = true; $('lifeout').hidden = $('lifego').hidden = false; $('lifere').textContent = '↻ New prompt'; $('lifere').className = ''; $('lifere').style.flex = ''; };
   const ask = async () => {
-    const off = on => { S.lifeBusy = on; if ($('life')) $('life').disabled = on; dlg.querySelectorAll('input, textarea, select, #lifexl button, #lifere').forEach(x => x.disabled = on); $('lifego').disabled = on || !$('lifep').value.trim(); };
+    const off = on => { S.lifeBusy = on; if ($('life')) $('life').disabled = on; dlg.querySelectorAll('input, textarea, select, #lifexl button, #lifere, [data-at]').forEach(x => x.disabled = on); $('lifego').disabled = on || !$('lifep').value.trim(); };
     off(true); $('lifere').textContent = 'Looking at the picture …'; $('liferr').textContent = $('lifenote').textContent = '';
     try {
       const r = await api('/api/mansion/life_prompt', { ...setup(), force_loop:force, ...brainReq() });
       $('lifep').value = r.prompt;
-      if ($('lifeloop').checked && !r.loop) { $('lifeloop').checked = false; refusedLoop = true; $('lifenote').textContent = `No loop for this scene: ${r.no_loop_reason || 'it cannot come back to the start'}. Tick Loop and click "New prompt" to force one.`; }
+      if (at === 'start' && $('lifeloop').checked && !r.loop) { $('lifeloop').checked = false; refusedLoop = true; $('lifenote').textContent = `No loop for this scene: ${r.no_loop_reason || 'it cannot come back to the start'}. Tick Loop and click "New prompt" to force one.`; }
     }
     catch (e) { $('liferr').textContent = e.message; }
     showPrompt(); off(false); $('lifego').scrollIntoView({ block:'nearest' });
   };
   $('lifep').oninput = () => $('lifego').disabled = S.lifeBusy || !$('lifep').value.trim();
   $('lifewish').oninput = stale;
+  dlg.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { if (at === b.dataset.at) return; at = b.dataset.at; paintAt(); stale(); });
   $('lifepace').oninput = () => { paintPace(); stale(); };
   $('lifere').onclick = ask;
   brainWire('lifebrain', 'prompt', 'This picture, its prompt and your wish go', stale);
@@ -1040,7 +1116,7 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
     $('lifep').value = clip.prompt || ''; showPrompt(); $('lifego').disabled = !!S.lifeBusy || !$('lifep').value.trim();
     if (gone.length) $('lifenote').textContent = `No longer in the library: ${gone.map(l => l.name).join(', ')}.`;
   }
-  paintPace(); paintSlots(f); dlg.showModal();
+  paintPace(); paintAt(); paintSlots(f); dlg.showModal();
   if (clip) { $('lifep').focus(); $('lifego').scrollIntoView({ block:'nearest' }); } else $('lifewish').focus();
 }
 
@@ -1079,6 +1155,7 @@ async function poll() {
   if (j.state === 'done' && S.viewing === '__live') S.viewing = j.result.picture.file;  // watching it: show the result; else stay where you are
   if (S.c?.id === cid && location.hash.startsWith('#c/')) { await useView(cid); if (j.state === 'error') $('err').textContent = j.error; }
   else paintJob();
+  paintRecs();
 }
 
 route(); postPath();

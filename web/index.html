@@ -5273,7 +5273,7 @@
     const [id, sub, run] = location.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent);
     if (!location.pathname.startsWith('/mansion/') || !id) return '';
     if (sub === 'auto') return '#auto/' + encodeURIComponent(id) + (run ? '/' + encodeURIComponent(run) : '');  // an Auto Mode game: /mansion/<character>/auto/<run>
-    return id === 'import' ? '#import' : '#' + (sub === 'edit' ? 'edit/' : 'c/') + encodeURIComponent(id);
+    return id === 'import' || id === 'hall' ? '#' + id : '#' + (sub === 'edit' ? 'edit/' : 'c/') + encodeURIComponent(id);
   }
   if (location.pathname.startsWith('/mansion/')) state.forge = 'mansion';
   {

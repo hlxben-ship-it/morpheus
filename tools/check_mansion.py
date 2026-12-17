@@ -7,6 +7,7 @@ import json
 import struct
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -221,6 +222,28 @@ with tempfile.TemporaryDirectory() as tmp:
     check("auto: unknown character refused", raises(lambda: mansion.auto_brief({"id": "nope"}), "gone"))
     check("auto: answer trimmed to n, blanks dropped, plain strings still accepted", [x["prompt"] for x in mansion.auto_clean({"prompts": ["a", " ", {"prompt": "b", "loras": []}, "c"]}, 2)] == ["a", "b"])
     check("auto: an empty answer is an error", raises(lambda: mansion.auto_clean({"prompts": []}, 3), "no prompts") and raises(lambda: mansion.auto_clean("x", 3), "no prompts"))
+
+    # Hall of Fame (seed hall_of_fame): the crown sits in the sidecar
+    (Path(tmp) / "h.png").write_bytes(b"\x89PNG fake")
+    hp = mansion.add_result({**s, "size": "832x1216"}, Path(tmp) / "h.png")["file"]
+    hg = mansion.folder(c["id"]) / "gallery"
+    (hg / "9_clip.mp4").write_bytes(b"x")
+    (hg / "9_clip.json").write_text(json.dumps({"file": "9_clip.mp4", "source": hp, "resolution": {"label": "720p"}, "prompt": "ü"}), encoding="utf-8")
+    check("hall: empty without crowns", mansion.state()["hall"] == [] and mansion.state()["hall_deck"] == [])
+    t1 = mansion.crown({"id": c["id"], "file": hp, "on": True})["crowned"]
+    check("hall: only the crowned file", bool(t1) and [m["file"] for m in mansion.state()["hall"]] == [hp])
+    check("hall: crowning twice keeps the first time", mansion.crown({"id": c["id"], "file": hp, "on": True})["crowned"] == t1)
+    time.sleep(.01); mansion.crown({"id": c["id"], "file": "9_clip.mp4", "on": True})
+    st = mansion.state()
+    check("hall: newest crown first, resident named, clip can be reprompted", [(m["file"], m["name"], m["reprompt"]) for m in st["hall"]] == [("9_clip.mp4", c["name"], True), (hp, c["name"], False)])
+    check("hall: the deck names the resident", sorted(st["hall_deck"]) == sorted([f"{c['id']}/{hp}", f"{c['id']}/9_clip.mp4"]))
+    check("hall: the rest of the sidecar survives", json.loads((hg / "9_clip.json").read_text(encoding="utf-8"))["prompt"] == "ü")
+    check("hall: an upscaled clip does not inherit the crown", "crowned" not in mansion.upscale_source({"id": c["id"], "file": "9_clip.mp4", "to": "2K"})[1])
+    check("hall: missing file, sidecar and path escape refused", all(raises(lambda f=f: mansion.crown({"id": c["id"], "file": f, "on": True}), "gone") for f in ("nope.png", "9_clip.json", "../lora.safetensors")))
+    mansion.crown({"id": c["id"], "file": "9_clip.mp4", "on": False})
+    check("hall: crown taken away", [m["file"] for m in mansion.state()["hall"]] == [hp])
+    mansion.remove_picture({"id": c["id"], "file": hp}); mansion.remove_picture({"id": c["id"], "file": "9_clip.mp4"})
+    check("hall: deleting the file empties it", mansion.state()["hall"] == [])
 
     # edit + delete
     u = mansion.update({"id": c["id"], "name": "Aria", "triggers": ["ar1a"], "model": "lustify_krea2"})["character"]

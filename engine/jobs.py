@@ -53,16 +53,18 @@ def size(resolution: str, aspect: str) -> tuple[int, int]:
         raise ValueError(f"No native size for {resolution} {aspect}. Native renders: {', '.join(SIZES)}.")
 
 
-def h3_prompt(prompt: str, start: int | None, end: int | None) -> str:
+def h3_prompt(prompt: str, start: int | None, end: int | None, middle: tuple | None = None) -> str:
     """H3 is trained on a structured prompt. A plain prompt gets the header and sections the spike used; a prompt that
     already is structured (it names its own sections) goes through untouched. start / end: the <Picture N> number of
-    the first / last frame anchor, None without one."""
+    the first / last frame anchor, None without one; middle: (<Picture N> number, seconds) of a picture pinned inside the clip."""
     text = prompt.strip()
     if re.search(r"^\s*(integrated_multimodal_description|detailed_description|subject_definitions)\s*:", text, re.M):
         return text
     head = []
     if start:
         head.append(f"For the target video, at 0.00 seconds into the target video, Picture {start} (from Shot 1) is fully referenced.")
+    if middle:
+        head.append(f"For the target video, at {middle[1]:.2f} seconds into the target video, Picture {middle[0]} (from Shot 1) is fully referenced.")
     if end:
         head.append(f"At the end of the target video, Picture {end} (from Shot 1) is fully referenced.")
     body = f"integrated_multimodal_description: [Shot 1] {text}\n\nnon_diegetic_music: N/A"
@@ -87,7 +89,7 @@ def render_settings(snap: dict, folder, seed: int | None = None) -> dict:
     if not pics:
         raise ValueError("H3 needs a picture: add a main image or a reference.")
     pick = lambda role: next(((n + 1, str(folder / p["file"])) for n, p in enumerate(pics) if p["role"] == role), (None, None))
-    (start_n, start), (end_n, end) = pick("start"), pick("end")
+    (start_n, start), (end_n, end), (mid_n, mid) = pick("start"), pick("end"), pick("middle")
     refs = [str(folder / p["file"]) for p in pics if p["role"] == "ref"]
     s = {"model_type": MODELS[model], "seed": seed if seed is not None else random.randrange(1, 2**31),
          "resolution": f"{w}x{h}", "video_length": frames(snap["duration"]), "force_fps": FPS,
@@ -103,6 +105,7 @@ def render_settings(snap: dict, folder, seed: int | None = None) -> dict:
     if steps not in (4, 6, 8):
         raise ValueError("H3 steps: 4, 6 or 8.")
     s["video_length"] = h3_frames(snap["duration"])
+    mid_at = s["video_length"] // 2  # a "middle" picture sits on the middle frame (0-based)
     if s["video_length"] < H3_WANGP_MIN:
         s["_frames_minimum"] = s["video_length"]  # the worker lowers WanGP's floor for this one job
     if snap["params"].get("routing") == "fast":
@@ -113,13 +116,15 @@ def render_settings(snap: dict, folder, seed: int | None = None) -> dict:
     decoder = H3_DECODERS.get(snap["params"].get("decoder") or "original")  # Mansion sends none: the default
     if decoder is None:
         raise ValueError(f"H3 decoder: one of {', '.join(H3_DECODERS)}.")
-    s.update({"prompt": h3_prompt(snap["prompt"], start_n, end_n), "num_inference_steps": steps,
+    s.update({"prompt": h3_prompt(snap["prompt"], start_n, end_n, (mid_n, mid_at / FPS) if mid else None), "num_inference_steps": steps,
               "sample_solver": "euler", "guidance_scale": 1.0, "guidance_phases": 1,
               "config": f"{encoder[0]},{decoder}"})  # text encoder + video decoder; the default is the distilled Qwen3-VL-4B int8
     if encoder[1]:  # WanGP picks the encoder file by this override; a changed config or override reloads the model, so the text cache starts empty
         s["overrides"] = f"text_encoder_quantization={encoder[1]!r}"
     # Ref2VA wants at least one reference image ("I"); h3_pictures repeats an anchor when there is no other
     s["image_refs"], s["video_prompt_type"] = refs, "I"
+    if mid:  # WanGP's Inject Frames: the first image_refs are the pinned ones, frames_positions counts from 1
+        s["image_refs"], s["video_prompt_type"], s["frames_positions"] = [mid] + refs, "FI", str(mid_at + 1)
     if loras:
         s["activated_loras"], s["loras_multipliers"] = loras, " ".join(mults)
     return s

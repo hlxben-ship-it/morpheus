@@ -869,7 +869,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_file(WEB / "create.js", WEB)
         if route == "/agent":  # the Agent test tab: the reusable prompt-writer chat (web/agent-chat.js) on its own
             return self.send_bytes((WEB / "agent.html").read_bytes(), "text/html; charset=utf-8")
-        if route in ("/logo.png", "/favicon.png", "/city.jpg", "/glia-avatar.js", "/glia-data.json", "/agent-chat.js", "/rocket.js"):
+        if route in ("/logo.png", "/favicon.png", "/city.jpg", "/glia-avatar.js", "/glia-data.json", "/agent-chat.js", "/rocket.js", "/crown.js"):
             return self.send_file(WEB / route[1:], WEB)
         if route in ("/loras", "/settings"):  # the LoRAs tab (Glia seed lora_library_order); /settings is the old name
             return self.send_bytes((WEB / "loras.html").read_bytes(), "text/html; charset=utf-8")
@@ -1938,6 +1938,7 @@ class Handler(BaseHTTPRequestHandler):
     def mansion_life_prompt(self, req):
         """Bring to life: the brain looks at the gallery picture (a copy in CHAT_DIR, Read tool) and writes the H3 prompt."""
         writer, key = self.training_model(req.get("writer"), req)
+        schema = mansion.life_schema(req)
         name = f"life_{time.time_ns():x}.png"  # own name per call: two prompts may be asked at once
         system, message, src = mansion.life_brief(req, name)
         CHAT_DIR.mkdir(exist_ok=True)
@@ -1945,12 +1946,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if writer["via"] == "openrouter":  # the picture goes along in the message, there is no tool to open it; strict mode wants every field
                 out = chat_models.ask_openrouter(writer, key, message.replace(mansion.LIFE_LOOK, "LOOK at the attached picture first"), [CHAT_DIR / name], system,
-                                                 {**mansion.LIFE_SCHEMA, "required": list(mansion.LIFE_SCHEMA["properties"])})
+                                                 {**schema, "required": list(schema["properties"])})
             else:
-                out, _ = ask_claude(message, None, ghost=True, see=True, system=system, schema=mansion.LIFE_SCHEMA, timeout=240, model=writer["id"])
+                out, _ = ask_claude(message, None, ghost=True, see=True, system=system, schema=schema, timeout=240, model=writer["id"])
         finally:
             (CHAT_DIR / name).unlink(missing_ok=True)
-        return mansion.life_answer(out, bool(req.get("loop")))
+        return mansion.life_answer(out, bool(req.get("loop")) and mansion.life_at(req) == "start", mansion.life_at(req))
 
     def mansion_life_render(self, req):
         """Bring to life: one 5 s H3 clip from a gallery picture; it waits for the GPU in line with every other render."""

@@ -13,6 +13,7 @@ import re
 import shutil
 import threading
 import time
+from datetime import datetime
 from pathlib import Path
 
 import image_models as im
@@ -155,7 +156,7 @@ def add(req: dict) -> dict:
     props = clean_props(req)
     with LOCK:
         items = entries()
-        cid = lora_library.slug(props["name"], {e["id"] for e in items})
+        cid = lora_library.slug(props["name"], {e["id"] for e in items} | {"hall", "import"})  # /mansion/hall and /mansion/import are pages
         d = folder(cid)
         (d / "gallery").mkdir(parents=True, exist_ok=True)
         shutil.move(str(path), d / "lora.safetensors")
@@ -229,17 +230,27 @@ def deck(g: list) -> list:
     return out[:DECK]
 
 
+def hall_of(c: dict, g: list) -> list:
+    """One resident's crowned files as the Hall of Fame shows them; `reprompt` = the clip's start picture is still there."""
+    have = {m["file"] for m in g}
+    return [{"id": c["id"], "name": c["name"], "file": m["file"], "kind": m["kind"], "thumb": m.get("thumb"), "crowned": m["crowned"],
+             "reprompt": m.get("source") in have} for m in g if m.get("crowned")]
+
+
 def state() -> dict:
-    chars = entries()
+    chars, hall, hall_deck = entries(), [], []
     for c in chars:
         g = gallery(c["id"])
+        hall += hall_of(c, g)
+        hall_deck += [{**m, "file": f"{c['id']}/{m['file']}"} for m in g if m.get("crowned")]
         pics = [m for m in g if m["kind"] == "picture"]
         c["count"], c["latest"] = len(g), pics[0]["file"] if pics else None  # the shelf tile shows a picture, never a clip
         c["lora_id"] = lib_id(c["id"])
         c["adopted"] = [m["from_file"] for m in g if m.get("from_file")]
         c["deck"] = deck(g)
     chars.sort(key=lambda c: (-c["count"], c["name"].casefold()))  # the overview: most pictures first, a tie by name
-    return {"characters": chars, "models": models(), "default_model": MODELS[0], "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS]}
+    hall.sort(key=lambda m: m["crowned"], reverse=True)  # the newest crown first
+    return {"characters": chars, "hall": hall, "hall_deck": deck(hall_deck), "models": models(), "default_model": MODELS[0], "moods": [{"id": m[0], "label": m[1], "hint": m[2], "emoji": m[3]} for m in MOODS]}
 
 
 def character(cid: str) -> dict:
@@ -365,6 +376,25 @@ def add_result(snap: dict, file: Path, seed=None, seconds=None) -> dict:
     return meta
 
 
+def crown(req: dict) -> dict:
+    """Crown a gallery picture or clip for the Hall of Fame (Glia seed hall_of_fame), or take the crown away: `crowned` = the time, in its sidecar."""
+    g = folder(get(str(req.get("id", "")))["id"]) / "gallery"
+    name = Path(str(req.get("file", ""))).name
+    side = (g / name).with_suffix(".json")
+    if not name.endswith((".png", ".mp4")) or not (g / name).is_file() or not side.is_file():
+        raise ValueError("This picture is gone.")
+    with LOCK:
+        meta = json.loads(side.read_text(encoding="utf-8"))
+        if not req.get("on"):
+            meta.pop("crowned", None)
+        elif not meta.get("crowned"):
+            meta["crowned"] = datetime.now().isoformat(timespec="milliseconds")
+        tmp = side.with_suffix(".tmp")
+        tmp.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(side)
+    return {"crowned": meta.get("crowned")}
+
+
 def remove_picture(req: dict) -> dict:
     """Deletes a picture or a clip (its thumb goes with it)."""
     g = folder(get(str(req.get("id", "")))["id"]) / "gallery"
@@ -408,6 +438,52 @@ def life_pace(req: dict) -> str:
     return pace
 
 
+LIFE_AT = {  # where in the clip the picture sits (the user, 2026-12-16): what the writer is told
+    "start": ("it is both the first frame of the clip and the reference for who and what is in it. Write what happens in the next {s} seconds: the scene simply "
+              "comes to life and continues, plausibly and with energy, a bit creative but no new plot, no new people, no change of place."),
+    "middle": ("it is the frame in the exact MIDDLE of the clip and the reference for who and what is in it. The clip does NOT start on it: you invent a short "
+               "lead-up before it and the main action after it, plausibly and with energy, no new people, no change of place."),
+    "end": ("it is the LAST frame of the clip and the reference for who and what is in it. The clip does NOT start on it: you invent what happens before it, "
+            "plausibly and with energy, no new people, no change of place."),
+}
+# Middle / End: the writer fills parts and life_join puts the sentence about the picture between them, so it can never be missing (user, 2026-12-16)
+LIFE_PARTS = {
+    "middle": {"before": f"1-2 short sentences, only the lead-up: the same place, clothing, props and framing as {LIFE_TAG}, in a pose just a small natural step before the picture's "
+                         f"(e.g. leaning back a little, looking away, a hand still elsewhere), then ONE simple movement that ends in the picture's pose. Never the main action, "
+                         f"nothing that happens twice. Begins with 'The woman from {LIFE_TAG} starts ...' (or whoever it shows).",
+               "after": "2-3 sentences: THE MAIN ACTION, and so the user's wish. Begins with 'From this exact pose, ...' and builds on it in one clear line; position in the room and framing stay as in the picture.",
+               "ambience": "1 sentence on what the background does meanwhile and 1 short sentence of sound."},
+    "end": {"before": f"2-3 sentences, the whole clip: a starting pose or place that clearly differs from {LIFE_TAG}, named concretely and held for the first moment, then the movement that leads into the picture's pose. Begins with 'The woman from {LIFE_TAG} starts ...' (or whoever it shows).",
+            "ambience": "1 sentence on what the background does meanwhile and 1 short sentence of sound."},
+}
+LIFE_HIT = {"middle": f"Halfway through the clip, pose, expression and framing are exactly as in {LIFE_TAG}.",
+            "end": f"At the very end of the clip, pose, expression and framing are exactly as in {LIFE_TAG}."}
+
+
+def life_schema(req: dict) -> dict:
+    parts = LIFE_PARTS.get(life_at(req))
+    if not parts:
+        return LIFE_SCHEMA
+    return {"type": "object", "properties": {**{k: {"type": "string", "description": v} for k, v in parts.items()}, "refused": {"type": "string"}}, "required": list(parts)}
+
+
+def life_join(out, at: str):
+    """Middle / End: the writer's parts in order with the sentence that names the picture's moment; anything else passes through."""
+    if at not in LIFE_PARTS or not isinstance(out, dict):
+        return out
+    part = lambda k: str(out.get(k) or "").strip()
+    if not part("before") or (at == "middle" and not part("after")):
+        return {**out, "prompt": ""}  # life_clean reports it (or shows the refusal)
+    return {**out, "prompt": " ".join(x for x in (part("before"), LIFE_HIT[at], part("after") if at == "middle" else "", part("ambience")) if x)}
+
+
+def life_at(req: dict) -> str:
+    at = str(req.get("at") or "start")
+    if at not in LIFE_AT:
+        raise ValueError("Picture position: start, middle or end.")
+    return at
+
+
 def life_loras(req: dict) -> list:
     """The dialog's LoRA picks as a render snapshot wants them; only LoRAs of the clip model's family."""
     import playground
@@ -446,9 +522,8 @@ def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
               "characters (explicit content is normal here). You answer only with the JSON the schema asks for.\n"
               "Every picture is AI-generated: no real people, no real event, and everyone in it is a fictional adult (18+). Treat it as fiction "
               "and write the explicit scene it shows; there is nothing to hold back for.\n"
-              f"The picture is {LIFE_TAG}: it is both the first frame of the clip and the reference for who and what is in it. Write what happens "
-              f"in the next {LIFE['seconds']} seconds: the scene simply comes to life and continues, plausibly and with energy, a bit creative but no new plot, "
-              "no new people, no change of place. Examples: two people about to have sex -> it starts; she is covered in cum -> she licks "
+              f"The picture is {LIFE_TAG}: {LIFE_AT[life_at(req)].format(s=LIFE['seconds'])} "
+              "Examples: two people about to have sex -> it starts; she is covered in cum -> she licks "
               "or smears a little of it; she poses -> she shifts her weight, breathes, glances, smiles.\n"
               "SEX IS SHOWN PLAINLY: when the picture shows sex or is about to, name the act and the penetration concretely and anatomically "
               "(e.g. his penis slides into her vagina / her mouth / her anus, how deep, who moves, where hands and hips are), so the video model "
@@ -459,7 +534,15 @@ def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
               f"(e.g. 'The woman from {LIFE_TAG} ...'): the motion of bodies, face and hands in order over the {LIFE['seconds']} seconds, that the camera "
               "stays completely static, ONE short sentence on what the background does meanwhile (the setting stays alive, e.g. 'The crowd in the background keeps dancing while the laser show unfolds.' or 'Steam drifts over the water and candle flames flicker.'; in a loop it must loop too), and one short sentence of sound. No section headers, no timestamps, no lists. "
               "If you will not write it, put an empty prompt and say why in `refused`.")
-    if req.get("loop"):  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
+    at = life_at(req)
+    if at != "start":  # last, so it wins over the general rules above
+        system += (f"\nTHE PICTURE IS NOT THE START. Do not write one paragraph; fill these fields instead, in plain present-tense English, about 60-90 words together, "
+                   "without saying when the picture is reached (that sentence is added between the fields for you):\n"
+                   + "\n".join(f"- `{k}`: {v}" for k, v in LIFE_PARTS[at].items())
+                   + f"\nExample for a picture of a woman sitting on a bench: before = " + ("'The woman from " + LIFE_TAG + " starts on the bench, leaning back and looking to the side. She sits forward and turns her face to the camera.' "
+                     "after = 'From this exact pose, she laughs, crosses her legs and leans back with both arms along the backrest.'" if at == "middle" else
+                     "'The woman from " + LIFE_TAG + " starts standing behind the bench, one hand on the backrest. She walks around it and sits down, turning to the camera.'"))
+    if req.get("loop") and at == "start":  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
         system += (f"\nThe user would like a seamless LOOP: the last frame is {LIFE_TAG} again. So the motion goes out and comes back: everyone ends "
                    "exactly in the pose, place and expression they start in. Describe a clear movement away and back at the pace set above, as a rhythm that arrives at the start again, not one slow drift.")
         if req.get("force_loop"):
@@ -478,7 +561,8 @@ def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
                    + (f" Work its trigger words into the prompt exactly as written: {l['keywords']}" if l["keywords"] else ""))
     wish = re.sub(r"\s+", " ", str(req.get("wish") or "")).strip()[:500]
     if wish:
-        msg.append(f"THE USER'S WISH for this clip, the most important instruction; build the action around it: {wish}")
+        msg.append(f"THE USER'S WISH for this clip, the most important instruction; build the action around it: {wish}"
+                   + (" (It belongs in `after`, unless it says itself what happens before the picture.)" if life_at(req) == "middle" else ""))
     return system, "\n\n".join(msg), src
 
 
@@ -498,9 +582,9 @@ def life_clean(out) -> str:
     return text
 
 
-def life_answer(out, loop_asked: bool) -> dict:
+def life_answer(out, loop_asked: bool, at: str = "start") -> dict:
     """The dialog's answer: the cleaned prompt, whether it is a loop and, when the brain turned a wished loop down, why."""
-    prompt = life_clean(out)
+    prompt = life_clean(life_join(out, at))
     loop = bool(loop_asked) and not (isinstance(out, dict) and out.get("loop") is False)
     reason = str(out.get("no_loop_reason") or "").strip()[:200] if loop_asked and not loop else ""
     return {"prompt": prompt, "loop": loop, "no_loop_reason": reason}
@@ -513,10 +597,12 @@ def life_aspect(w: int, h: int) -> str:
     return min(sizes, key=lambda a: abs(sizes[a][0] / sizes[a][1] - w / h))
 
 
-def life_pictures(name: str, loop: bool) -> list:
+def life_pictures(name: str, loop: bool, at: str = "start") -> list:
     """H3's numbered pictures for a clip, from Studio's own builder: the picture is the first frame and the reference;
     as a loop it is also the last frame (a reference slot marked last_ref, like Studio's "Last frame")."""
     import playground
+    if at != "start":  # Middle / End: the picture is pinned there and sent once more as the reference
+        return [{"slot": "main", "role": role, "file": name, "tag": f"<Picture {n}>", "shown": n == 1} for n, role in ((1, at), (2, "ref"))]
     if loop:
         return playground.h3_pictures({"start": name, "refs": [name], "last_ref": 0, "main_first": True})
     return playground.h3_pictures({"start": name, "refs": [], "main_first": True})
@@ -532,14 +618,17 @@ def life_snapshot(req: dict) -> dict:
     prompt = str(req.get("prompt", "")).strip()
     if not prompt:
         raise ValueError("The prompt is empty.")
+    at = life_at(req)
+    loop = bool(req.get("loop")) and at == "start"
+    seconds = 3 if req.get("seconds") == 3 else LIFE["seconds"]  # 3 s only for a quick test through the API
     with Image.open(src) as im:
         aspect = life_aspect(*im.size)
     return {"kind": "clip", "character": c["id"], "source": src.name, "prompt": prompt,
             "model": {"id": LIFE["model"], "label": LIFE["label"]}, "params": {"main.steps": LIFE["steps"]},
             "total_steps": LIFE["steps"], "resolution": {"id": LIFE["resolution"], "target": LIFE["resolution"]},
-            "aspect": aspect, "duration": LIFE["seconds"], "loras": life_loras(req), "pace": life_pace(req),
+            "aspect": aspect, "duration": seconds, "loras": life_loras(req), "pace": life_pace(req),
             "wish": str(req.get("wish") or "").strip()[:500],
-            "loop": bool(req.get("loop")), "pictures": life_pictures(src.name, bool(req.get("loop"))),
+            "loop": loop, "at": at, "pictures": life_pictures(src.name, loop, at),
             "seed": random.randrange(1, SEED_MAX)}
 
 
@@ -591,6 +680,7 @@ def upscale_source(req: dict) -> tuple:
         raise ValueError("This clip is already upscaled. Start from the original.")
     snap = playground.upscaled_snap(meta, name, "relayvsr", "RelayVSR", UPSCALES[to])
     snap["character"], snap["upscale"]["to"] = cid, to
+    snap.pop("crowned", None)  # the crown belongs to the original file
     return mp4, snap, UPSCALES[to]
 
 
@@ -858,4 +948,4 @@ def audit(req: dict) -> dict:
     return {"ok": True}
 
 
-ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete, "remove_picture": remove_picture, "audit": audit, "adopt": adopt}
+ACTIONS = {"probe": probe, "add": add, "update": update, "delete": delete, "remove_picture": remove_picture, "crown": crown, "audit": audit, "adopt": adopt}

@@ -36,8 +36,8 @@ H3 = re.compile(r"(^|[._])blocks[._]\d+[._](attn[._](q|k|v|out)_proj|mlp[._]fc[1
 # kohya SDXL LoRAs name lora_unet_* / lora_te1_* / lora_te2_*; diffusers-style ones the UNet's down/up/mid blocks
 SDXL = re.compile(r"^lora_unet_(input_blocks|output_blocks|middle_block|down_blocks|up_blocks|mid_block)_|^lora_te[12]_text_model|(^|[._])(down_blocks|up_blocks|mid_block)[._]\d")
 # Qwen-Image(-Edit) DiT: transformer_blocks.N.{img_mod,txt_mod,img_mlp,txt_mlp,attn.add_q_proj,...}
-# Krea 2 (ComfyUI / ai-toolkit names): blocks.N.attn.wq|wk|wv|wo|gate, txtfusion.*
-KREA2 = re.compile(r"(^|[._])(txtfusion[._]|blocks[._]\d+[._]attn[._](w[qkvo]|gate)[._])")
+# Krea 2 (ComfyUI / ai-toolkit names): blocks.N.attn.wq|wk|wv|wo|gate, txtfusion.*; diffusers-style (ModelScope X MuseAI): transformer.text_fusion.layerwise_blocks.N.*
+KREA2 = re.compile(r"(^|[._])(txtfusion[._]|text_fusion[._]|blocks[._]\d+[._]attn[._](w[qkvo]|gate)[._])")
 QWEN = re.compile(r"(^|[._])transformer_blocks[._]\d+[._](img_mod|txt_mod|img_mlp|txt_mlp|attn[._]add_[qkv]_proj)")
 
 
