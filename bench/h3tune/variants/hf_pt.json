@@ -1,0 +1,27 @@
+{
+ "name": "hf_pt",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/sol_hip.py",
+  "hooks/h3_decoder.py",
+  "hooks/preptime.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 2,
+ "ref": "hb_base",
+ "note": "decoder weight prep timing",
+ "settings": {
+  "num_inference_steps": 1
+ }
+}

@@ -1,0 +1,25 @@
+{
+ "name": "hb_cc0",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/condcache.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 1,
+ "ref": "hb_base",
+ "note": "conditioning cache, full step 0 only",
+ "cond_full": [
+  0
+ ]
+}

@@ -99,11 +99,9 @@ class H3(unittest.TestCase):
         self.assertEqual(long["video_length"], 124)
         self.assertNotIn("_frames_minimum", long)
 
-    def test_fast_routing_is_a_per_job_flag(self):
-        base = snap(model="h3_10eros")
-        self.assertNotIn("_sol_centroid_route", jobs.render_settings(base, DIR))
-        self.assertNotIn("_sol_centroid_route", jobs.render_settings(dict(base, params={**base["params"], "routing": "exact"}), DIR))
-        self.assertIs(jobs.render_settings(dict(base, params={**base["params"], "routing": "fast"}), DIR)["_sol_centroid_route"], True)
+    def test_an_old_clip_with_the_removed_fast_routing_renders_like_any_other(self):
+        base = dict(snap(model="h3_10eros"), seed=7)
+        self.assertEqual(jobs.render_settings(dict(base, params={**base["params"], "routing": "fast"}), DIR, seed=7), jobs.render_settings(base, DIR, seed=7))
 
     def test_encoder_default_and_choices(self):
         base = snap(model="h3_10eros")

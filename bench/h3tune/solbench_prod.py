@@ -17,7 +17,7 @@ ok = True
 for name, a, b in (("staged", lambda: up_prepared(q, v, prepared, **kw), lambda: sol.sol_attn_prepared(q, v, prepared, **kw)),
                    ("staged, sinks routed", lambda: up_prepared(q, v, prepared, tau=kw["tau"]), lambda: sol.sol_attn_prepared(q, v, prepared, tau=kw["tau"])),
                    ("unstaged", lambda: up_unstaged(q, k, v, int8_qk=True, thresh_type="diag", **kw), lambda: sol.sol_attn(q, k, v, int8_qk=True, thresh_type="diag", **kw))):
-    m1, o1 = bench(a); m2, o2 = bench(b); same = torch.equal(o1, o2); ok &= same or sol_kernel.CENTROID_ROUTE
+    m1, o1 = bench(a); m2, o2 = bench(b); same = torch.equal(o1, o2); ok &= same
     if not same: print("   rel diff %.2e" % ((o1.float() - o2.float()).norm() / o1.float().norm()).item())
     print(f"{name:22s} upstream {m1:7.1f} ms   sol_kernel {m2:7.1f} ms   identical {same}", flush=True)
 qq = q.clone(); o = sol.sol_attn_prepared(qq, v, prepared, out=qq, **kw); same = torch.equal(o, sol.sol_attn_prepared(q, v, prepared, **kw)); ok &= same

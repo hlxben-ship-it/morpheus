@@ -1,0 +1,23 @@
+{
+ "name": "hh_fast",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_engine.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/new_stack.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 1,
+ "ref": "hb_base",
+ "note": "Fast routing on the new stack",
+ "fast": true
+}

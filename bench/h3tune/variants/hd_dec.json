@@ -1,0 +1,27 @@
+{
+ "name": "hd_dec",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/sol_hip.py",
+  "hooks/decprof.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 1,
+ "ref": "hb_base",
+ "note": "FP16 decoder test (1 step, saved latent)",
+ "latent": "/root/solbench/lat_hb_r102.pt",
+ "settings": {
+  "num_inference_steps": 1
+ }
+}

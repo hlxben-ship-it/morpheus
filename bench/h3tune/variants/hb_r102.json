@@ -1,0 +1,25 @@
+{
+ "name": "hb_r102",
+ "python": "/root/venv102/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/save_latent.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 1,
+ "ref": "hb_base",
+ "note": "ROCm 10.2 stack",
+ "pre_hooks": [
+  "hooks/triton39.py"
+ ]
+}

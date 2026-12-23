@@ -1,0 +1,23 @@
+{
+ "name": "hf_memo",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_engine.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/sol_hip.py",
+  "hooks/h3_decoder.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 2,
+ "ref": "he_all",
+ "note": "all + unpack once per MLP (ref he_all: must be identical)"
+}

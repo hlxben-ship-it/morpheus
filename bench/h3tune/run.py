@@ -31,10 +31,12 @@ if REFSET:
     pic = str(HERE / "in" / "ref_p1.png")
     _vref = json.loads((HERE.parent.parent / "reference_prompt.json").read_text(encoding="utf-8"))["video"]["models"]
     clips["_prompt"] = _vref[{"q6": "h3_gguf_q6"}.get(model, "h3_10eros")]["prompt"]
+if var.get("refset") == "helena":  # speed night 4: the dressed dance shot, through what Mansion / Studio send today (original decoder)
+    pic = str(HERE / "in" / "helena_start.png"); clips["_prompt"] = clips["_helena"]
 settings = {"model_type": MODELS[model], "prompt": clips["_prompt"], "image_prompt_type": "S", "image_start": pic,
             "image_refs": [pic], "video_prompt_type": "I", "seed": 20261112, "num_inference_steps": 8 if model == "eros" else 4,
             "sample_solver": "euler", "guidance_scale": 1.0, "guidance_phases": 1, "force_fps": 24,
-            "multi_prompts_gen_type": "FG", "config": "distilled_4b,lightvae_int8", **clips[clip]}
+            "multi_prompts_gen_type": "FG", "config": "distilled_4b,int8_convrot" if var.get("refset") == "helena" else "distilled_4b,lightvae_int8", **clips[clip]}
 if model == "ltx":  # LTX 2.3 dev Q6 + distill LoRA, what morpheus.video_clip() and the Playground send (engine/jobs.py ltx_steps(8))
     settings = {"model_type": "ltx2_22B_dev_q6", "prompt": "The camera slowly pushes in, soft wind moves the hair.", "image_prompt_type": "S",
                 "image_start": pic, "seed": 20261112, "num_inference_steps": 8, "sample_solver": "distilled_8_steps", "guidance_scale": 1.0,

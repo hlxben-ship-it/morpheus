@@ -9,6 +9,7 @@ for v in "$@"; do
     export PATH=/opt/rocm-7.2.4/bin:$(dirname $PY):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   else                                 # ROCm 10 pip wheels carry their own runtime
     unset ROCM_HOME ROCM_PATH LD_LIBRARY_PATH
+    D=$(dirname $(dirname $PY))/dxg; [ -d $D ] && export LD_LIBRARY_PATH=$D   # ROCm 10.2+: its own librocdxg, not the older system one
     export PATH=$(dirname $PY):/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
   fi
   export FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE HSA_ENABLE_DXG_DETECTION=1 MIOPEN_FIND_MODE=FAST HF_HUB_DISABLE_XET=1 PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8

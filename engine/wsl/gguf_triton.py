@@ -76,4 +76,29 @@ def _gguf_dequantize_tensor(raw, qtype_obj, oshape, dtype=None):
 
 
 _G._gguf_dequantize_tensor = _gguf_dequantize_tensor
+# WanGP runs an MLP in up to 16 slices of tokens and unpacks both weight matrices again for every slice (~19 ms per MLP on the 7900 XT, ~7 s per
+# 5 s clip at 832x1088). Inside one kernels.mlp call the unpacked matrices are kept instead: same numbers, freed when the call ends.
+from shared.kernels import ops as _ops
+_memo = None
+_plain_dequantize, _plain_mlp = _G.GGUFWeightTensor.dequantize, _ops.mlp
+
+
+def _dequantize(self, dtype=None, device=None):
+    raw = self._data
+    if _memo is None or dtype is None or not raw.is_cuda:   # no dtype = MMGP's DoRA path, which writes into the result: always a fresh one
+        return _plain_dequantize(self, dtype=dtype, device=device)
+    key = (raw.data_ptr(), raw.numel(), self._tensor_type, tuple(self._tensor_shape), dtype, str(device))
+    if key not in _memo: _memo[key] = (_plain_dequantize(self, dtype=dtype, device=device), raw)   # raw kept too: its address cannot be reused meanwhile
+    return _memo[key][0]
+
+
+def _mlp(*args, **kwargs):
+    global _memo
+    outer, _memo = _memo, {}
+    try: return _plain_mlp(*args, **kwargs)
+    finally: _memo = outer
+
+
+if __import__("os").environ.get("MORPHEUS_GGUF_MEMO", "1") != "0":
+    _G.GGUFWeightTensor.dequantize, _ops.mlp = _dequantize, _mlp
 print("## hook gguf_triton installed", flush=True)

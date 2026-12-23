@@ -4,7 +4,7 @@
 # there from ComfyUI-sol-attn v0.6.2, Apache-2.0) with one change: the INT8 K blocks and their scales are addressed head-major
 # ([B, H, T, D]) and V is passed as a head-major copy through its strides. Upstream keeps K and V token-major ([B, T, H, D]): the 64
 # rows of one head's block then lie 7 KB (K) / 14 KB (V) apart, and the exact loop spends its time loading them.
-# Same arithmetic, same order: with CENTROID_ROUTE off the output is bit-identical to upstream (max diff 0 on a captured 1080p call, Glia seed
+# Same arithmetic, same order: the output is bit-identical to upstream (max diff 0 on a captured 1080p call, Glia seed
 # h3_performance_hunt_2, 2026-11-17). Kernel time at 1920x1088 (53 490 tokens, 56 heads): 1040 -> 864 ms per call with the two
 # copies (9 ms) included. Costs VRAM for the copies: 1.1 GB at 1080p / 73 frames.
 # Addressing matters as much as the layout (the same layout with K through runtime strides, or V through a constant formula, is no
@@ -20,19 +20,13 @@ from shared.sol_attn.saganaki import fwd as _fwd
 from shared.sol_attn.saganaki.quant import _round_to_int8
 
 BLOCK, GROUP = _fwd.BLOCK, _fwd.GROUP
-# Route score from the block's centroid instead of the column sums of the 64 x 32 score tile: the same quantity up to rounding (a
-# borderline block may flip: relative output difference ~4e-6 per call, error against all-exact unchanged at 0.0349), 6 % less
-# kernel time on that call. Over a whole job it gives a different clip (SSIM 0.53 at 720p, other pose, tattoo drifts): off by default,
-# MORPHEUS_SOL_CENTROID_ROUTE=1 turns it on for every job (1080p Q4: 271 -> 250 s); the Playground's routing switch does it per job.
-CENTROID_ROUTE = os.environ.get("MORPHEUS_SOL_CENTROID_ROUTE", "0") == "1"
-CENTROID_ROUTE_DEFAULT = CENTROID_ROUTE  # warm_worker.py sets CENTROID_ROUTE per job (the Playground's "Fast" routing)
 _NS = ['T', 'NT', 'sink_start', 'sink_end', 'sink_q_start', 'sink_q_end', 'sq_b', 'sq_t', 'sq_h', 'sv_b', 'sv_t', 'sv_h']
 
 
 @triton.jit(do_not_specialize=_NS, do_not_specialize_on_alignment=_NS)
 def _forward_hm(q_ptr, v_ptr, kc_ptr, vc_ptr, ki_ptr, k_scale, kc_mean_ptr, kc_var_ptr, o_ptr, scale, tau,
                 sink_start, sink_end, sink_q_start, sink_q_end, T, sq_b, sq_t, sq_h, sv_b, sv_t, sv_h,
-                H: tl.constexpr, D: tl.constexpr, NT, BV: tl.constexpr, BLOCK_SIZE: tl.constexpr, GROUP_SIZE: tl.constexpr, CENTROID_ROUTE: tl.constexpr):
+                H: tl.constexpr, D: tl.constexpr, NT, BV: tl.constexpr, BLOCK_SIZE: tl.constexpr, GROUP_SIZE: tl.constexpr):
     v_tile, q_block, batch_head = tl.program_id(0), tl.program_id(1), tl.program_id(2)
     batch, head = batch_head // H, batch_head % H
     group_offsets = tl.max_contiguous(tl.arange(0, GROUP_SIZE), GROUP_SIZE)
@@ -68,10 +62,7 @@ def _forward_hm(q_ptr, v_ptr, kc_ptr, vc_ptr, ki_ptr, k_scale, kc_mean_ptr, kc_v
         vc = tl.load(vc_ptr + ((batch * NT + block_indices[:, None]) * H + head) * D + bv_offsets[None, :], mask=valid[:, None], other=0.0)
         scores = tl.dot(q, kc.T).to(tl.float32) * scale_log2
         sink_kv = (block_indices >= sink_start) & (block_indices < sink_end)
-        if CENTROID_ROUTE:  # the mean over the rows of q.kc is centroid.kc: the route score without the column sums, in FP32
-            routed = ((tl.sum(centroid[None, :] * kc.to(tl.float32), axis=1) * scale_log2 > route_threshold) | (tl.abs(q_block - block_indices) <= 1) | sink_kv) & valid
-        else:
-            routed = ((tl.sum(scores, axis=0) / q_len > route_threshold) | (tl.abs(q_block - block_indices) <= 1) | sink_kv) & valid
+        routed = ((tl.sum(scores, axis=0) / q_len > route_threshold) | (tl.abs(q_block - block_indices) <= 1) | sink_kv) & valid
         exact = tl.where(q_in_sink, valid, routed)
         approximate = valid & ~exact
         approximate_scores = tl.where(approximate[None, :], scores, -float("inf"))
@@ -123,7 +114,7 @@ def attention(q, v, prepared, *, scale=None, tau=1.0, sink_blocks=(0, 0), out=No
     _forward_hm[(1, blocks, batch * heads)](q, v, kc, vc, k8, k_scale, stat_mean, stat_var, output, scale, float(tau),
                                             int(sink_blocks[0]), int(sink_blocks[1]), 0, 0, tokens,
                                             q.stride(0), q.stride(1), q.stride(2), v.stride(0), v.stride(2), v.stride(1),
-                                            H=heads, D=head_dim, NT=blocks, BV=head_dim, BLOCK_SIZE=BLOCK, GROUP_SIZE=GROUP, CENTROID_ROUTE=CENTROID_ROUTE,
+                                            H=heads, D=head_dim, NT=blocks, BV=head_dim, BLOCK_SIZE=BLOCK, GROUP_SIZE=GROUP,
                                             num_warps=4, num_stages=1)
     return output
 

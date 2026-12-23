@@ -78,8 +78,10 @@ def main():
     import gguf_triton  # noqa: F401  one Triton kernel per GGUF linear instead of PyTorch's dequantisation passes (Q4_K, Q6_K)
     # H3 Sol attention (Glia seed h3_performance_hunt_2). sol_kernel: K/V blocks read from a head-major copy, bit-identical, ~17 % less
     # kernel time at 1080p. sol_route: conditioning rows exact only in the first half of the steps (MORPHEUS_SOL_ROUTE_FROM).
+    # sol_hip: the same attention hand-written in HIP, ~1.75x faster per call; checks itself on the first call, else sol_kernel (MORPHEUS_SOL_HIP=0).
+    # h3_decoder: the video decoder on FP16 weights and small HIP kernels instead of INT8, 33 -> 25 s for 5 s at 832x1088 (MORPHEUS_H3_DECODER=0).
     # Optional: a stack where they cannot load (other Triton, other WanGP) renders as before.
-    for mod in ("sol_kernel", "sol_route"):
+    for mod in ("sol_kernel", "sol_hip", "sol_route", "h3_decoder"):
         try: __import__(mod)
         except Exception as e: print(f"[Morpheus] {mod} not loaded: {type(e).__name__}: {e}", file=sys.__stderr__, flush=True)
     jobs = queue.Queue()
@@ -143,9 +145,6 @@ def main():
                 floor = settings.pop("_frames_minimum", None)
                 if floor: wgp.get_model_def(settings["model_type"])["frames_minimum"] = int(floor)
                 ref_cap_now[0] = ref_cap.CHOICES[settings.pop("_h3_ref_size", "full")]  # per job; "full" = references as WanGP sizes them
-                fast_route = bool(settings.pop("_sol_centroid_route", False))  # per job; without the key: the env default
-                if "sol_kernel" in sys.modules:
-                    k = sys.modules["sol_kernel"]; k.CENTROID_ROUTE = fast_route or k.CENTROID_ROUTE_DEFAULT
                 wgp.args.preload = preload_for(job, base_preload)  # read when the model loads; same model = no reload, no change
                 handle = session.submit_task(settings)
             elif job["kind"] == "upscale":

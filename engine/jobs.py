@@ -108,8 +108,6 @@ def render_settings(snap: dict, folder, seed: int | None = None) -> dict:
     mid_at = s["video_length"] // 2  # a "middle" picture sits on the middle frame (0-based)
     if s["video_length"] < H3_WANGP_MIN:
         s["_frames_minimum"] = s["video_length"]  # the worker lowers WanGP's floor for this one job
-    if snap["params"].get("routing") == "fast":
-        s["_sol_centroid_route"] = True  # the worker switches engine/wsl/sol_kernel.py to the centroid route score for this job
     encoder = H3_ENCODERS.get(snap["params"].get("encoder") or "4b_int8")
     if encoder is None:
         raise ValueError(f"H3 encoder: one of {', '.join(H3_ENCODERS)}.")

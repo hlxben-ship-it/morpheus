@@ -1,0 +1,17 @@
+{
+ "note": "H3-Image, new modules loaded",
+ "repeat": 1,
+ "name": "hh_img_new",
+ "model": "h3img",
+ "python": "/root/venv10/bin/python",
+ "hooks": [
+  "hooks/timing.py",
+  "hooks/sol_kernel.py",
+  "hooks/new_stack.py"
+ ],
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "ref": "hh_img_old"
+}

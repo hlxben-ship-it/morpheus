@@ -1,0 +1,22 @@
+{
+ "name": "hb_cap",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 0
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/capture4.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 1,
+ "ref": "hb_base",
+ "note": "capture q/k/v"
+}

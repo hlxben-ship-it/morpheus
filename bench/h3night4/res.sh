@@ -1,0 +1,1 @@
+/root/venv10/lib/python3.12/site-packages/_rocm_sdk_core/lib/llvm/bin/clang-23 -x hip --cuda-device-only -nogpuinc -nogpulib --offload-arch=gfx1100 -O3 -fgpu-flush-denormals-to-zero -ffp-contract=fast -Rpass-analysis=kernel-resource-usage /mnt/c/dev/morpheus/bench/h3night4/${1:-sol_hip.hip} $2 $3 --no-gpu-bundle-output -o /tmp/x.co 2>&1 | grep -E "VGPR|SGPR|Scratch|Occup|LDS"

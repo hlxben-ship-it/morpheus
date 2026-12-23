@@ -23,5 +23,14 @@
  "ref720": {
   "resolution": "960x1280",
   "video_length": 121
+ },
+ "_helena": "For the target video, at 0.00 seconds into the target video, Picture 1 (from Shot 1) is fully referenced.\n\nintegrated_multimodal_description: [Shot 1] The woman from <Picture 1> dances in the bright studio. She steps to the side and back, swings her hips and shoulders to the beat, turns once all the way around with her arms out, her long blonde hair flying, then faces the camera again, claps once and laughs. The knitted sweater and jeans move with her. The camera is completely static, a locked-off shot. Upbeat pop music plays, sneakers squeak softly on the wooden floor.\n\nnon_diegetic_music: N/A",
+ "helena": {
+  "resolution": "832x1088",
+  "video_length": 124
+ },
+ "helena1080": {
+  "resolution": "1216x1600",
+  "video_length": 124
  }
 }

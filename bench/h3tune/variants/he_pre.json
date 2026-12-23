@@ -1,0 +1,22 @@
+{
+ "name": "he_pre",
+ "python": "/root/venv10/bin/python",
+ "refset": "helena",
+ "model": "eros",
+ "clip": "helena",
+ "cli": {
+  "perc-reserved-mem-max": 0.05,
+  "preload": 10000
+ },
+ "hooks": [
+  "hooks/gguf_triton.py",
+  "hooks/sol_kernel.py",
+  "hooks/sol_route.py",
+  "hooks/int8_backend.py",
+  "hooks/sol_hip.py"
+ ],
+ "int8_kernels": "triton",
+ "repeat": 2,
+ "ref": "hb_base",
+ "note": "HIP v6 + 10 GB transformer preload"
+}
