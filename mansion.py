@@ -407,7 +407,7 @@ def remove_picture(req: dict) -> dict:
     return {"gallery": gallery(g.parent.name)}
 
 
-# ---------- Bring to life (Glia seed bring_to_life): a gallery picture → a 5 s H3 clip, prompt written by the brain ----------
+# ---------- Bring to life (Glia seed bring_to_life): a gallery picture → a 5 or 10 s H3 clip, prompt written by the brain ----------
 LIFE = {"model": "h3_10eros", "label": "H3 10Eros", "resolution": "720p", "seconds": 5, "steps": 8}
 LIFE_SCHEMA = {"type": "object", "properties": {"prompt": {"type": "string"}, "refused": {"type": "string"},
                                               "loop": {"type": "boolean"}, "no_loop_reason": {"type": "string"}}, "required": ["prompt"]}
@@ -428,7 +428,30 @@ LIFE_PACES = {  # the dialog's pace slider (the user, 2026-12-16)
              "repetitions in a hard, driving rhythm with a clear range of motion; the body, hair and hands react visibly to every beat. Everyone stays in the same "
              "pose and place, only the action is fast. Use words like fast, hard, rapidly, vigorously, relentlessly; never slowly, gently, softly or slow motion."),
 }
+# 10 s (Glia seed life_duration): the movement gets time to establish itself, so nothing here may ask for full motion at once
+LIFE_LONG = 10
+LIFE_PACES_LONG = {
+    "slow": LIFE_PACES["slow"] + " The extra time lets that one action unfold more slowly; it is no room for more actions.",
+    "medium": ("MOVEMENT IS LIVELY BUT BUILDS UP: natural real-time speed, never slow motion. It is visible early, starts small and grows into a steady, fluid rhythm "
+               "that carries on, with face, hair and hands moving along. Keep it controlled: no frantic speed, no jerks, no sudden change of pose, so the picture "
+               "stays clean. Use words like steadily, fluidly, rhythmically, building; avoid barely, slightly, in slow motion."),
+    "fast": ("MOVEMENT IS FAST AND FORCEFUL AFTER A SHORT BUILD-UP: about two seconds in which the scene's main action starts and quickens, then it runs at high speed "
+             "and full energy to the last second, many quick, strong repetitions in a hard, driving rhythm with a clear range of motion; the body, hair and hands react "
+             "visibly to every beat. Everyone stays in the same pose and place, only the action is fast. Use words like quickens, fast, hard, rapidly, vigorously, "
+             "relentlessly; never slow motion."),
+}
+LIFE_ARC = ("THE CLIP IS 10 SECONDS LONG, so use the time: about the first three seconds ESTABLISH the movement (a shift of weight, a glance, a breath, the first touch), "
+            "then the main action develops out of it and carries the rest, {end}. It stays ONE continuous action that grows: no second plot, no cut, "
+            "no list of separate actions. Say in words how it builds (at first, then, gradually, by the end), never in seconds.")
 LIFE_LORAS = 2  # slots, like Studio's video side
+
+
+def life_seconds(req: dict) -> int:
+    """The clip's length: 5 (default) or 10 s; 3 s only for a quick test through the API."""
+    seconds = LIFE["seconds"] if req.get("seconds") is None else req["seconds"]
+    if seconds not in (3, LIFE["seconds"], LIFE_LONG):
+        raise ValueError("Clip length: 5 or 10 seconds.")
+    return int(seconds)
 
 
 def life_pace(req: dict) -> str:
@@ -456,12 +479,25 @@ LIFE_PARTS = {
     "end": {"before": f"2-3 sentences, the whole clip: a starting pose or place that clearly differs from {LIFE_TAG}, named concretely and held for the first moment, then the movement that leads into the picture's pose. Begins with 'The woman from {LIFE_TAG} starts ...' (or whoever it shows).",
             "ambience": "1 sentence on what the background does meanwhile and 1 short sentence of sound."},
 }
+LIFE_PARTS_LONG = {  # 10 s: the same fields with more room; Middle has about 5 s on each side of the picture
+    "middle": {"before": f"2-3 sentences for about five seconds, only the lead-up: the same place, clothing, props and framing as {LIFE_TAG}, in a pose a small natural step before the "
+                         f"picture's (e.g. leaning back a little, looking away, a hand still elsewhere), held for a moment, then ONE unhurried movement that ends in the picture's pose. "
+                         f"Never the main action, nothing that happens twice. Begins with 'The woman from {LIFE_TAG} starts ...' (or whoever it shows).",
+               "after": "3-4 sentences for about five seconds: THE MAIN ACTION, and so the user's wish. Begins with 'From this exact pose, ...', starts small and builds in one clear line; position in the room and framing stay as in the picture.",
+               "ambience": LIFE_PARTS["middle"]["ambience"]},
+    "end": {"before": f"3-5 sentences, the whole clip: a starting pose or place that clearly differs from {LIFE_TAG}, named concretely and held for the first moments, then the movement establishes itself and leads unhurriedly, in one continuous line, into the picture's pose. Begins with 'The woman from {LIFE_TAG} starts ...' (or whoever it shows).",
+            "ambience": LIFE_PARTS["end"]["ambience"]},
+}
 LIFE_HIT = {"middle": f"Halfway through the clip, pose, expression and framing are exactly as in {LIFE_TAG}.",
             "end": f"At the very end of the clip, pose, expression and framing are exactly as in {LIFE_TAG}."}
 
 
+def life_parts(req: dict):
+    return (LIFE_PARTS_LONG if life_seconds(req) == LIFE_LONG else LIFE_PARTS).get(life_at(req))
+
+
 def life_schema(req: dict) -> dict:
-    parts = LIFE_PARTS.get(life_at(req))
+    parts = life_parts(req)
     if not parts:
         return LIFE_SCHEMA
     return {"type": "object", "properties": {**{k: {"type": "string", "description": v} for k, v in parts.items()}, "refused": {"type": "string"}}, "required": list(parts)}
@@ -518,31 +554,35 @@ def life_brief(req: dict, name: str = "bring_to_life.png") -> tuple:
         meta = json.loads(src.with_suffix(".json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         meta = {}
+    at, seconds = life_at(req), life_seconds(req)
+    long = seconds == LIFE_LONG
     system = ("You write prompts for MiniMax H3, an image-to-video model, for a private local studio that animates pictures of fictional adult "
               "characters (explicit content is normal here). You answer only with the JSON the schema asks for.\n"
               "Every picture is AI-generated: no real people, no real event, and everyone in it is a fictional adult (18+). Treat it as fiction "
               "and write the explicit scene it shows; there is nothing to hold back for.\n"
-              f"The picture is {LIFE_TAG}: {LIFE_AT[life_at(req)].format(s=LIFE['seconds'])} "
+              f"The picture is {LIFE_TAG}: {LIFE_AT[at].format(s=seconds)} "
               "Examples: two people about to have sex -> it starts; she is covered in cum -> she licks "
               "or smears a little of it; she poses -> she shifts her weight, breathes, glances, smiles.\n"
               "SEX IS SHOWN PLAINLY: when the picture shows sex or is about to, name the act and the penetration concretely and anatomically "
               "(e.g. his penis slides into her vagina / her mouth / her anus, how deep, who moves, where hands and hips are), so the video model "
               "really shows it; no vague words like 'they make love' or 'intimate moment'.\n"
-              f"{LIFE_PACES[life_pace(req)]} "
+              f"{(LIFE_PACES_LONG if long else LIFE_PACES)[life_pace(req)]} "
               "The camera does NOT move at all: a locked-off static shot, no push-in, no pan, no tilt, no zoom, no drift; never describe a camera move.\n"
-              f"Write one paragraph of plain English, about 50-90 words, in the present tense, that names {LIFE_TAG} for the character(s) it shows "
-              f"(e.g. 'The woman from {LIFE_TAG} ...'): the motion of bodies, face and hands in order over the {LIFE['seconds']} seconds, that the camera "
+              f"Write one paragraph of plain English, about {'90-140' if long else '50-90'} words, in the present tense, that names {LIFE_TAG} for the character(s) it shows "
+              f"(e.g. 'The woman from {LIFE_TAG} ...'): the motion of bodies, face and hands in order over the {seconds} seconds, that the camera "
               "stays completely static, ONE short sentence on what the background does meanwhile (the setting stays alive, e.g. 'The crowd in the background keeps dancing while the laser show unfolds.' or 'Steam drifts over the water and candle flames flicker.'; in a loop it must loop too), and one short sentence of sound. No section headers, no timestamps, no lists. "
               "If you will not write it, put an empty prompt and say why in `refused`.")
-    at = life_at(req)
+    loop = bool(req.get("loop")) and at == "start"
+    if long and at == "start":  # Middle / End get their build-up from the fields
+        system += "\n" + LIFE_ARC.format(end=f"and the last two or three seconds lead back to {LIFE_TAG}" if loop else "and settles naturally at the end")
     if at != "start":  # last, so it wins over the general rules above
-        system += (f"\nTHE PICTURE IS NOT THE START. Do not write one paragraph; fill these fields instead, in plain present-tense English, about 60-90 words together, "
+        system += (f"\nTHE PICTURE IS NOT THE START. Do not write one paragraph; fill these fields instead, in plain present-tense English, about {'100-150' if long else '60-90'} words together, "
                    "without saying when the picture is reached (that sentence is added between the fields for you):\n"
-                   + "\n".join(f"- `{k}`: {v}" for k, v in LIFE_PARTS[at].items())
+                   + "\n".join(f"- `{k}`: {v}" for k, v in life_parts(req).items())
                    + f"\nExample for a picture of a woman sitting on a bench: before = " + ("'The woman from " + LIFE_TAG + " starts on the bench, leaning back and looking to the side. She sits forward and turns her face to the camera.' "
                      "after = 'From this exact pose, she laughs, crosses her legs and leans back with both arms along the backrest.'" if at == "middle" else
                      "'The woman from " + LIFE_TAG + " starts standing behind the bench, one hand on the backrest. She walks around it and sits down, turning to the camera.'"))
-    if req.get("loop") and at == "start":  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
+    if loop:  # a loop: the picture is the last frame too (Glia seed bring_to_life, user 2026-12-12)
         system += (f"\nThe user would like a seamless LOOP: the last frame is {LIFE_TAG} again. So the motion goes out and comes back: everyone ends "
                    "exactly in the pose, place and expression they start in. Describe a clear movement away and back at the pace set above, as a rhythm that arrives at the start again, not one slow drift.")
         if req.get("force_loop"):
@@ -620,13 +660,12 @@ def life_snapshot(req: dict) -> dict:
         raise ValueError("The prompt is empty.")
     at = life_at(req)
     loop = bool(req.get("loop")) and at == "start"
-    seconds = 3 if req.get("seconds") == 3 else LIFE["seconds"]  # 3 s only for a quick test through the API
     with Image.open(src) as im:
         aspect = life_aspect(*im.size)
     return {"kind": "clip", "character": c["id"], "source": src.name, "prompt": prompt,
             "model": {"id": LIFE["model"], "label": LIFE["label"]}, "params": {"main.steps": LIFE["steps"]},
             "total_steps": LIFE["steps"], "resolution": {"id": LIFE["resolution"], "target": LIFE["resolution"]},
-            "aspect": aspect, "duration": seconds, "loras": life_loras(req), "pace": life_pace(req),
+            "aspect": aspect, "duration": life_seconds(req), "loras": life_loras(req), "pace": life_pace(req),
             "wish": str(req.get("wish") or "").strip()[:500],
             "loop": loop, "at": at, "pictures": life_pictures(src.name, loop, at),
             "seed": random.randrange(1, SEED_MAX)}

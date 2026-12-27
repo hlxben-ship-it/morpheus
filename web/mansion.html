@@ -761,7 +761,7 @@ const lifeSource = g => S.gallery.find(x => x.file === g.source && x.kind !== 'c
 const metaLine = g => g.kind === 'clip' ? `<span>${esc(g.model.label)}</span><span>${esc(g.upscale?.to || g.resolution?.target || '')} ${esc(g.aspect || '')}</span><span>${g.duration} s${g.loop ? ' · loop' : ''}${g.pace ? ` · ${esc(g.pace)}` : ''}${g.at && g.at !== 'start' ? ` · picture at the ${esc(g.at)}` : ''}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}<span>seed ${g.seed}</span>${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s render</span>` : ''}
   <button id="lprompt" style="padding:2px 8px;font-size:12px" aria-expanded="false">Prompt</button><button id="reprompt" style="padding:2px 8px;font-size:12px" ${lifeSource(g) ? 'title="Open this clip\'s prompt and LoRAs, change them and render a new clip"' : 'disabled title="The picture this clip started from was deleted"'}>Reprompt</button>${g.upscale ? '' : Object.keys(UPS).map(to => `<button data-up="${to}" style="padding:2px 8px;font-size:12px" title="${upTip(g, to)}" ${upBusy(g, to) ? 'disabled' : ''}>Upscale to ${to}</button>`).join('')}<button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button><p class="lpt" id="lpt" hidden>${esc(g.prompt)}</p>`
   : `<span>${esc(g.model.label)}</span><span>${esc(g.size)}</span><span>seed ${g.seed}</span><span>strength ${g.strength}</span>${(g.loras || []).map(l => `<span>+ ${esc(l.name)} ${l.strength}</span>`).join('')}${g.render_seconds ? `<span>${Math.round(g.render_seconds)} s</span>` : ''}
-  <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="life" style="padding:2px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="The brain looks at this picture and writes what happens next; you check the prompt, then a 5 s H3 clip renders">${CLAP}Bring to life</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
+  <button id="reuse" style="padding:2px 8px;font-size:12px">Use these settings</button><button id="show" style="padding:2px 8px;font-size:12px" title="Hand this picture to the prompt writer">Show to writer</button><button id="life" style="padding:2px 8px;font-size:12px;display:inline-flex;align-items:center;gap:5px" title="The brain looks at this picture and writes what happens next; you check the prompt, then an H3 clip renders">${CLAP}Bring to life</button><button id="rm" class="danger" style="padding:2px 8px;font-size:12px">Delete</button>`;
 const CLAP = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9"/><path d="m12.4 3.4 3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>';  // Lucide clapperboard (ISC)
 function wireMeta(g) {
   if (!g) return;
@@ -1025,7 +1025,7 @@ function autoDrag(card) {  // drag right = hot, left = not hot; a short drag spr
   card.onpointerup = () => { if (x0 == null) return; x0 = null; card.style.transition = ''; if (Math.abs(dx) > 120) autoJudge(dx > 0); else { card.style.transform = ''; dx = 0; stamps(); } };
 }
 
-// ---------- Bring to life (Glia seed bring_to_life): picture → brain prompt → 5 s H3 clip; every confirm queues one ----------
+// ---------- Bring to life (Glia seed bring_to_life): picture → brain prompt → 5 or 10 s H3 clip; every confirm queues one ----------
 // The queued clips live in localStorage ('mansion.life') like mansion.job, so a reload finds them again; the server runs them in order.
 S.life = JSON.parse(localStorage.getItem('mansion.life') || '[]'); S.lifeJ = {};
 const lifeSave = () => localStorage.setItem('mansion.life', JSON.stringify(S.life));
@@ -1033,7 +1033,7 @@ const lifeJobs = cid => S.life.filter(j => j.cid === cid);
 function lifeTile(j) {
   const st = S.lifeJ[j.id], queued = !st || /waiting for the gpu/i.test(st.phase || ''), pct = st?.total ? Math.round(100 * (st.step || 0) / st.total) : 0;
   const text = j.stopping ? 'Stopping …' : queued ? (j.up ? `${j.up} queued` : 'Clip queued') : j.up ? `${j.up}${st.total ? ` · ${pct}%` : ' starting'}` : `${esc(st.phase || 'Starting')}${st.total ? ` · ${pct}%` : ''}`;
-  return `<div class="life" id="life-${esc(j.id)}" title="${j.up ? `Upscale to ${j.up}` : '5 s H3 clip from this picture'}: ${esc(j.prompt || '')}"><img src="${pic(j.cid, 'gallery/' + j.source)}" alt=""><span class="t">${text}</span><span class="pbar"><i style="width:${queued ? 0 : pct}%"></i></span></div>
+  return `<div class="life" id="life-${esc(j.id)}" title="${j.up ? `Upscale to ${j.up}` : `${j.seconds || 5} s H3 clip from this picture`}: ${esc(j.prompt || '')}"><img src="${pic(j.cid, 'gallery/' + j.source)}" alt=""><span class="t">${text}</span><span class="pbar"><i style="width:${queued ? 0 : pct}%"></i></span></div>
     <button class="bin" data-stop="${esc(j.id)}" title="Stop this clip" aria-label="Stop this clip">${BIN}</button>`;
 }
 function lifePaint(j) {
@@ -1059,15 +1059,17 @@ async function lifePoll() {
   if (S.life.length) S.lifeTimer = setTimeout(lifePoll, 1500);
 }
 const ATS = [['start', 'Start', 'the clip begins on this picture'], ['middle', 'Middle', 'the clip leads up to this picture and carries on'], ['end', 'End', 'the clip ends on this picture']];
+const LENS = [[5, 5], [10, 10]];  // seconds, about how many minutes it renders
 const PACES = [['slow', 'Slow', 'subtle movement'], ['medium', 'Medium', 'normal movement'], ['fast', 'Fast', 'fast, strong movement']];
 function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, LoRAs), then the writer runs, then the clip; clip = Reprompt: everything filled in from that clip, no writer call
   const c = S.c, f = { loras:[{ id:'', strength:1 }, { id:'', strength:1 }], box:'lifexl', life:true };
   let dlg = $('lifedlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'lifedlg'; dlg.className = 'life'; document.body.append(dlg); }
-  dlg.innerHTML = `<h2>${CLAP} Bring to life</h2><p class="muted" style="margin:0">H3 10Eros · 720p · 5 s · 8 steps (~7 min) </p>
+  dlg.innerHTML = `<h2>${CLAP} Bring to life</h2><p class="muted" style="margin:0">H3 10Eros · 720p · <span id="lifelent"></span></p>
     <div style="margin-top:8px"><span class="lbl">This picture is the <span class="muted" id="lifeatt"></span></span><div class="ats" role="radiogroup" aria-label="Where this picture sits in the clip">${ATS.map(a => `<button type="button" role="radio" data-at="${a[0]}">${a[1]}</button>`).join('')}</div></div>
     <div class="src"><img src="${pic(c.id, 'gallery/' + g.file)}" alt=""><div style="flex:1"><label for="lifewish">What do you wish for? <span class="muted">(optional, a few words)</span></label>
     <textarea id="lifewish" class="short" rows="2" maxlength="500" placeholder="e.g. she looks up and smiles"></textarea></div></div>
+    <div style="margin-bottom:10px"><span class="lbl">Length</span><div class="ats" style="grid-template-columns:repeat(2, 1fr)" role="radiogroup" aria-label="Length of the clip">${LENS.map(l => `<button type="button" role="radio" data-len="${l[0]}">${l[0]} s</button>`).join('')}</div></div>
     <div class="pace"><label for="lifepace">Pace <span class="muted" id="lifepacet"></span></label><input type="range" id="lifepace" min="0" max="2" step="1" value="1"><div class="ticks" aria-hidden="true">${PACES.map(p => `<span>${p[1]}</span>`).join('')}</div></div>
     <div><label for="lifebrain">Written by</label>${brainPick('lifebrain')}</div>
     <div style="margin-top:10px"><span class="lbl">Video LoRAs <span class="muted">(H3, from the LoRA library)</span></span><div class="xl" id="lifexl"></div></div>
@@ -1077,14 +1079,16 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
   let force = false, refusedLoop = false, written = false;  // force: Loop ticked again after the brain turned it down, the user insists
   let at = ATS.some(a => a[0] === clip?.at) ? clip.at : 'start';
   const paintAt = () => { $('lifeatt').textContent = `(${ATS.find(a => a[0] === at)[2]})`; dlg.querySelectorAll('[data-at]').forEach(b => b.setAttribute('aria-checked', b.dataset.at === at)); $('lifeloop').closest('label').hidden = at !== 'start'; };  // a loop needs the picture at both ends
+  let len = clip?.duration === 10 ? 10 : 5;
+  const paintLen = () => { $('lifelent').textContent = `${len} s · 8 steps (~${LENS.find(l => l[0] === len)[1]} min)`; dlg.querySelectorAll('[data-len]').forEach(b => b.setAttribute('aria-checked', +b.dataset.len === len)); };
   const pace = () => PACES[+$('lifepace').value];
-  const setup = () => ({ id:c.id, file:g.file, wish:$('lifewish').value.trim(), pace:pace()[0], at, loop:at === 'start' && $('lifeloop').checked, loras:f.loras.filter(l => l.id).map(l => ({ id:l.id, strength:l.strength })) });
+  const setup = () => ({ id:c.id, file:g.file, wish:$('lifewish').value.trim(), pace:pace()[0], seconds:len, at, loop:at === 'start' && $('lifeloop').checked, loras:f.loras.filter(l => l.id).map(l => ({ id:l.id, strength:l.strength })) });
   const stale = () => { if (written && !S.lifeBusy) $('lifenote').textContent = 'Setup changed. Click "New prompt" so the prompt matches.'; };  // never asks by itself: a call may cost credit
   f.changed = stale;
   const paintPace = () => { $('lifepacet').textContent = `(${pace()[2]})`; $('lifepace').setAttribute('aria-valuetext', pace()[1]); };
   const showPrompt = () => { written = true; $('lifeout').hidden = $('lifego').hidden = false; $('lifere').textContent = '↻ New prompt'; $('lifere').className = ''; $('lifere').style.flex = ''; };
   const ask = async () => {
-    const off = on => { S.lifeBusy = on; if ($('life')) $('life').disabled = on; dlg.querySelectorAll('input, textarea, select, #lifexl button, #lifere, [data-at]').forEach(x => x.disabled = on); $('lifego').disabled = on || !$('lifep').value.trim(); };
+    const off = on => { S.lifeBusy = on; if ($('life')) $('life').disabled = on; dlg.querySelectorAll('input, textarea, select, #lifexl button, #lifere, [data-at], [data-len]').forEach(x => x.disabled = on); $('lifego').disabled = on || !$('lifep').value.trim(); };
     off(true); $('lifere').textContent = 'Looking at the picture …'; $('liferr').textContent = $('lifenote').textContent = '';
     try {
       const r = await api('/api/mansion/life_prompt', { ...setup(), force_loop:force, ...brainReq() });
@@ -1097,6 +1101,7 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
   $('lifep').oninput = () => $('lifego').disabled = S.lifeBusy || !$('lifep').value.trim();
   $('lifewish').oninput = stale;
   dlg.querySelectorAll('[data-at]').forEach(b => b.onclick = () => { if (at === b.dataset.at) return; at = b.dataset.at; paintAt(); stale(); });
+  dlg.querySelectorAll('[data-len]').forEach(b => b.onclick = () => { if (len === +b.dataset.len) return; len = +b.dataset.len; paintLen(); stale(); });
   $('lifepace').oninput = () => { paintPace(); stale(); };
   $('lifere').onclick = ask;
   brainWire('lifebrain', 'prompt', 'This picture, its prompt and your wish go', stale);
@@ -1106,7 +1111,7 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
     const prompt = $('lifep').value.trim(); $('lifego').disabled = true;
     try {
       const r = await api('/api/mansion/life_render', { background:true, ...setup(), prompt });
-      S.life.push({ id:r.job, cid:c.id, source:g.file, prompt }); lifeSave(); dlg.close(); useView(c.id); lifePoll();
+      S.life.push({ id:r.job, cid:c.id, source:g.file, seconds:len, prompt }); lifeSave(); dlg.close(); useView(c.id); lifePoll();
     } catch (e) { $('liferr').textContent = e.message; $('lifego').disabled = false; }
   };
   if (clip) {
@@ -1116,7 +1121,7 @@ function bringToLife(g, clip = null) {  // first the setup (wish, pace, writer, 
     $('lifep').value = clip.prompt || ''; showPrompt(); $('lifego').disabled = !!S.lifeBusy || !$('lifep').value.trim();
     if (gone.length) $('lifenote').textContent = `No longer in the library: ${gone.map(l => l.name).join(', ')}.`;
   }
-  paintPace(); paintAt(); paintSlots(f); dlg.showModal();
+  paintPace(); paintAt(); paintLen(); paintSlots(f); dlg.showModal();
   if (clip) { $('lifep').focus(); $('lifego').scrollIntoView({ block:'nearest' }); } else $('lifewish').focus();
 }
 

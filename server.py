@@ -1954,7 +1954,7 @@ class Handler(BaseHTTPRequestHandler):
         return mansion.life_answer(out, bool(req.get("loop")) and mansion.life_at(req) == "start", mansion.life_at(req))
 
     def mansion_life_render(self, req):
-        """Bring to life: one 5 s H3 clip from a gallery picture; it waits for the GPU in line with every other render."""
+        """Bring to life: one 5 or 10 s H3 clip from a gallery picture; it waits for the GPU in line with every other render."""
         snap = mansion.life_snapshot(req)
         settings = mansion.life_settings(snap)
         out = self.engine_job(req.get("_job", {}), {"kind": "render", "settings": settings}, snap["total_steps"],

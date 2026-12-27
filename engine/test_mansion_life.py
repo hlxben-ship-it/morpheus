@@ -247,6 +247,54 @@ class Life(unittest.TestCase):
         self.assertIn("The loop is the DEFAULT", sys_)
         self.assertNotIn("Set loop false", mansion.life_brief({"id": "mely", "file": "20261212_100000_7.png", "loop": True, "force_loop": True})[0])
 
+    # --- the length: 5 s (default) or 10 s, and what it does to the writer (Glia seed life_duration) ---
+    BASE = {"id": "mely", "file": "20261212_100000_7.png", "prompt": "<Picture 1> She smiles."}
+
+    def test_length_reaches_the_render(self):
+        for req, seconds, n in (({}, 5, 124), ({"seconds": 5}, 5, 124), ({"seconds": 10}, 10, 243), ({"seconds": 3}, 3, 73)):
+            snap = mansion.life_snapshot({**self.BASE, **req})
+            self.assertEqual((snap["duration"], mansion.life_settings(snap)["video_length"]), (seconds, n))
+        s = mansion.life_settings(mansion.life_snapshot({**self.BASE, "seconds": 10, "at": "middle"}))
+        self.assertEqual(s["frames_positions"], "122")
+
+    def test_other_lengths_are_refused_everywhere(self):
+        for bad in (0, 4, 7, 15, "10", ""):
+            for call in (mansion.life_snapshot, mansion.life_brief, mansion.life_schema):
+                with self.assertRaisesRegex(ValueError, "5 or 10 seconds"):
+                    call({**self.BASE, "seconds": bad})
+
+    def test_five_seconds_keeps_its_brief(self):
+        for at in ("start", "middle", "end"):
+            for pace in ("slow", "medium", "fast"):
+                req = {**self.BASE, "at": at, "pace": pace, "loop": True}
+                system = mansion.life_brief({**req, "seconds": 5})[0]
+                self.assertEqual(system, mansion.life_brief(req)[0])
+                self.assertIn(mansion.LIFE_PACES[pace], system)
+                self.assertIn("50-90 words", system)
+                self.assertNotIn("10 SECONDS", system)
+                self.assertEqual(mansion.life_schema({**req, "seconds": 5}), mansion.life_schema(req))
+
+    def test_ten_seconds_gets_a_build_up(self):
+        for at in ("start", "middle", "end"):
+            for pace in ("slow", "medium", "fast"):
+                system = mansion.life_brief({**self.BASE, "at": at, "pace": pace, "seconds": 10})[0]
+                self.assertIn(mansion.LIFE_PACES_LONG[pace], system)
+                self.assertIn("over the 10 seconds", system)
+                self.assertIn("90-140 words", system)
+                for old in ("from the first second", "50-90", "60-90", " 5 seconds"):
+                    self.assertNotIn(old, system)
+                self.assertEqual("ESTABLISH the movement" in system, at == "start")
+        for at in ("middle", "end"):
+            req = {**self.BASE, "at": at, "seconds": 10}
+            self.assertIn("100-150 words", mansion.life_brief(req)[0])
+            before = mansion.life_schema(req)["properties"]["before"]["description"]
+            self.assertEqual(before, mansion.LIFE_PARTS_LONG[at]["before"])
+            self.assertIn(before, mansion.life_brief(req)[0])
+        loop, plain = (mansion.life_brief({**self.BASE, "seconds": 10, "loop": x})[0] for x in (True, False))
+        self.assertIn("seconds lead back to <Picture 1>", loop)
+        self.assertNotIn("settles naturally", loop)
+        self.assertIn("settles naturally", plain)
+
     def test_snapshot_needs_a_prompt(self):
         with self.assertRaises(ValueError):
             mansion.life_snapshot({"id": "mely", "file": "20261212_100000_7.png", "prompt": " "})
