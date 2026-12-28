@@ -186,6 +186,8 @@
   .chip.rocket.on { color:#ffd36b; border-color:#ff8a3d; box-shadow:0 0 10px rgba(255,138,61,.45); }
   .judge .hot { border-color:#ff6a3d; } .judge .not { border-color:#7fb2ff; } .judge button:disabled { opacity:.35; }
   .asteer { width:min(100%, 520px); }
+  .duo { display:grid; grid-template-columns:1fr 1fr; gap:12px; position:relative; } .duo > div { min-width:0; } .duo .asp { position:static; }  /* writer + format share a row: the panel must not scroll */
+  .duo .asp-pop { top:auto; bottom:calc(100% + 6px); }  /* over the whole panel width, upwards */
   @media (max-width:900px) { .auto { grid-template-columns:1fr; } .stage { height:72vh; } }
   /* Auto Mode "loadout" screen: the mood tiles are the memorable part, the HUD below reads like a game's status bar */
   .auto .panel { background:radial-gradient(420px 220px at 0% 0%, rgba(177,77,255,.16), transparent 70%), radial-gradient(360px 240px at 100% 100%, rgba(255,42,109,.12), transparent 70%), var(--panel);
@@ -193,8 +195,8 @@
   .auto .panel { display:flex; flex-direction:column; gap:12px; } .pbody { display:grid; gap:14px; align-content:start; min-height:0; }
   #apanel:not(.playing) .hud { display:none; }
   @media (min-width:901px) { .auto .panel { height:calc(100vh - 126px); } .pbody { flex:1; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#3a2470 transparent; padding-right:2px; } }
-  .auto .pbody > div > label { display:flex; align-items:center; gap:8px; margin-bottom:8px; font:600 13px/1 var(--ui, Inter, sans-serif); color:var(--text); letter-spacing:.01em; }
-  .auto .pbody > div > label::before { content:''; width:4px; height:14px; border-radius:2px; background:linear-gradient(var(--accent), var(--pink)); box-shadow:0 0 8px var(--glow); }
+  .auto .pbody > div > label, .duo label, .duo .lbl { display:flex; align-items:center; gap:8px; margin-bottom:8px; font:600 13px/1 var(--ui, Inter, sans-serif); color:var(--text); letter-spacing:.01em; }
+  .auto .pbody > div > label::before, .duo label::before, .duo .lbl::before { content:''; width:4px; height:14px; border-radius:2px; background:linear-gradient(var(--accent), var(--pink)); box-shadow:0 0 8px var(--glow); }
   .auto .pbody > div > label .muted { font-weight:400; font-size:11.5px; }
   #apre { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; }  /* 16 moods in 4×4 so the panel still fits without a scrollbar */
   #apre button { height:auto; height:62px; flex-direction:column; justify-content:center; gap:2px; padding:4px; border-radius:14px; font-size:12.5px; font-weight:600; letter-spacing:.01em; color:#a79bd6; white-space:nowrap; min-width:0;
@@ -657,9 +659,7 @@ async function useView(cid) {
     ${c.triggers.length ? `<div><span class="lbl">Triggers (always in front)</span><div class="chips">${c.triggers.map(t => `<span class="chip trig">${esc(t)}</span>`).join('')}</div></div>` : ''}
     <div class="promptbox"><label for="p">Prompt ${c.example ? '<button id="exb" style="padding:0 6px;font-size:11px">Example</button>' : ''}</label><textarea id="p" rows="8">${esc(f.prompt)}</textarea></div>
     <div><span class="lbl">Model</span><div class="seg">${S.models.map(x => `<button data-m="${x.id}" aria-pressed="${x.id === m.id}">${esc(x.label.replace(' (Krea 2)', ''))}</button>`).join('')}</div></div>
-    <div class="asp"><span class="lbl">Format</span><button type="button" class="asp-btn" id="asp" aria-haspopup="true" aria-expanded="false">${icon(f.size)}<span>${ratio(f.size)}</span><small>${f.size.replace('x', '×')}</small></button>
-      <div class="ratios asp-pop" id="asp-pop" role="group" aria-label="Format" hidden>${m.sizes.map(s => { const [w, h] = s.split('x').map(Number);
-      return `<button class="ratio" data-size="${s}" aria-pressed="${s === f.size}" title="${w}×${h}">${icon(s)}<span>${ratio(s)} · ${w}×${h}</span></button>`; }).join('')}</div></div>
+    ${aspHtml(m.sizes, f.size)}
     <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="seed">Seed</label><input id="seed" inputmode="numeric" placeholder="Random" value="${esc(f.seed)}"></div>
       <div style="flex:1"><label>LoRA strength <span id="sv">${f.strength}</span></label><input id="str" type="range" min=".1" max="1.5" step=".05" value="${f.strength}" style="padding:0"></div></div>
     <div><span class="lbl">Extra LoRAs <span class="muted">(Krea 2, from the LoRA library)</span></span><div class="xl" id="xl"></div></div>
@@ -686,9 +686,7 @@ async function useView(cid) {
   $('str').oninput = e => { f.strength = +e.target.value; $('sv').textContent = e.target.value; };
   if ($('exb')) $('exb').onclick = () => { f.prompt = c.example; $('p').value = c.example; };
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { f.model = b.dataset.m; f.params = {}; useView(c.id); });
-  const aspShow = on => { $('asp-pop').hidden = !on; $('asp').setAttribute('aria-expanded', on); };
-  $('asp').onclick = e => { e.stopPropagation(); aspShow($('asp-pop').hidden); };
-  document.onclick = e => { if ($('asp-pop') && !e.target.closest('.asp')) aspShow(false); };
+  aspWire(s => { f.size = s; writerTask(); });
   document.onkeydown = async e => {
     if (e.key === 'Escape' && $('asp-pop')) aspShow(false);
     if (!['ArrowLeft', 'ArrowRight'].includes(e.key) || location.hash !== '#c/' + encodeURIComponent(c.id) || e.target.closest?.('input, textarea, select, [contenteditable]') || !S.gallery.length || document.querySelector('.ss')) return;  // the full-screen slideshow has its own arrows
@@ -698,8 +696,6 @@ async function useView(cid) {
     await useView(c.id);
     document.querySelector('.strip [aria-current="true"]')?.scrollIntoView({ block:'nearest' });
   };
-  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { f.size = b.dataset.size; writerTask(); document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    $('asp').innerHTML = `${icon(f.size)}<span>${ratio(f.size)}</span><small>${f.size.replace('x', '×')}</small>`; aspShow(false); });
   document.querySelectorAll('[data-param]').forEach(el => el.onchange = () => f.params[el.dataset.param] = el.value);
   document.querySelectorAll('.strip [data-f]').forEach(b => b.onclick = () => { S.viewing = b.dataset.f; useView(c.id); });
   document.querySelectorAll('.strip [data-stop]').forEach(b => b.onclick = () => lifeStop(b.dataset.stop));
@@ -741,6 +737,18 @@ const gcd = (a, b) => b ? gcd(b, a % b) : a;
 function ratio(s) { const [w, h] = s.split('x').map(Number), g = gcd(w, h); const r = `${w / g}:${h / g}`;
   return ({ '7:4':'16:9', '4:7':'9:16', '9:7':'4:3', '7:9':'3:4' })[r] || r; }  // 1344×768 is "16:9" in every picker
 function icon(s) { const [w, h] = s.split('x').map(Number); return `<i style="width:${w * 20 / Math.max(w, h)}px;height:${h * 20 / Math.max(w, h)}px"></i>`; }
+// the Format picker of the character page and of Auto Mode: a button with a popover, one per page
+const aspFace = s => `${icon(s)}<span>${ratio(s)}</span><small>${s.replace('x', '×')}</small>`;
+const aspHtml = (sizes, size) => `<div class="asp"><span class="lbl">Format</span><button type="button" class="asp-btn" id="asp" aria-haspopup="true" aria-expanded="false" aria-label="Format">${aspFace(size)}</button>
+      <div class="ratios asp-pop" id="asp-pop" role="group" aria-label="Format" hidden>${sizes.map(s => { const [w, h] = s.split('x').map(Number);
+      return `<button type="button" class="ratio" data-size="${s}" aria-pressed="${s === size}" title="${w}×${h}">${icon(s)}<span>${ratio(s)} · ${w}×${h}</span></button>`; }).join('')}</div></div>`;
+const aspShow = on => { $('asp-pop').hidden = !on; $('asp').setAttribute('aria-expanded', on); };
+function aspWire(pick) {
+  $('asp').onclick = e => { e.stopPropagation(); aspShow($('asp-pop').hidden); };
+  document.onclick = e => { if ($('asp-pop') && !e.target.closest('.asp')) aspShow(false); };
+  document.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { const s = b.dataset.size; pick(s);
+    document.querySelectorAll('[data-size]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('asp').innerHTML = aspFace(s); aspShow(false); });
+}
 function paramField(k, p, v) {
   const val = v ?? p.default;
   if (p.fixed) return `<div><span class="lbl">${esc(p.label)}</span><span class="muted">${esc(p.default)} (fixed)</span></div>`;
@@ -832,13 +840,14 @@ async function showToWriter(src) {
 // also re-attaching to the render that is running on the server.
 const A = { run:false, runId:null, cid:null, c:null, words:[], moods:[], steer:'', stack:5, ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'', size:null, model:null, gen:0, thinking:null, tok:0 };
 const AUTO_KEY = 'mansion.auto.';
+const AUTO_SIZE_KEY = 'mansion.autosize.';  // + character id: the last format picked for her in Auto Mode, a new game starts with it
 const STACKS = [3, 5, 10, 50];
 const autoBatch = () => A.stack <= 5 ? 5 : 10;  // prompts per brain call, whatever the stack: 5 for the small stacks, 10 for 10 and 50
 const stackIcon = n => `<span class="stk"><b>${n}</b><i>${Array.from({ length:5 }, (_, k) => `<u class="${k < ({3:1,5:2,10:4,50:5}[n] || 1) ? 'on' : ''}"></u>`).join('')}</i></span>`;
 function autoSave() {
   if (!A.runId) return;
   try {
-    localStorage.setItem(AUTO_KEY + A.runId, JSON.stringify({ cid:A.cid, words:A.words, moods:A.moods, steer:A.steer, stack:A.stack, ready:A.ready, prompts:A.prompts, hist:A.hist.slice(-40),
+    localStorage.setItem(AUTO_KEY + A.runId, JSON.stringify({ cid:A.cid, words:A.words, moods:A.moods, steer:A.steer, stack:A.stack, size:A.size, ready:A.ready, prompts:A.prompts, hist:A.hist.slice(-40),
       hot:A.hot, not:A.not, inflight:A.inflight, run:A.run, t:Date.now() }));
     const keys = Object.keys(localStorage).filter(k => k.startsWith(AUTO_KEY)).map(k => [k, JSON.parse(localStorage.getItem(k) || '{}').t || 0]).sort((x, y) => y[1] - x[1]);
     keys.slice(12).forEach(([k]) => localStorage.removeItem(k));  // only the newest games are kept
@@ -856,19 +865,21 @@ async function autoView(cid, run) {
   const r = await api('/api/mansion/character/' + encodeURIComponent(cid)), c = r.character;
   Object.assign(A, { cid, c, run:false, runId:null, words:[], moods:[], ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'' });
   const m = modelOf(c.model || S.def);
-  A.model = m.id; A.size = m.sizes.find(x => { const [w, h] = x.split('x'); return +h > +w; }) || m.sizes[0];
+  let last = null; try { last = localStorage.getItem(AUTO_SIZE_KEY + cid); } catch {}
+  A.model = m.id; A.size = m.sizes.includes(last) ? last : m.sizes.find(x => { const [w, h] = x.split('x'); return +h > +w; }) || m.sizes[0];
   let saved = null;
   if (run) try { saved = JSON.parse(localStorage.getItem(AUTO_KEY + run) || 'null'); } catch {}
   if (saved && saved.cid === cid) {
     const have = new Set(r.gallery.map(g => g.file));  // a picture that left the gallery meanwhile is not a card any more
     Object.assign(A, { runId:run, words:saved.words || [], moods:saved.moods || [], steer:saved.steer || '', stack:STACKS.reduce((best, n) => Math.abs(n - (saved.stack || 5)) < Math.abs(best - (saved.stack || 5)) ? n : best, 5), prompts:saved.prompts || [], hist:saved.hist || [],
       ready:(saved.ready || []).filter(p => have.has(p.file)), hot:saved.hot || 0, not:saved.not || 0, inflight:saved.inflight || null });
+    if (m.sizes.includes(saved.size)) A.size = saved.size;  // this game's own format
   }
   $('app').innerHTML = bar('AUTO · ' + c.name.toUpperCase(), true, `<a href="#c/${encodeURIComponent(cid)}"><button>Back to ${esc(c.name)}</button></a>`) + `
   <div class="auto"><div class="panel" id="apanel"><div class="pbody">
     <div><label>Moods <span class="muted">(tap to mix; hover shows what the brain is told)</span></label><div class="pills" id="apre">${S.moods.map(m => `<button type="button" data-w="${m.id}" aria-pressed="${A.moods.includes(m.id)}" title="${esc('Tells the brain: ' + m.hint)}"><span class="em">${m.emoji}</span> ${esc(m.label)}</button>`).join('')}</div></div>
     <div><label for="akw">Own keywords <span class="muted">(Enter or comma adds)</span></label><div class="chips" id="achips"></div><input id="akw" placeholder="e.g. rain, neon, lace" style="margin-top:6px"></div>
-    <div><label for="abrain">Prompts written by</label>${brainPick('abrain')}</div>
+    <div class="duo"><div><label for="abrain">Prompts written by</label>${brainPick('abrain')}</div>${aspHtml(m.sizes, A.size)}</div>
     <div class="grow"><label for="ast">Note for the brain <span class="muted">(also while it runs; applies to the next prompts)</span></label><textarea id="ast" rows="1" placeholder="e.g. different outfits for the next prompts">${esc(A.steer)}</textarea></div>
     <div><label>Stack <span class="muted">(pictures rendered ahead, waiting for your verdict)</span></label><div class="stacks" id="astack" role="radiogroup" aria-label="Stack size">${STACKS.map(n => `<button type="button" role="radio" data-n="${n}" aria-checked="${n === A.stack}" title="${n} pictures ready ahead">${stackIcon(n)}</button>`).join('')}</div></div>
     <div class="hud" id="hud">
@@ -888,6 +899,8 @@ async function autoView(cid, run) {
   const add = () => { $('akw').value.split(',').map(x => x.trim()).filter(Boolean).forEach(w => A.words.includes(w) || A.words.push(w)); $('akw').value = ''; chips(); autoSave(); };
   $('akw').onkeydown = e => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } }; $('akw').onblur = add;
   $('ast').oninput = e => { A.steer = e.target.value; autoSave(); };
+  aspWire(s => { A.size = s; try { localStorage.setItem(AUTO_SIZE_KEY + cid, s); } catch {} autoSave(); });  // from the next render on; waiting prompts stay
+  document.querySelector('.asp').onkeydown = e => { if (e.key === 'Escape') { aspShow(false); $('asp').focus(); } else if (e.key === 'Enter') e.stopPropagation(); };  // Enter picks here, it is not autoKey's full view
   $('areroll').onclick = autoReroll;
   brainWire('abrain', 'batch of prompts', 'Her look, moods, notes, rated prompts and the LoRA list go');
   $('astack').onclick = e => { const b = e.target.closest('button[data-n]'); if (!b) return; A.stack = +b.dataset.n; $('astack').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b)); autoSave(); };
@@ -924,7 +937,7 @@ function autoBrain(gen) {  // one brain call: autoBatch() new prompts from the c
   let me = A.thinking = (async () => {
     A.status = 'The brain is writing prompts …'; autoPaint();
     try {
-      const r = await api('/api/mansion/auto_prompts', { id:A.cid, n:autoBatch(), keywords:A.words, moods:A.moods, steer:A.steer, history:A.hist.slice(-24), ...brainReq() });
+      const r = await api('/api/mansion/auto_prompts', { id:A.cid, n:autoBatch(), keywords:A.words, moods:A.moods, steer:A.steer, size:A.size, history:A.hist.slice(-24), ...brainReq() });
       if (gen === A.gen && tok === A.tok) { A.prompts.push(...r.prompts); autoSave(); }
     } catch (e) { A.error = e.message; A.paidFail = brain().via === 'openrouter'; }
     finally { if (A.thinking === me) A.thinking = null; autoPaint(); }

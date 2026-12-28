@@ -204,6 +204,10 @@ with tempfile.TemporaryDirectory() as tmp:
           and "22 years old" in msg and "long wavy blonde hair" in msg and "Write exactly 10" in msg and "ar1a" not in msg.split("Example prompt")[0])
     _, msg2, n2 = mansion.auto_brief({"id": c["id"], "n": "x"})
     check("auto: defaults to 5, no keywords/history sections", n2 == 5 and "none, surprise me" in msg2 and "HOT" not in msg2 and "Steering" not in msg2)
+    _shape = {s: mansion.auto_brief({"id": c["id"], "n": 5, "size": s})[1] for s in ("1024x1536", "1344x768", "1024x1024")}
+    check("auto: the brain is told the picked format", "1024x1536, portrait" in _shape["1024x1536"] and "1344x768, landscape" in _shape["1344x768"] and "1024x1024, square" in _shape["1024x1024"])
+    check("auto: a missing, unknown or foreign size leaves the brief as it was", "Picture format" not in msg2
+          and all(mansion.auto_brief({"id": c["id"], "n": 5, "size": s})[1] == msg2 for s in (None, "", "9x9", "832x1216", ["x"])))
     _, msg3, _ = mansion.auto_brief({"id": c["id"], "moods": ["rough", "spicy", "nope"], "keywords": ["rain"]})
     check("auto: moods are expanded to their meaning, unknown ids dropped, own keywords stay separate",
           "power play" in msg3 and "turbo modifier" in msg3 and "innocent" not in msg3.split("Example prompt")[1] and "Own keywords for this session: rain." in msg3)

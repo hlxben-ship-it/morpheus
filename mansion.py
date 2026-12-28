@@ -919,6 +919,13 @@ def auto_brief(req: dict) -> tuple:
     if moods:
         msg.append("Moods for this session (every prompt follows all of them together):\n" + prompt_guide.mood_lines(moods))
     msg.append("Own keywords for this session: " + (", ".join(words) if words else "none, surprise me inside her usual style") + ".")
+    size = str(req.get("size") or "")
+    model = c.get("model") if c.get("model") in MODELS else MODELS[0]
+    if size in im.get(model)["sizes"]:  # the page's Format picker; anything else is left out
+        w, h = im.wh(size)
+        shape = "square" if w == h else "landscape" if w > h else "portrait, upright"
+        msg.append(f"Picture format of this batch: {w}x{h}, {shape}. Compose every prompt for that frame (portrait suits a full figure and height, "
+                   "landscape suits room and people side by side, square a centred subject).")
     if steer:
         msg.append(f"Steering note from the user (applies to these new prompts): {steer}")
     if hist:
