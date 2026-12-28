@@ -81,6 +81,17 @@ class Life(unittest.TestCase):
         out, claude, router = self.ask("mansion_auto_prompts", answer, n=1)
         self.assertEqual((claude[0][1]["model"], router), ("sonnet", []))
 
+    def test_auto_prompts_over_all_residents(self):
+        answer = {"prompts": [{"character": 1, "prompt": "She reads by a window.", "loras": []}]}
+        cid = mansion.entries()[0]["id"]
+        out, claude, router = self.ask("mansion_auto_prompts", answer, ids=[cid, "gone"])
+        self.assertEqual((out["ids"], out["prompts"][0]["cid"], router), ([cid], cid, []))
+        self.assertIn("character", claude[0][1]["schema"]["properties"]["prompts"]["items"]["required"])
+        out, claude, router = self.ask("mansion_auto_prompts", answer, writer="x-ai/grok-4.3", key="k", ids=[cid])
+        self.assertEqual((claude, len(router), out["prompts"][0]["cid"]), ([], 1, cid))
+        with self.assertRaisesRegex(ValueError, "None of these"):
+            self.ask("mansion_auto_prompts", answer, ids=[])
+
     def test_openrouter_without_a_key_or_unknown_writer_asks_nobody(self):
         for call in ("mansion_life_prompt", "mansion_auto_prompts"):
             with self.assertRaisesRegex(ValueError, "needs your OpenRouter key"):

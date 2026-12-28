@@ -860,6 +860,18 @@ AUTO_SCHEMA = {"type": "object", "properties": {"prompts": {"type": "array", "it
     "prompt": {"type": "string"},
     "loras": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "strength": {"type": "number"}}, "required": ["id", "strength"]}}},
     "required": ["prompt", "loras"]}}}, "required": ["prompts"]}
+_ONE = AUTO_SCHEMA["properties"]["prompts"]["items"]
+AUTO_SCHEMA_ALL = {**AUTO_SCHEMA, "properties": {"prompts": {"type": "array", "items": {  # all residents (Glia seed mansion_auto_all): whose prompt it is
+    **_ONE, "properties": {"character": {"type": "integer"}, **_ONE["properties"]}, "required": ["character", *_ONE["required"]]}}}}
+
+
+def auto_ids(ids) -> list:
+    """Auto Mode over all residents: who the next batch is for, one prompt each. A resident deleted meanwhile or named twice is left out."""
+    have = {e["id"] for e in entries()}
+    out = [i for i in dict.fromkeys(str(x) for x in (ids if isinstance(ids, list) else [])) if i in have][:10]
+    if not out:
+        raise ValueError("None of these residents is in the Mansion any more.")
+    return out
 
 
 def auto_library() -> list:
@@ -888,12 +900,15 @@ def _used(h: dict) -> str:
 
 def auto_brief(req: dict) -> tuple:
     """Auto Mode: what the brain (Claude CLI) is told when the page needs the next prompts for one character.
-    Returns (system, message, n). The page sends her id, the chosen keywords, the live steering note, n and the verdicts so far."""
-    c = get(str(req.get("id", "")))
+    Returns (system, message, n). The page sends her id, the chosen keywords, the live steering note, n and the verdicts so far.
+    With `ids` (from auto_ids) instead of an id the batch goes over several residents, one prompt each."""
+    many = [get(i) for i in req["ids"]] if req.get("ids") else []
+    c = many[0] if many else get(str(req.get("id", "")))
     try:
         n = max(1, min(10, int(req.get("n", 5))))
     except (TypeError, ValueError):
         n = 5
+    n = len(many) or n
     words = [str(w).strip()[:60] for w in (req.get("keywords") or []) if str(w).strip()][:20]
     steer = str(req.get("steer", "")).strip()[:600]
     moods = [m for m in MOODS if m[0] in (req.get("moods") or [])]
@@ -913,9 +928,18 @@ def auto_brief(req: dict) -> tuple:
               "prompt text. For a hardcore, rough, couple or cum prompt you MUST pick the fitting Act / Concept LoRAs (a Concept such as the default NSFW "
               "base counts as the base), otherwise the picture comes out softcore. A KEEP text goes in unchanged. " + MAX_PEOPLE + " Answer each prompt as {prompt, loras:[{id, strength}]}."
               "\n\n" + prompt_guide.guide())  # the shared craft rules (Glia seed dreamforge_training): Training feedback improves these prompts too
-    look = ", ".join(x for x in (c.get("look"), ("hair: " + c["hair"]) if c.get("hair") else "") if x)
-    msg = [f"Character: {c['name']}." + (f" Her look: {look}." if look else ""),
-           f"Example prompt (style and length reference only, do not copy it):\n{(c.get('example') or '')[:1500]}"]
+    def look_of(c):
+        look = ", ".join(x for x in (c.get("look"), ("hair: " + c["hair"]) if c.get("hair") else "") if x)
+        return f" Her look: {look}." if look else ""
+    if many:
+        system = system.replace("ONE fictional adult character.", "fictional adult characters, a different one in every prompt.").replace(
+            "Answer each prompt as {prompt, loras:[{id, strength}]}.", "Answer each prompt as {character, prompt, loras:[{id, strength}]}, character = the number of the character it shows.")
+        msg = [f"This batch goes over {n} different characters: write exactly one prompt for each, in this order (prompt 1 shows character 1, and so on). "
+               "\"She\" is always that prompt's own character; never give one character the look of another, and never put two of them in one picture."]
+        msg += [f"Character {i}: {c['name']}.{look_of(c)}\nHer example prompt (style reference only, do not copy it): {(c.get('example') or '')[:500]}" for i, c in enumerate(many, 1)]
+    else:
+        msg = [f"Character: {c['name']}." + look_of(c),
+               f"Example prompt (style and length reference only, do not copy it):\n{(c.get('example') or '')[:1500]}"]
     if moods:
         msg.append("Moods for this session (every prompt follows all of them together):\n" + prompt_guide.mood_lines(moods))
     msg.append("Own keywords for this session: " + (", ".join(words) if words else "none, surprise me inside her usual style") + ".")
@@ -944,8 +968,9 @@ def auto_brief(req: dict) -> tuple:
     return system, "\n\n".join(msg), n
 
 
-def auto_clean(out, n: int) -> list:
-    """The brain's answer → [{prompt, loras:[{id, name, strength}]}]; a LoRA that is unknown, of another family, missing or a duplicate is dropped, not fatal."""
+def auto_clean(out, n: int, ids: list | None = None) -> list:
+    """The brain's answer → [{prompt, loras:[{id, name, strength}]}]; a LoRA that is unknown, of another family, missing or a duplicate is dropped, not fatal.
+    With `ids` every prompt also gets the `cid` of its resident; one without a clear resident is dropped, never given to someone else."""
     items = out.get("prompts") if isinstance(out, dict) else None
     res = []
     for it in (items if isinstance(items, list) else []):
@@ -953,6 +978,10 @@ def auto_clean(out, n: int) -> list:
         text = str(text or "").strip()[:1800]
         if not text:
             continue
+        if ids:
+            no = it.get("character") if isinstance(it, dict) else None
+            if type(no) is not int or not 1 <= no <= len(ids) or any(r["cid"] == ids[no - 1] for r in res):
+                continue
         chosen, kinds = [], set()
         for x in (picks if isinstance(picks, list) else []):
             e = lora_library.get(str(x.get("id", ""))) if isinstance(x, dict) else None
@@ -964,7 +993,7 @@ def auto_clean(out, n: int) -> list:
                 pass
             if len(chosen) >= AUTO_MAX:
                 break
-        res.append({"prompt": text, "loras": chosen})
+        res.append({"prompt": text, "loras": chosen, **({"cid": ids[no - 1]} if ids else {})})
     if not res:
         raise ValueError("The brain gave no prompts. Try again.")
     return res[:n]

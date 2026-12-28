@@ -1968,15 +1968,17 @@ class Handler(BaseHTTPRequestHandler):
         return {"clip": mansion.add_clip(snap, Path(out["file"]), snap.get("seed"), out.get("seconds"))}
 
     def mansion_auto_prompts(self, req):
-        """Auto Mode: the next n prompts for one character, written by Claude's CLI (the user's login, no
+        """Auto Mode: the next n prompts for one character (or, with `ids`, one prompt each for several), written by Claude's CLI (the user's login, no
         extra cost) or by the OpenRouter model picked on the page (the user's key, real credit, one call per batch)."""
         writer, key = self.training_model(req.get("writer"), req)
-        system, message, n = mansion.auto_brief(req)
+        ids = mansion.auto_ids(req["ids"]) if "ids" in req else None
+        schema = mansion.AUTO_SCHEMA_ALL if ids else mansion.AUTO_SCHEMA
+        system, message, n = mansion.auto_brief({**req, "ids": ids})
         if writer["via"] == "openrouter":
-            out = chat_models.ask_openrouter(writer, key, message, [], system, mansion.AUTO_SCHEMA, max_tokens=training.WRITER_TOKENS)
+            out = chat_models.ask_openrouter(writer, key, message, [], system, schema, max_tokens=training.WRITER_TOKENS)
         else:
-            out, _ = ask_claude(message, None, ghost=True, system=system, schema=mansion.AUTO_SCHEMA, model=writer["id"])
-        return {"prompts": mansion.auto_clean(out, n)}
+            out, _ = ask_claude(message, None, ghost=True, system=system, schema=schema, model=writer["id"])
+        return {"prompts": mansion.auto_clean(out, n, ids), **({"ids": ids} if ids else {})}
 
     def playground_upscale(self, req):
         """Upscale a shelf clip (G4/G13): RelayVSR (quick) or SeedVR2 3B (best), x1.5 to x4 in 0.5 steps. The result is

@@ -218,6 +218,28 @@ with tempfile.TemporaryDirectory() as tmp:
     check("auto: hardcore = solo or partner porn, the retired crew mood is dropped", "solo" in msg4 and "orgies" not in msg4 and mansion.MAX_PEOPLE in sysm)
     _, msg5, _ = mansion.auto_brief({"id": c["id"], "moods": ["couple"]})
     check("auto: couple = she + one partner, a man by default, or another woman", "a man by default" in msg5 and "another woman" in msg5)
+    # Auto Mode over all residents (seed mansion_auto_all): one prompt per resident, matched by number
+    _two = [{**c, "id": "r1", "name": "Resi One", "look": "red braids"}, {**c, "id": "r2", "name": "Resi Two", "look": "green eyes", "example": "y" * 900}]
+    _real = mansion.entries
+    mansion.entries = lambda: [*_real(), *_two]
+    try:
+        check("auto all: deleted, unknown and repeated residents are left out", mansion.auto_ids(["r1", "gone", "r2", "r1"]) == ["r1", "r2"])
+        check("auto all: nobody left is refused", raises(lambda: mansion.auto_ids(["gone"]), "None of these") and raises(lambda: mansion.auto_ids("r1"), "None of these"))
+        sysA, msgA, nA = mansion.auto_brief({"ids": ["r2", "r1"], "n": 10, "size": "1024x1536", "history": [{"prompt": "on a pier", "hot": True}]})
+        check("auto all: every resident is numbered with her own look, n = residents, format and verdicts included",
+              nA == 2 and "Character 1: Resi Two. Her look: green eyes" in msgA and "Character 2: Resi One. Her look: red braids" in msgA
+              and "Write exactly 2" in msgA and "1024x1536, portrait" in msgA and "on a pier" in msgA and "y" * 501 not in msgA)
+        check("auto all: the rules say one character per prompt and ask for the number", "ONE fictional" not in sysA and "a different one in every prompt" in sysA and "{character, prompt" in sysA)
+        check("auto all: the single brief is unchanged", mansion.auto_brief({"id": c["id"], "n": "x", "ids": None})[:2] == (sysm, msg2))
+        _p = lambda no, t="t": {"character": no, "prompt": t, "loras": []}
+        check("auto all: prompts go to the resident with that number, in any order",
+              [(x["cid"], x["prompt"]) for x in mansion.auto_clean({"prompts": [_p(2, "b"), _p(1, "a")]}, 2, ["r2", "r1"])] == [("r1", "b"), ("r2", "a")])
+        check("auto all: unknown, missing, odd and repeated numbers are dropped",
+              [x["prompt"] for x in mansion.auto_clean({"prompts": [_p(0), _p(3), _p("1"), _p(True), {"prompt": "t"}, "t", _p(1, "ok"), _p(1, "again")]}, 9, ["r2", "r1"])] == ["ok"])
+        check("auto all: no prompt with a resident is an error", raises(lambda: mansion.auto_clean({"prompts": [_p(7)]}, 2, ["r2", "r1"]), "no prompts"))
+        check("auto all: the single answer carries no resident", "cid" not in mansion.auto_clean({"prompts": [_p(1)]}, 1)[0])
+    finally:
+        mansion.entries = _real
     g = [{"file": f"p{i}.png", "kind": "picture", "size": "1024x1536"} for i in range(20)] + [{"file": "w.png", "kind": "picture", "size": "1344x768"},
          {"file": "s.png", "kind": "picture", "size": "1024x1024"}, {"file": "x.png", "kind": "picture"}, {"file": "c.mp4", "kind": "clip", "size": None}]
     d = mansion.deck(g)

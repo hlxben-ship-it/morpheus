@@ -180,6 +180,7 @@
   .card .stamp.hot { left:18px; color:#ff6a3d; border-color:#ff6a3d; } .card .stamp.not { right:18px; color:#7fb2ff; border-color:#7fb2ff; }
   .card .wait { position:absolute; inset:auto 0 12px; text-align:center; font-size:12.5px; color:var(--muted); text-shadow:0 1px 4px #000; }
   .card .pbar { position:absolute; left:0; right:0; bottom:0; height:4px; background:rgba(255,255,255,.12); } .card .pbar i { display:block; height:100%; background:var(--accent); }
+  .card .whose { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:2; padding:5px 16px; border-radius:999px; font:600 15px/1.2 var(--ui, Inter, sans-serif); color:#fff; background:rgba(10,6,20,.62); border:1px solid rgba(160,130,255,.35); backdrop-filter:blur(8px); pointer-events:none; }  /* all residents: whose picture this is */
   .judge { position:absolute; left:0; right:0; bottom:26px; z-index:3; display:flex; gap:34px; justify-content:center; pointer-events:none; }
   .judge button { pointer-events:auto; width:84px; height:84px; border-radius:50%; font-size:34px; padding:0; background:rgba(10,6,20,.42); backdrop-filter:blur(8px); border-width:2px; opacity:.72; transition:opacity .15s, transform .15s, background .15s; }
   .judge button:hover:not(:disabled) { opacity:1; transform:scale(1.08); background:rgba(10,6,20,.7); }
@@ -432,7 +433,7 @@ function paintRecs() {  // the red record dot on a resident's tile: her pictures
 }
 function home() {
   const total = S.chars.reduce((n, c) => n + (c.count || 0), 0);
-  $('app').innerHTML = `${bar('MANSION', false, `<button id="fap" ${total ? '' : 'disabled'} title="Fullscreen slideshow over every resident's gallery, shuffled. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button>`)}
+  $('app').innerHTML = `${bar('MANSION', false, `<a href="#auto/${AUTO_ALL}"><button id="autoall" ${S.chars.length ? '' : 'disabled'} title="Swipe mode over all residents, shuffled: hot stays in that resident's gallery, not hot is deleted">⚡ Auto Mode</button></a><button id="fap" ${total ? '' : 'disabled'} title="Fullscreen slideshow over every resident's gallery, shuffled. Esc leaves, space pauses, arrows skip.">▶ Fap Mode</button>`)}
     <div class="shelf-head"><h2>Residents</h2><span class="muted">Krea 2 character LoRAs · ${S.chars.length}</span></div>
     <div class="shelfgrid">${hallTile()}${S.chars.map(c => `<a class="peek" href="#c/${encodeURIComponent(c.id)}" data-cid="${esc(c.id)}">
       <span class="pv">${c.cover ? `<img src="${pic(c.id, c.cover)}" alt="">` : c.latest ? `<img src="${pic(c.id, 'gallery/' + c.latest)}" alt="">` : `<span class="blank">${esc(c.name[0] || '?')}</span>`}</span>
@@ -838,8 +839,29 @@ async function showToWriter(src) {
 // ---------- Auto Mode: render in the background, swipe hot / not hot, the brain writes the next prompts from the verdicts ----------
 // Every game (run) has its own address, #auto/<character>/<run>, and its state in localStorage: a reload (or a dev restart of the page) picks it up where it was,
 // also re-attaching to the render that is running on the server.
-const A = { run:false, runId:null, cid:null, c:null, words:[], moods:[], steer:'', stack:5, ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'', size:null, model:null, gen:0, thinking:null, tok:0 };
+const A = { run:false, runId:null, cid:null, c:null, words:[], moods:[], steer:'', stack:5, ready:[], prompts:[], deck:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'', size:null, model:null, gen:0, thinking:null, tok:0 };
 const AUTO_KEY = 'mansion.auto.';
+const AUTO_ALL = '~all';  // in place of a character id: the game over all residents (no id contains a ~). Every prompt, render and card then carries its own `cid`
+const cidOf = p => p.cid || A.cid;
+const whoIs = cid => A.cid === AUTO_ALL ? S.chars.find(c => c.id === cid) : A.c;
+function shuffled(a) { const r = [...a]; for (let i = r.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [r[i], r[j]] = [r[j], r[i]]; } return r; }
+function autoDraw(n) {  // the next n residents and the deck that is left: nobody twice in a batch, a new shuffle only when everybody had her turn
+  const have = new Set(S.chars.map(c => c.id)), deck = A.deck.filter(id => have.has(id)), ids = deck.splice(0, n);
+  if (ids.length < Math.min(n, have.size)) { deck.push(...shuffled(have)); for (let i = 0; i < deck.length && ids.length < n;) ids.includes(deck[i]) ? i++ : ids.push(...deck.splice(i, 1)); }
+  return { ids, rest:deck };
+}
+async function autoPrune(gen) {  // a resident deleted during the game: her cards, prompts and turns go, the game goes on. True when somebody was missing
+  const st = await api('/api/mansion/state'), have = new Set(st.characters.map(c => c.id)), gone = S.chars.some(c => !have.has(c.id));
+  if (gen !== A.gen) return false;  // another game is open by now
+  S.chars = st.characters;
+  for (const k of ['ready', 'prompts']) A[k] = A[k].filter(p => have.has(p.cid));
+  A.deck = A.deck.filter(id => have.has(id)); autoSave();
+  return gone;
+}
+const autoSize = m => {  // the game's format; a resident on another model gets that model's closest shape
+  const r = s => { const [w, h] = s.split('x'); return Math.log(w / h); };
+  return m.sizes.includes(A.size) ? A.size : m.sizes.reduce((b, s) => Math.abs(r(s) - r(A.size)) < Math.abs(r(b) - r(A.size)) ? s : b);
+};
 const AUTO_SIZE_KEY = 'mansion.autosize.';  // + character id: the last format picked for her in Auto Mode, a new game starts with it
 const STACKS = [3, 5, 10, 50];
 const autoBatch = () => A.stack <= 5 ? 5 : 10;  // prompts per brain call, whatever the stack: 5 for the small stacks, 10 for 10 and 50
@@ -847,7 +869,7 @@ const stackIcon = n => `<span class="stk"><b>${n}</b><i>${Array.from({ length:5 
 function autoSave() {
   if (!A.runId) return;
   try {
-    localStorage.setItem(AUTO_KEY + A.runId, JSON.stringify({ cid:A.cid, words:A.words, moods:A.moods, steer:A.steer, stack:A.stack, size:A.size, ready:A.ready, prompts:A.prompts, hist:A.hist.slice(-40),
+    localStorage.setItem(AUTO_KEY + A.runId, JSON.stringify({ cid:A.cid, words:A.words, moods:A.moods, steer:A.steer, stack:A.stack, size:A.size, ready:A.ready, prompts:A.prompts, deck:A.deck, hist:A.hist.slice(-40),
       hot:A.hot, not:A.not, inflight:A.inflight, run:A.run, t:Date.now() }));
     const keys = Object.keys(localStorage).filter(k => k.startsWith(AUTO_KEY)).map(k => [k, JSON.parse(localStorage.getItem(k) || '{}').t || 0]).sort((x, y) => y[1] - x[1]);
     keys.slice(12).forEach(([k]) => localStorage.removeItem(k));  // only the newest games are kept
@@ -862,20 +884,23 @@ function autoStop() {  // leaving the page or pressing Stop: no new renders; the
 const autoKey = e => { if (!A.run || e.target.closest?.('input, textarea')) return; if (e.key === 'ArrowRight') { e.preventDefault(); autoJudge(true); } else if (e.key === 'ArrowLeft') { e.preventDefault(); autoJudge(false); } else if (e.key === 'Enter') autoMax(); else if (e.key === 'f') autoJudge(false, 'noface'); else if (e.key === 'b') autoJudge(false, 'broken'); else if (e.key === 'r') autoHyper(); };
 const newRun = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 async function autoView(cid, run) {
-  const r = await api('/api/mansion/character/' + encodeURIComponent(cid)), c = r.character;
-  Object.assign(A, { cid, c, run:false, runId:null, words:[], moods:[], ready:[], prompts:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'' });
+  const all = cid === AUTO_ALL, load = id => api('/api/mansion/character/' + encodeURIComponent(id));
+  const r = all ? { character:{ name:'All residents', model:S.def }, gallery:[] } : await load(cid), c = r.character;
+  Object.assign(A, { cid, c, run:false, runId:null, words:[], moods:[], ready:[], prompts:[], deck:[], hist:[], hot:0, not:0, job:null, inflight:null, status:'', error:'' });
   const m = modelOf(c.model || S.def);
   let last = null; try { last = localStorage.getItem(AUTO_SIZE_KEY + cid); } catch {}
   A.model = m.id; A.size = m.sizes.includes(last) ? last : m.sizes.find(x => { const [w, h] = x.split('x'); return +h > +w; }) || m.sizes[0];
   let saved = null;
   if (run) try { saved = JSON.parse(localStorage.getItem(AUTO_KEY + run) || 'null'); } catch {}
   if (saved && saved.cid === cid) {
-    const have = new Set(r.gallery.map(g => g.file));  // a picture that left the gallery meanwhile is not a card any more
-    Object.assign(A, { runId:run, words:saved.words || [], moods:saved.moods || [], steer:saved.steer || '', stack:STACKS.reduce((best, n) => Math.abs(n - (saved.stack || 5)) < Math.abs(best - (saved.stack || 5)) ? n : best, 5), prompts:saved.prompts || [], hist:saved.hist || [],
-      ready:(saved.ready || []).filter(p => have.has(p.file)), hot:saved.hot || 0, not:saved.not || 0, inflight:saved.inflight || null });
+    const key = p => (p.cid || cid) + '/' + p.file, from = all ? [...new Set((saved.ready || []).map(p => p.cid))] : [];
+    const have = new Set(r.gallery.map(g => cid + '/' + g.file));
+    await Promise.all(from.map(id => load(id).then(x => x.gallery.forEach(g => have.add(id + '/' + g.file))).catch(() => {})));  // a picture that left the gallery meanwhile is not a card any more
+    Object.assign(A, { runId:run, words:saved.words || [], moods:saved.moods || [], steer:saved.steer || '', stack:STACKS.reduce((best, n) => Math.abs(n - (saved.stack || 5)) < Math.abs(best - (saved.stack || 5)) ? n : best, 5), prompts:saved.prompts || [], deck:saved.deck || [], hist:saved.hist || [],
+      ready:(saved.ready || []).filter(p => have.has(key(p))), hot:saved.hot || 0, not:saved.not || 0, inflight:saved.inflight || null });
     if (m.sizes.includes(saved.size)) A.size = saved.size;  // this game's own format
   }
-  $('app').innerHTML = bar('AUTO · ' + c.name.toUpperCase(), true, `<a href="#c/${encodeURIComponent(cid)}"><button>Back to ${esc(c.name)}</button></a>`) + `
+  $('app').innerHTML = bar('AUTO · ' + c.name.toUpperCase(), true, all ? '' : `<a href="#c/${encodeURIComponent(cid)}"><button>Back to ${esc(c.name)}</button></a>`) + `
   <div class="auto"><div class="panel" id="apanel"><div class="pbody">
     <div><label>Moods <span class="muted">(tap to mix; hover shows what the brain is told)</span></label><div class="pills" id="apre">${S.moods.map(m => `<button type="button" data-w="${m.id}" aria-pressed="${A.moods.includes(m.id)}" title="${esc('Tells the brain: ' + m.hint)}"><span class="em">${m.emoji}</span> ${esc(m.label)}</button>`).join('')}</div></div>
     <div><label for="akw">Own keywords <span class="muted">(Enter or comma adds)</span></label><div class="chips" id="achips"></div><input id="akw" placeholder="e.g. rain, neon, lace" style="margin-top:6px"></div>
@@ -891,7 +916,7 @@ async function autoView(cid, run) {
     </div>
     </div><p class="err" id="aerr"></p>
     <button class="go" id="aplay" style="height:54px;font-size:18px">▶ PLAY</button>
-  </div><div class="stage" id="astage"><p class="empty">Pick moods and keywords, then Play. Pictures are rendered ahead while you decide: → hot (stays in ${esc(c.name)}'s gallery), ← not hot (deleted).</p></div></div>`;
+  </div><div class="stage" id="astage"><p class="empty">Pick moods and keywords, then Play. Pictures are rendered ahead while you decide: → hot (stays in ${all ? "that resident" : esc(c.name)}'s gallery), ← not hot (deleted).</p></div></div>`;
   const chips = () => { $('achips').innerHTML = A.words.map(w => `<span class="chip">${esc(w)}<button data-w="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join(''); };
   chips();
   $('apre').onclick = e => { const b = e.target.closest('button[data-w]'); if (!b) return; const w = b.dataset.w, i = A.moods.indexOf(w); i < 0 ? A.moods.push(w) : A.moods.splice(i, 1); b.setAttribute('aria-pressed', i < 0); autoSave(); };
@@ -902,9 +927,9 @@ async function autoView(cid, run) {
   aspWire(s => { A.size = s; try { localStorage.setItem(AUTO_SIZE_KEY + cid, s); } catch {} autoSave(); });  // from the next render on; waiting prompts stay
   document.querySelector('.asp').onkeydown = e => { if (e.key === 'Escape') { aspShow(false); $('asp').focus(); } else if (e.key === 'Enter') e.stopPropagation(); };  // Enter picks here, it is not autoKey's full view
   $('areroll').onclick = autoReroll;
-  brainWire('abrain', 'batch of prompts', 'Her look, moods, notes, rated prompts and the LoRA list go');
+  brainWire('abrain', 'batch of prompts', (all ? 'The looks of the residents in it' : 'Her look') + ', moods, notes, rated prompts and the LoRA list go');
   $('astack').onclick = e => { const b = e.target.closest('button[data-n]'); if (!b) return; A.stack = +b.dataset.n; $('astack').querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', x === b)); autoSave(); };
-  $('aplay').onclick = () => { add(); A.ready = []; A.prompts = []; A.hist = []; A.hot = A.not = 0; A.inflight = null; A.runId = newRun();
+  $('aplay').onclick = () => { add(); A.ready = []; A.prompts = []; A.deck = []; A.hist = []; A.hot = A.not = 0; A.inflight = null; A.runId = newRun();
     history.replaceState(null, '', `#auto/${encodeURIComponent(cid)}/${A.runId}`); postPath(); autoPlay(); };
   if (saved && saved.run) autoPlay();  // a game that was running when the page went away: carry on
 }
@@ -937,8 +962,11 @@ function autoBrain(gen) {  // one brain call: autoBatch() new prompts from the c
   let me = A.thinking = (async () => {
     A.status = 'The brain is writing prompts …'; autoPaint();
     try {
-      const r = await api('/api/mansion/auto_prompts', { id:A.cid, n:autoBatch(), keywords:A.words, moods:A.moods, steer:A.steer, size:A.size, history:A.hist.slice(-24), ...brainReq() });
-      if (gen === A.gen && tok === A.tok) { A.prompts.push(...r.prompts); autoSave(); }
+      const all = A.cid === AUTO_ALL, d = all ? autoDraw(autoBatch()) : null;
+      const r = await api('/api/mansion/auto_prompts', { ...(all ? { ids:d.ids } : { id:A.cid, n:autoBatch() }), keywords:A.words, moods:A.moods, steer:A.steer, size:A.size, history:A.hist.slice(-24), ...brainReq() });
+      if (gen === A.gen && tok === A.tok) { A.prompts.push(...r.prompts);
+        if (all) A.deck = [...new Set([...r.ids.filter(id => !r.prompts.some(p => p.cid === id)), ...d.rest])];  // no usable prompt: she is next again
+        autoSave(); }
     } catch (e) { A.error = e.message; A.paidFail = brain().via === 'openrouter'; }
     finally { if (A.thinking === me) A.thinking = null; autoPaint(); }
   })();
@@ -947,29 +975,35 @@ function autoBrain(gen) {  // one brain call: autoBatch() new prompts from the c
 }
 function autoReroll() {  // the waiting prompts go, a fresh batch is written at once (the finished cards and the running render stay)
   if (!A.run) return;
+  if (A.cid === AUTO_ALL) A.deck = [...new Set([...A.prompts.map(p => p.cid), ...A.deck])];  // their turn did not happen
   A.tok++; A.prompts = []; A.error = ''; A.thinking = null; autoSave();
   autoBrain(A.gen);
 }
 async function autoLoop(gen) {  // keeps `stack` pictures ready, then waits for verdicts
   let fails = 0;
-  const finish = (j, prompt, loras) => { if (j.state !== 'done') throw new Error(j.error || 'Render failed.'); A.ready.push({ file:j.result.picture.file, prompt, loras:(loras || []).map(l => l.name) }); fails = 0; A.error = ''; };
+  const finish = (j, prompt, loras, cid) => { if (j.state !== 'done') throw new Error(j.error || 'Render failed.'); A.ready.push({ ...(cid ? { cid } : {}), file:j.result.picture.file, prompt, loras:(loras || []).map(l => l.name) }); fails = 0; A.error = ''; };
   while (A.run && gen === A.gen) {
     try {
       if (A.inflight) {  // re-attach to the render that was running when the page went away
         const f = A.inflight; A.status = 'Picking up the running render …'; autoPaint();
-        const j = await autoWait(f.job, gen); if (!j) return; A.inflight = null; finish(j, f.prompt, f.loras); autoSave(); autoPaint(); continue;
+        const j = await autoWait(f.job, gen); if (!j) return; A.inflight = null; finish(j, f.prompt, f.loras, f.cid); autoSave(); autoPaint(); continue;
       }
       if (A.thinking) { await A.thinking; if (A.paidFail) throw new Error(A.error); continue; }  // a batch is being written (the loop's own or a re-roll)
       if (A.ready.length >= A.stack) { A.status = `Stack full (${A.ready.length}), waiting for you`; autoPaint(); await sleep(500); continue; }
       if (!A.prompts.length) { await autoBrain(gen); if (gen !== A.gen) return; if (!A.prompts.length) throw new Error(A.error || 'The brain gave no prompts.'); }
       const item = A.prompts.shift(), prompt = typeof item === 'string' ? item : item.prompt, loras = typeof item === 'string' ? [] : (item.loras || []);  // the brain also picks extra LoRAs (acts, bodies, outfits) per prompt
-      A.status = 'Rendering …'; autoPaint();
-      const j0 = await api('/api/mansion/render', { background:true, id:A.cid, prompt, negative:A.c.negative || '', model:A.model, size:A.size, seed:'', strength:A.c.strength, params:{}, loras:loras.map(l => ({ id:l.id, strength:l.strength })) });
-      A.inflight = { job:j0.job, prompt, loras }; autoSave();
+      const cid = item.cid, who = whoIs(cid || A.cid); if (!who) continue;  // deleted meanwhile
+      const m = cid ? modelOf(who.model || S.def) : null;
+      A.status = cid ? `Rendering ${who.name} …` : 'Rendering …'; autoPaint();
+      const j0 = await api('/api/mansion/render', { background:true, id:who.id, prompt, negative:who.negative || '', model:m ? m.id : A.model, size:m ? autoSize(m) : A.size, seed:'', strength:who.strength, params:{}, loras:loras.map(l => ({ id:l.id, strength:l.strength })) });
+      A.inflight = { job:j0.job, prompt, loras, cid }; autoSave();
       const j = await autoWait(j0.job, gen); if (!j) return;
-      A.inflight = null; finish(j, prompt, loras); autoSave(); autoPaint();
+      A.inflight = null; finish(j, prompt, loras, cid); autoSave(); autoPaint();
     } catch (e) {
-      A.error = e.message; A.job = null; A.live = null; A.inflight = null; autoPaint();
+      A.job = null; A.live = null; A.inflight = null;
+      if (A.cid === AUTO_ALL && !A.paidFail && await autoPrune(gen).catch(() => false)) { if (gen !== A.gen) return; A.error = ''; autoPaint(); continue; }  // she was deleted: no failure
+      if (gen !== A.gen) return;
+      A.error = e.message; autoPaint();
       const paid = A.paidFail; A.paidFail = false;  // a failed OpenRouter call may have cost credit: no automatic second try
       if (++fails >= 3 || paid) { A.run = false; A.status = paid ? 'Stopped: the writer failed' : 'Stopped after 3 errors'; autoSave(); autoPaint(); return; }
       await sleep(2500);
@@ -979,19 +1013,19 @@ async function autoLoop(gen) {  // keeps `stack` pictures ready, then waits for 
 function autoHyper() {  // 🚀 the current picture's recipe into models/hyperlike.jsonl (hyperlike.py); the swipe stays the user's own call
   const p = A.ready[0], b = $('ahyper'); if (!p || !b) return;
   rocketLaunch(b); p.hyper = true; b.classList.add('on');
-  api('/api/hyperlike', { source:'mansion', id:A.cid, file:p.file, moods:A.moods, keywords:A.words }).catch(e => { A.error = e.message; });
+  api('/api/hyperlike', { source:'mansion', id:cidOf(p), file:p.file, moods:A.moods, keywords:A.words }).catch(e => { A.error = e.message; });
 }
 function autoJudge(hot, flag) {
   const p = A.ready.shift(); if (!p) return;
-  api('/api/mansion/audit', { id:A.cid, file:p.file, verdict:flag || (hot ? 'hot' : 'not'), prompt:p.prompt, loras:p.loras || [], moods:A.moods, keywords:A.words, steer:A.steer }).catch(() => {});
+  api('/api/mansion/audit', { id:cidOf(p), file:p.file, verdict:flag || (hot ? 'hot' : 'not'), prompt:p.prompt, loras:p.loras || [], moods:A.moods, keywords:A.words, steer:A.steer }).catch(() => {});
   const card = $('adeck')?.querySelector('.card'); if (card) { card.style.transform = `translateX(${hot ? 120 : -120}%)`; card.style.opacity = 0; }
   A.hist.push({ prompt:p.prompt, hot, loras:p.loras || [] }); hot ? A.hot++ : A.not++;
-  if (!hot) api('/api/mansion/remove_picture', { id:A.cid, file:p.file }).catch(e => { A.error = e.message; });
+  if (!hot) api('/api/mansion/remove_picture', { id:cidOf(p), file:p.file }).catch(e => { A.error = e.message; });
   autoSave(); setTimeout(autoPaint, 220);
 }
 function autoMax() {  // full view of the current picture; Esc, click or Enter closes
   const cur = A.ready[0]; if (!cur) return;
-  const o = document.createElement('div'); o.className = 'amax'; o.innerHTML = `<img src="${pic(A.cid, 'gallery/' + cur.file)}" alt="">`;
+  const o = document.createElement('div'); o.className = 'amax'; o.innerHTML = `<img src="${pic(cidOf(cur), 'gallery/' + cur.file)}" alt="">`;
   const bye = () => { o.remove(); document.removeEventListener('keydown', k, true); };
   const k = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); bye(); } };
   o.onclick = bye; document.addEventListener('keydown', k, true); document.body.appendChild(o);
@@ -1007,8 +1041,9 @@ function autoPaint() {
   if (cur && deck.dataset.file !== cur.file) {
     deck.dataset.file = cur.file;
     deck.classList.remove('waiting');
-    deck.innerHTML = `<div class="card" id="acard"><img src="${pic(A.cid, 'gallery/' + cur.file)}" alt="" onload="autoFit(this)"><span class="stamp hot">HOT</span><span class="stamp not">NOT</span></div>`;
+    deck.innerHTML = `<div class="card" id="acard"><img src="${pic(cidOf(cur), 'gallery/' + cur.file)}" alt="" onload="autoFit(this)">${cur.cid ? `<span class="whose">${esc(whoIs(cur.cid)?.name || '')}</span>` : ''}<span class="stamp hot">HOT</span><span class="stamp not">NOT</span></div>`;
     autoDrag($('acard'));
+    if (cur.cid) $('acard').querySelector('img').onerror = () => { A.ready = A.ready.filter(p => p !== cur); autoSave(); autoPaint(); };  // her picture is gone
   } else if (!cur) {
     deck.dataset.file = '';
     deck.classList.add('waiting');
